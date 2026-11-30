@@ -121,6 +121,7 @@ defGame({
 const AH_A = [-Math.PI / 2, Math.PI / 2, 0, Math.PI], AH_GR = 215, AH_ZONE = 470, AH_MR = 52, AH_PR = 34, AH_GW = 170;
 defGame({
   id: 'hockey', name: 'Air hockey', icon: '🏒', cat: 'agilite', min: 2, max: 4, target: 7, input: 'touch',
+  ctrlPos(st, s) { const p = st.players[s]; return [p.mx, p.my]; },
   touchSeat(st, x, y) { if (st.duo) { const s = y > 500 ? 0 : 1; return st.players[s] && !st.players[s].bot ? s : -1; } let best = -1, bd = 1e9; for (const p of st.players) { if (p.bot || !p.alive) continue; const d = dist(x, y, BC[p.seat][0], BC[p.seat][1]); if (d < bd) { bd = d; best = p.seat; } } return best; },
   grad: ['#7fd3ff', '#2a6fb8'],
   tag: 'Le vrai, à 2, 3 ou 4',
@@ -828,6 +829,7 @@ defGame({
 /* ---------- 26. BRIS DE BRIQUES (version Récré) ---------- */
 defGame({
   id: 'briques', name: 'Briques à 4', icon: '🧱', cat: 'modernes', min: 2, max: 4, target: 99, input: 'touch',
+  ctrlPos(st, s) { const p = st.players[s]; return s < 2 ? [p.pos, s === 0 ? 955 : 45] : [s === 2 ? 45 : 955, p.pos]; },
   touchSeat(st, x, y) { let best = -1, bd = 1e9; for (const p of st.players) { if (p.bot) continue; const d = pgD(p.seat, x, y); if (d < bd) { bd = d; best = p.seat; } } return best; },
   grad: ['#8a2b3a', '#c9a24a'],
   tag: 'Casse plus que les autres',

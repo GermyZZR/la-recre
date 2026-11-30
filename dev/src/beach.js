@@ -87,8 +87,9 @@ defGame({
     for (const ev of raw) {
       const seats = ev.seat >= 0 ? [ev.seat] : here, key = ev.seat + ':' + ev.id;
       if (ev.ty === 'kd' || ev.ty === 'ku') {
-        const s = ev.seat >= 0 ? ev.seat : here[0]; const p = st.players[s]; if (!p || p.bot) continue; const dn = ev.ty === 'kd';
-        if (ev.id === 'ArrowLeft') p.kl = dn; else if (ev.id === 'ArrowRight') p.kr = dn; else if (dn && (ev.id === 'ArrowUp' || ev.id === ' ')) p.jr = 1; else if (dn && (ev.id === 'x' || ev.id === 'Enter' || ev.id === 'ArrowDown')) p.act = 0.24;
+        const [kset, a] = String(ev.id).split(':'), hs = here.filter((x) => st.players[x] && !st.players[x].bot);
+        const s = ev.seat >= 0 ? ev.seat : hs.length === 1 ? hs[0] : hs[+kset]; const p = st.players[s]; if (!p || p.bot) continue; const dn = ev.ty === 'kd';
+        if (a === 'left') p.kl = dn; else if (a === 'right') p.kr = dn; else if (dn && a === 'jump') p.jr = 1; else if (dn && a === 'act') { p.act = 0.24; p.press = 0.15; }
         p.mv = (p.kr ? 1 : 0) - (p.kl ? 1 : 0); continue;
       }
       if (ev.ty === 'd') {

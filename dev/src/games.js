@@ -283,6 +283,7 @@ function pgD(s, x, y) { return [1000 - y, y, x, 1000 - x][s]; }
 function pgU(s, x, y) { return s < 2 ? x : y; }
 defGame({
   id: 'pong', name: 'Pong à 4', icon: '🏓', cat: 'agilite', min: 2, max: 4, target: 2, input: 'touch',
+  ctrlPos(st, s) { const p = st.players[s]; return s < 2 ? [p.pos, s === 0 ? 955 : 45] : [s === 2 ? 45 : 955, p.pos]; },
   touchSeat(st, x, y) { let best = -1, bd = 1e9; for (const p of st.players) { if (!p.alive || p.bot) continue; const d = pgD(p.seat, x, y); if (d < bd) { bd = d; best = p.seat; } } return best; },
   grad: ['#4fa8ff', '#2340a8'],
   tag: 'Défends ton côté',

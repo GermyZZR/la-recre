@@ -20,7 +20,13 @@ Le jeu s'ouvre en plein écran. Seul et à plusieurs sur le même écran, il mar
 - **Billes** : dans le Mixeur de billes, lance d'une pichenette depuis ton coin (pose le doigt, glisse vite vers la table).
 - **Labyrinthe** : en solo sur l'appareil, ou à plusieurs en ligne (chacun son téléphone). Choisis « Incliner » pour piloter en penchant l'appareil (posé à plat au départ : la position de départ sert de zéro).
 - **Voix** : Dégaine et les jeux Face à face parlent si le son est activé (voix française du téléphone).
-- **Au clavier (ordinateur)** : touches A, L, Q, P pour les 4 boutons, flèches pour le stick du joueur Rouge. Échap = pause.
+- **Sur PC (clavier, souris, écran tactile)** :
+  - Boutons : joueur 1 Espace, joueur 2 Entrée, joueur 3 H, joueur 4 0 du pavé numérique ; seul, un clic n'importe où suffit.
+  - Sticks : joueur 1 Z Q S D (W A S D en QWERTY), joueur 2 flèches, joueur 3 I J K L, joueur 4 pavé 8 4 5 6 ; ou cliquer-glisser.
+  - Raquettes, maillets (Pong, Air hockey, ping-pong, tennis…) : la raquette suit la souris, ou Z Q S D / flèches.
+  - Cartes, Mahjong, Puissance 4… : clic. Billes : clic sur la bille puis geste rapide.
+  - Beach-volley : J1 Q/D bouger, Z sauter, Espace frapper ; J2 ← → bouger, ↑ sauter, Entrée frapper.
+  - Labyrinthe : flèches ou Z Q S D (pas de gyroscope sur PC). Échap = pause.
 - **En ligne** : l'un fait « Créer une partie », un code de 4 lettres s'affiche, les autres font « Rejoindre ». Sans compte. Chacun voit son coin en bas de son écran.
   Si la connexion échoue en 4G/5G, passez tous en Wi-Fi (certains opérateurs bloquent les connexions directes).
 

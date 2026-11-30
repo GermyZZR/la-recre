@@ -21,6 +21,7 @@ function makeRacket(cfg) {
   const C = RK[cfg.kind], kind = cfg.kind;
   defGame(Object.assign({
     cat: 'sports', min: 2, max: 4, target: 999, input: 'touch', music: 'sport',
+    ctrlPos(st, s) { const p = st.players[s]; return [p.rx, p.ry]; },
     touchSeat(st, x, y) {
       const team = y > 500 ? 0 : 1, cands = st.players.filter((p) => !p.bot && TEAM(p.seat) === team);
       if (!cands.length) return -1; if (cands.length === 1) return cands[0].seat;

@@ -163,6 +163,7 @@ function loop(now) {
   if (dt > 0.05) dt = 0.05;
   if (dt <= 0) { render(); return; }
   if (E.mode !== 'guest' && E.st && !E.paused && E.st.phase !== 'over') {
+    KB.frame();
     tick(dt);
     if (E.ev.length) { E.ev.forEach(playSfx); }
     if (E.mode === 'host') {
@@ -178,6 +179,7 @@ function loop(now) {
       setTimeout(() => E.onOver && E.onOver(rk), 150);
     }
   }
+  if (E.mode === 'guest') KB.frame();
   render();
 }
 
@@ -371,7 +373,9 @@ function pDown(x, y, id) {
       E.ptr[id] = s; E.touch[s] = { x: bx, y: by, on: 1 }; return;
     }
     if (g.tilt && E.tilt && E.tilt.on) { tiltRecal(); playSfx('click'); return; }
-    const s = seatAt(x, y); if (s < 0) return;
+    let s = seatAt(x, y);
+    if (s < 0 && E.ptype === 'mouse') { const hs = KB.humans(); if (hs.length === 1) s = hs[0]; }
+    if (s < 0) return;
     if (g.input === 'stick') { if (Object.values(E.ptr).includes(s)) return; E.ptr[id] = s; E.sb[s] = [x, y]; setStick(s, x, y); return; }
     if (g.input === 'flick') { E.ptr[id] = s; E.drag[s] = { sx: x, sy: y, x, y, pts: [[x, y, performance.now()]] }; return; }
     E.ptr[id] = s; E.held[s] = 1; E.presses.push(s); playSfx('tap');
@@ -448,10 +452,11 @@ function hostInput(seat, d) {
 }
 function tiltStart() {
   const go = () => {
-    E.tilt = { on: true, b0: null, g0: null };
+    E.tilt = { on: true, b0: null, g0: null, got: false };
+    setTimeout(() => { if (E.tilt && !E.tilt.got) E.tilt.on = false; }, 1500);
     if (!E._tiltL) { E._tiltL = 1; window.addEventListener('deviceorientation', (e) => {
       const T = E.tilt; if (!T || !T.on || !E.running || e.beta === null) return;
-      if (T.b0 === null) { T.b0 = e.beta; T.g0 = e.gamma; }
+      T.got = true; if (T.b0 === null) { T.b0 = e.beta; T.g0 = e.gamma; }
       let gx = (e.gamma - T.g0) / 22, gy = (e.beta - T.b0) / 22;
       const ang = ((screen.orientation && screen.orientation.angle) || window.orientation || 0) * Math.PI / 180;
       const x = gx * Math.cos(ang) + gy * Math.sin(ang), y = -gx * Math.sin(ang) + gy * Math.cos(ang);
@@ -469,28 +474,72 @@ function tiltStart() {
 }
 function tiltStop() { if (E.tilt) E.tilt.on = false; }
 function tiltRecal() { if (E.tilt) { E.tilt.b0 = null; E.tilt.g0 = null; } }
+/* ---------- Clavier et souris (PC) ---------- */
+const KB_SETS = [
+  { dirs: { KeyW: [0, -1], KeyA: [-1, 0], KeyS: [0, 1], KeyD: [1, 0] }, btn: ['Space', 'KeyE'], act: ['KeyF', 'KeyR'] },
+  { dirs: { ArrowUp: [0, -1], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowRight: [1, 0] }, btn: ['Enter', 'NumpadEnter'], act: ['ShiftRight', 'ControlRight'] },
+  { dirs: { KeyI: [0, -1], KeyJ: [-1, 0], KeyK: [0, 1], KeyL: [1, 0] }, btn: ['KeyH'], act: ['KeyU'] },
+  { dirs: { Numpad8: [0, -1], Numpad4: [-1, 0], Numpad5: [0, 1], Numpad6: [1, 0] }, btn: ['Numpad0'], act: ['NumpadDecimal'] },
+];
+const KB = {
+  kd: {},
+  humans() { if (!E.st) return []; return E.mode === 'local' ? E.st.players.filter((p) => !p.bot).map((p) => p.seat) : [E.mySeat]; },
+  find(code) { for (let k = 0; k < 4; k++) { const S = KB_SETS[k]; if (S.dirs[code]) return { k, t: 'dir', v: S.dirs[code] }; if (S.btn.includes(code)) return { k, t: 'btn' }; if (S.act.includes(code)) return { k, t: 'act' }; } return null; },
+  seatOf(k) { const h = KB.humans(); if (!h.length) return -1; if (E.mode !== 'local' || h.length === 1) return h[0]; return h[k] === undefined ? -1 : h[k]; },
+  isGameKey(code) { return !!KB.find(code); },
+  dirOf(k) { let x = 0, y = 0; for (const c in KB.kd) { const f = KB.find(c); if (f && f.k === k && f.t === 'dir') { x += f.v[0]; y += f.v[1]; } } return [x, y]; },
+  seatDir(s) { let x = 0, y = 0; for (let k = 0; k < 4; k++) if (KB.seatOf(k) === s) { const [a, b] = KB.dirOf(k); x += a; y += b; } return [clamp(x, -1, 1), clamp(y, -1, 1)]; },
+  down(code) {
+    const f = KB.find(code); if (!f) return false; const s = KB.seatOf(f.k); if (s < 0 || !E.st || !E.st.players[s] || E.st.players[s].bot) return true;
+    KB.kd[code] = 1; const g = E.g;
+    if (g.input === 'raw') { const a = f.t === 'dir' ? (f.v[0] < 0 ? 'left' : f.v[0] > 0 ? 'right' : f.v[1] < 0 ? 'jump' : 'act') : f.t === 'btn' ? 'act' : 'jump'; rawEv('kd', f.k + ':' + a, 0, 0, 1); return true; }
+    if (f.t === 'btn' || f.t === 'act') {
+      if (g.input === 'button') { E.ptr['k' + code] = s; E.held[s] = 1; if (E.mode === 'guest') netSend({ t: 'in', k: 'd' }); else E.presses.push(s); playSfx('tap'); }
+      return true;
+    }
+    KB.sync(s); return true;
+  },
+  up(code) {
+    const f = KB.find(code); if (!f || !KB.kd[code]) return; delete KB.kd[code]; const s = KB.seatOf(f.k);
+    if (E.g.input === 'raw') { const a = f.t === 'dir' ? (f.v[0] < 0 ? 'left' : f.v[0] > 0 ? 'right' : f.v[1] < 0 ? 'jump' : 'act') : f.t === 'btn' ? 'act' : 'jump'; rawEv('ku', f.k + ':' + a, 0, 0, 1); return; }
+    if (f.t !== 'dir') { if (E.ptr['k' + code] !== undefined) pUp('k' + code); return; }
+    if (s >= 0) KB.sync(s);
+  },
+  sync(s) { // stick depuis le clavier
+    if (E.g.input !== 'stick') return;
+    const [x, y] = KB.seatDir(s), d = Math.hypot(x, y) || 1, m = Math.min(1, Math.hypot(x, y));
+    E.stick[s] = { x: x / d * m, y: y / d * m, m };
+    if (E.mode === 'guest') netSend({ t: 'in', k: 's', x: E.stick[s].x, y: E.stick[s].y });
+  },
+  frame() { // toucher direct piloté au clavier
+    const g = E.g; if (!g || g.input !== 'touch' || !g.ctrlPos || !E.st) return;
+    for (const s of KB.humans()) {
+      const [x, y] = KB.seatDir(s), p = E.st.players[s];
+      if (!p || p.bot) continue;
+      if (x || y) { const [px, py] = g.ctrlPos(E.st, s); E.touch[s] = { x: px + x * 220, y: py + y * 220, on: 1 }; sendTouch(s); E._kt = (E._kt || 0) | (1 << s); }
+      else if (E._kt & (1 << s)) { E._kt &= ~(1 << s); if (E.hover !== s) { E.touch[s].on = 0; sendTouch(s, 1); } }
+    }
+  },
+  reset() { for (const c in KB.kd) KB.up(c); KB.kd = {}; },
+};
+function pHover(x, y) {
+  const g = E.g; if (!E.running || !g || g.input !== 'touch' || !E.st || E.paused) return;
+  const [bx, by] = toBoard(x, y), hs = KB.humans(); if (!hs.length) return;
+  let s = hs.length === 1 ? hs[0] : g.touchSeat ? g.touchSeat(E.st, bx, by) : hs[0];
+  if (s < 0 || !E.st.players[s] || E.st.players[s].bot) return;
+  if (E.hover !== undefined && E.hover !== s) { E.touch[E.hover].on = 0; sendTouch(E.hover, 1); }
+  E.hover = s; E.touch[s] = { x: bx, y: by, on: 1 }; sendTouch(s);
+}
 function initInput() {
   const cv = E.cv;
-  cv.addEventListener('pointerdown', (e) => { e.preventDefault(); const [x, y] = vpt(e.clientX, e.clientY); pDown(x, y, e.pointerId); }, { passive: false });
-  cv.addEventListener('pointermove', (e) => { e.preventDefault(); const [x, y] = vpt(e.clientX, e.clientY); pMove(x, y, e.pointerId); }, { passive: false });
+  cv.addEventListener('pointerdown', (e) => { e.preventDefault(); const [x, y] = vpt(e.clientX, e.clientY); E.ptype = e.pointerType; pDown(x, y, e.pointerId); }, { passive: false });
+  cv.addEventListener('pointermove', (e) => { e.preventDefault(); const [x, y] = vpt(e.clientX, e.clientY); if (e.pointerType === 'mouse' && !e.buttons) pHover(x, y); else pMove(x, y, e.pointerId); }, { passive: false });
   const up = (e) => pUp(e.pointerId);
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   cv.addEventListener('contextmenu', (e) => e.preventDefault());
-  const KEYS = { a: 0, l: 1, q: 2, p: 3 };
-  window.addEventListener('keydown', (e) => { if (E.running && E.g && E.g.input === 'raw' && !e.repeat) { rawEv('kd', e.key, 0, 0, 1); if (e.key.startsWith('Arrow') || e.key === ' ') e.preventDefault(); } });
-  window.addEventListener('keyup', (e) => { if (E.running && E.g && E.g.input === 'raw') rawEv('ku', e.key, 0, 0, 1); });
-  window.addEventListener('keydown', (e) => {
-    if (!E.running || e.repeat) return;
-    if (e.key === 'Escape') { UI.pause(); return; }
-    const s = E.mode === 'local' ? KEYS[e.key.toLowerCase()] : (e.key === ' ' ? E.mySeat : undefined);
-    if (s === undefined || !E.st.players[s] || E.st.players[s].bot) return;
-    E.ptr['k' + e.key] = s; E.held[s] = 1;
-    if (E.mode === 'guest') netSend({ t: 'in', k: 'd' }); else E.presses.push(s);
-  });
-  window.addEventListener('keyup', (e) => pUp('k' + e.key));
-  const AR = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }, down = {};
-  const upd = () => { if (!E.g || E.g.input !== 'stick') return; let x = 0, y = 0; for (const k in down) if (down[k]) { x += AR[k][0]; y += AR[k][1]; } const m = Math.min(1, Math.hypot(x, y)); const d = Math.hypot(x, y) || 1; const s = E.mode === 'local' ? 0 : E.mySeat; E.stick[s] = { x: x / d * m, y: y / d * m, m }; if (E.mode === 'guest') netSend({ t: 'in', k: 's', x: E.stick[s].x, y: E.stick[s].y }); };
-  window.addEventListener('keydown', (e) => { if (AR[e.key]) { down[e.key] = 1; upd(); e.preventDefault(); } });
-  window.addEventListener('keyup', (e) => { if (AR[e.key]) { down[e.key] = 0; upd(); } });
+  window.addEventListener('keydown', (e) => { if (!E.running || !E.g) return; if (e.key === 'Escape') { UI.pause(); return; } if (e.repeat) { if (KB.isGameKey(e.code)) e.preventDefault(); return; } if (KB.down(e.code)) e.preventDefault(); });
+  window.addEventListener('keyup', (e) => { if (E.running && E.g) KB.up(e.code); });
+  window.addEventListener('blur', () => KB.reset());
+  cv.addEventListener('pointerleave', () => { if (E.hover !== undefined && E.g && E.g.input === 'touch') { E.touch[E.hover].on = 0; sendTouch(E.hover, 1); E.hover = undefined; } });
   window.addEventListener('resize', resize);
 }

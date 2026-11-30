@@ -42,7 +42,7 @@ function renderHub() {
   let rows = '';
   for (const cat of CATS) {
     const gs = LINKS.filter((g) => g.cat === cat.id).concat(GAMES.filter((g) => g.cat === cat.id));
-    rows += `<section><h2>${cat.e} ${cat.n}</h2><div class="row">${gs.map(card).join('')}${cat.soon.map(soon).join('')}</div></section>`;
+    rows += `<section><h2>${cat.e} ${cat.n}</h2><div class="rowwrap"><button class="rarr l" aria-label="Défiler à gauche">‹</button><div class="row">${gs.map(card).join('')}${cat.soon.map(soon).join('')}</div><button class="rarr r" aria-label="Défiler à droite">›</button></div></section>`;
   }
   hub.innerHTML = `
     <header class="top">
@@ -69,6 +69,7 @@ function renderHub() {
     if (g.link) { location.href = g.link; return; }
     openGame(g.id);
   }));
+  hub.querySelectorAll('.rowwrap').forEach((w) => { const r = w.querySelector('.row'); w.querySelector('.l').onclick = () => r.scrollBy({ left: -r.clientWidth * 0.8, behavior: 'smooth' }); w.querySelector('.r').onclick = () => r.scrollBy({ left: r.clientWidth * 0.8, behavior: 'smooth' }); });
   hub.querySelectorAll('[data-nb]').forEach((b) => (b.onclick = () => { DB.nb = +b.dataset.nb; saveDB(); playSfx('pop'); const y = window.scrollY; renderHub(); window.scrollTo(0, y); }));
   hub.querySelectorAll('.qb').forEach((b) => (b.onclick = () => {
     const q = b.dataset.q;
@@ -86,6 +87,15 @@ function podiumStrip() {
   return `<div class="stars-strip">${ps.map((p, i) => `<div class="sp"><span>${p.emo}</span><b>${esc(p.name)}</b><small>⭐ ${p.stars || 0}</small>${i === 0 && p.stars ? '<i>👑</i>' : ''}</div>`).join('')}</div>`;
 }
 
+const isPC = () => { try { return matchMedia('(hover: hover) and (pointer: fine)').matches; } catch (e) { return false; } };
+const KB_HINT = {
+  button: 'Au clavier : joueur 1 Espace, joueur 2 Entrée, joueur 3 H, joueur 4 0 du pavé numérique. Seul : clic n’importe où.',
+  stick: 'Au clavier : joueur 1 Z Q S D (W A S D en QWERTY), joueur 2 les flèches, joueur 3 I J K L, joueur 4 pavé 8 4 5 6. Ou cliquer-glisser à la souris.',
+  touch: 'À la souris : ta raquette suit le pointeur. Au clavier : joueur 1 Z Q S D, joueur 2 les flèches.',
+  tap: 'À la souris : clique directement sur le plateau.',
+  flick: 'À la souris : clique sur ta bille et lance-la d’un geste rapide.',
+  raw: 'Au clavier : joueur 1 Q/D pour bouger, Z sauter, Espace frapper ; joueur 2 ← → bouger, ↑ sauter, Entrée frapper.',
+};
 function humanRange(g) { return g.humans || [1, g.max]; }
 function needText(g, long) {
   const [a, b] = humanRange(g);
@@ -160,15 +170,17 @@ function openGame(gid) {
     <div class="sh-head" style="--a:${g.grad[0]};--b:${g.grad[1]}"><span class="he">${g.icon}</span><div><h3>${g.name}</h3><p>${g.tag}</p></div><button class="x" data-close>✕</button></div>
     <p class="how">${g.how}</p>
     <p class="hint">${{ tap: '👆 On touche directement le plateau, chacun son tour.', stick: '🕹️ Chaque joueur a un stick dans son coin : pose le doigt et fais-le glisser.', flick: '👉 Chaque joueur lance ses billes depuis son coin d’une pichenette du doigt.', button: '🔘 Chaque joueur a un gros bouton dans son coin de l’écran.' }[g.input]}</p>
+    ${isPC() ? `<p class="hint kb">⌨️ ${KB_HINT[g.input] || ''}</p>` : ''}
     ${g.tilt ? `<div class="seg" id="tl"><span>Contrôle</span><button data-t="1" class="${DB.tilt !== false ? 'on' : ''}">📱 Gyroscope</button><button data-t="0" class="${DB.tilt !== false ? '' : 'on'}">🕹️ Stick</button></div>` : ''}
     ${g.onlineOnly ? `<p class="hint">👥 ${g.onlineOnly}</p>` : ''}
     <h4>Joueurs</h4><div id="lu"></div>
     <p class="need" id="need"></p>
     <button class="go" id="go">Jouer !</button>`);
   const upd = (n) => {
-    const ok = n >= g.min;
+    const ok = n >= 1;
     $('#go', w).disabled = !ok;
-    $('#need', w).textContent = ok ? '' : (g.min === 1 ? 'Ajoute au moins un joueur.' : 'Il faut au moins 2 joueurs : ajoute un robot si tu joues seul.');
+    $('#need', w).textContent = !ok ? 'Ajoute au moins un joueur.' : n < g.min ? '🤖 Des robots compléteront la partie (' + g.min + ' joueurs).' : '';
+    $('#need', w).style.color = ok ? 'var(--mut)' : '';
   };
   lineupBlock($('#lu', w), g.min, g.max, upd);
   w.querySelectorAll('[data-t]').forEach((b) => (b.onclick = () => { DB.tilt = b.dataset.t === '1'; saveDB(); w.querySelectorAll('[data-t]').forEach((x) => x.classList.toggle('on', x === b)); }));

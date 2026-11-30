@@ -125,3 +125,9 @@ textarea{font-size:13px;height:120px;font-weight:600}
 .vol{display:flex;align-items:center;gap:12px;margin-top:12px;font-weight:800}
 .vol span{width:120px;color:var(--mut)}
 .vol input{flex:1;accent-color:#ffd84a;height:34px;padding:0;border:0;background:none}
+
+.rowwrap{position:relative}
+.rarr{display:none;position:absolute;top:50%;transform:translateY(-50%);z-index:2;width:52px;height:52px;border-radius:50%;background:rgba(12,14,32,.85);border:2px solid #ffffff55;font-size:34px;font-weight:900;line-height:1}
+.rarr.l{left:6px}.rarr.r{right:6px}
+@media (hover:hover) and (pointer:fine){.rowwrap:hover .rarr{display:block}.card:hover,.qb:hover{transform:translateY(-4px);filter:brightness(1.08)}}
+.hint.kb{background:#ffffff10;border-radius:14px;padding:10px 12px}
