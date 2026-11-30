@@ -1,0 +1,475 @@
+'use strict';
+/* ===== La Récré — moteur commun ===== */
+const SEATS = [
+  { c: '#ff5d73', d: '#a8283f', n: 'Rouge' },
+  { c: '#4fa8ff', d: '#1f5fae', n: 'Bleu' },
+  { c: '#3fd68a', d: '#178a52', n: 'Vert' },
+  { c: '#ffc53d', d: '#b9860c', n: 'Jaune' },
+];
+const TAU = Math.PI * 2;
+const rnd = (a, b) => a + Math.random() * (b - a);
+const ri = (a, b) => Math.floor(rnd(a, b + 1));
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const lerp = (a, b, t) => a + (b - a) * t;
+const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
+const angDiff = (a, b) => { let d = (a - b) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+// Coins : 0 bas-gauche, 1 haut-droite, 2 haut-gauche, 3 bas-droite
+const BC = [[0, 1000], [1000, 0], [0, 0], [1000, 1000]];
+const CORNER_ROT = [0, Math.PI, Math.PI, 0];
+const OPP = [1, 0, 3, 2];
+function anchor(seat, t) { return [lerp(BC[seat][0], 500, t), lerp(BC[seat][1], 500, t)]; }
+
+const GAMES = [];
+const GMAP = {};
+function defGame(g) { g.min = g.min || 2; g.max = g.max || 4; g.input = g.input || 'button'; GAMES.push(g); GMAP[g.id] = g; }
+
+/* ===== Sons ===== */
+let AC = null, SOUND = true;
+function au() { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { AC = null; } } if (AC && AC.state === 'suspended') AC.resume(); return AC; }
+function tone(f, d, type, v, slide) {
+  const a = au(); if (!a || !SOUND) return;
+  const o = a.createOscillator(), g = a.createGain(), t = a.currentTime;
+  o.type = type || 'sine'; o.frequency.setValueAtTime(f, t);
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, f + slide), t + d);
+  g.gain.setValueAtTime(v || 0.12, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+  o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + d + 0.02);
+}
+function noise(d, v, hp) {
+  const a = au(); if (!a || !SOUND) return;
+  const n = Math.floor(a.sampleRate * d), b = a.createBuffer(1, n, a.sampleRate), ch = b.getChannelData(0);
+  for (let i = 0; i < n; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / n);
+  const s = a.createBufferSource(), g = a.createGain(), f = a.createBiquadFilter();
+  f.type = 'lowpass'; f.frequency.value = hp || 1800; s.buffer = b; g.gain.value = v || 0.25;
+  s.connect(f); f.connect(g); g.connect(a.destination); s.start();
+}
+const SFX = {
+  tick: () => tone(620, 0.09, 'square', 0.07),
+  go: () => { tone(880, 0.18, 'square', 0.09); tone(1320, 0.18, 'triangle', 0.06); },
+  win: () => [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, 0.16, 'triangle', 0.12), i * 85)),
+  big: () => [392, 523, 659, 784, 1047, 1319].forEach((f, i) => setTimeout(() => tone(f, 0.22, 'triangle', 0.12), i * 110)),
+  bad: () => tone(180, 0.28, 'sawtooth', 0.08, -90),
+  hit: () => tone(260, 0.06, 'square', 0.08, -60),
+  bounce: () => tone(540, 0.05, 'sine', 0.12),
+  pop: () => tone(760, 0.07, 'triangle', 0.12, 300),
+  flip: () => tone(1250, 0.035, 'triangle', 0.07),
+  tap: () => tone(500, 0.03, 'square', 0.035),
+  shot: () => noise(0.25, 0.35, 2500),
+  boom: () => { noise(0.4, 0.3, 700); tone(120, 0.35, 'sine', 0.15, -60); },
+  fall: () => tone(500, 0.5, 'sine', 0.12, -420),
+  goal: () => { noise(0.3, 0.12, 4000); [659, 880, 1175].forEach((f, i) => setTimeout(() => tone(f, 0.14, 'square', 0.07), i * 70)); },
+};
+function sayThen(t, cb) {
+  let done = false; const go = () => { if (!done) { done = true; cb && cb(); } };
+  E.ev.push('gsay:' + t);
+  if (!SOUND || !window.speechSynthesis) { go(); return; }
+  try {
+    const u = new SpeechSynthesisUtterance(t); u.lang = 'fr-FR'; u.rate = 1.1; u.pitch = 0.9;
+    const v = speechSynthesis.getVoices().find((x) => /^fr/i.test(x.lang)); if (v) u.voice = v;
+    u.onstart = () => setTimeout(go, 60); u.onerror = go; speechSynthesis.cancel(); speechSynthesis.speak(u); setTimeout(go, 900);
+  } catch (e) { go(); }
+}
+function speak(t) {
+  if (!SOUND || !window.speechSynthesis) return;
+  try { const u = new SpeechSynthesisUtterance(t); u.lang = 'fr-FR'; u.rate = 1.05; u.pitch = 0.9; const v = speechSynthesis.getVoices().find((x) => /^fr/i.test(x.lang)); if (v) u.voice = v; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) {}
+}
+function playSfx(n) { if (n.startsWith('gsay:')) { if (E.mode === 'guest') speak(n.slice(5)); return; } if (n.startsWith('say:')) return speak(n.slice(4)); const f = SFX[n]; if (f) try { f(); } catch (e) {} }
+
+/* ===== État du moteur ===== */
+const E = {
+  g: null, st: null, mode: 'local', V: { rot: 0, mirror: false },
+  held: [0, 0, 0, 0], presses: [], taps: [], ev: [], view: {},
+  running: false, paused: false, mySeat: 0, onOver: null, lastT: 0, sendT: 0,
+  cv: null, ctx: null, L: null, ptr: {},
+  stick: [0, 1, 2, 3].map(() => ({ x: 0, y: 0, m: 0 })), sb: [null, null, null, null], sendS: 0, flicks: [], drag: [null, null, null, null], tilt: null, touch: [0, 1, 2, 3].map(() => ({ x: 0, y: 0, on: 0 })),
+};
+function fx(n) { E.ev.push(n); }
+function pname(st, s) { const p = st.players[s]; return p.emo + ' ' + p.name; }
+function alivePlayers(st) { return st.players.filter((p) => p.alive); }
+function win(st, seats, label, dur, give) {
+  if (give !== false) for (const s of seats) st.players[s].score++;
+  st.phase = 'end'; st.pt = 0; st.banner = label || ''; st.endDur = dur || 1.9;
+  st.bseat = seats.length === 1 ? seats[0] : -1;
+  fx(seats.length ? 'win' : 'bad');
+}
+
+function newState(g, players) {
+  const st = {
+    id: g.id, players: players.map((p, i) => ({ seat: i, name: p.name, emo: p.emo, bot: p.bot || 0, score: 0, alive: 1 })),
+    phase: 'count', pt: 0, time: 0, round: 0, target: g.target || 5, banner: '', endDur: 1.8, over: false, bseat: -1,
+  };
+  g.init && g.init(st);
+  g.round(st);
+  return st;
+}
+
+function startEngine(g, st, mode, opts) {
+  opts = opts || {};
+  E.g = g; E.st = st; E.mode = mode; E.view = {}; E.held = [0, 0, 0, 0]; E.ptr = {};
+  E.stick = [0, 1, 2, 3].map(() => ({ x: 0, y: 0, m: 0 })); E.sb = [null, null, null, null]; E.flicks = []; E.drag = [null, null, null, null]; E.touch = [0, 1, 2, 3].map(() => ({ x: 0, y: 0, on: 0 })); E.presses = []; E.taps = []; E.ev = [];
+  E.mySeat = opts.mySeat || 0; E.paused = false; E.running = true; E.onOver = opts.onOver || null;
+  E.overDone = false;
+  if (mode === 'local') {
+    E.V = { rot: 0, mirror: st ? st.players.some((p) => (p.seat === 1 || p.seat === 2) && !p.bot) : false };
+  } else {
+    E.V = { rot: g.fixedView ? 0 : CORNER_ROT[E.mySeat], mirror: false };
+  }
+  document.body.classList.add('playing');
+  try { AU.duck = 0.75; musicPlay(musicFor(g)); auVolumes(); } catch (e) {}
+  resize();
+  E.lastT = performance.now();
+  const id = (E.loopId = (E.loopId || 0) + 1);
+  const run = (now) => { if (!E.running || E.loopId !== id) return; requestAnimationFrame(run); loop(now); };
+  requestAnimationFrame(run);
+}
+function stopEngine() { E.running = false; document.body.classList.remove('playing'); try { AU.duck = 1; musicPlay('menu'); auVolumes(); } catch (e) {} }
+
+function tick(dt) {
+  const st = E.st, g = E.g;
+  st.pt += dt; st.time += dt;
+  if (st.phase === 'count') {
+    const n = 3 - Math.floor(st.pt / 0.7);
+    if (n !== st.lc) { st.lc = n; if (n > 0) fx('tick'); }
+    if (st.pt >= 2.1) { st.phase = 'play'; st.pt = 0; fx('go'); }
+    g.idle && g.idle(st, dt);
+  } else if (st.phase === 'play') {
+    g.update(st, dt, E.presses, E.held, E.taps, E.stick, E.flicks, E.touch);
+  } else if (st.phase === 'end') {
+    g.idle && g.idle(st, dt);
+    if (st.pt >= st.endDur) {
+      const best = Math.max(...st.players.map((p) => p.score));
+      if (st.over || best >= st.target) { st.phase = 'over'; st.pt = 0; }
+      else {
+        st.round++; st.players.forEach((p) => (p.alive = 1)); g.round(st);
+        st.phase = g.quick ? 'play' : 'count'; st.pt = 0; st.lc = 9;
+      }
+    }
+  }
+  E.presses = []; E.taps = []; E.flicks = [];
+}
+
+function ranking(st) {
+  const arr = st.players.map((p) => ({ seat: p.seat, name: p.name, emo: p.emo, bot: p.bot, score: p.score }));
+  arr.sort((a, b) => b.score - a.score);
+  let place = 0;
+  arr.forEach((r, i) => { if (i > 0 && r.score < arr[i - 1].score) place = i; r.place = place; });
+  return arr;
+}
+
+function loop(now) {
+  let dt = (now - E.lastT) / 1000; E.lastT = now;
+  if (dt > 0.05) dt = 0.05;
+  if (dt <= 0) { render(); return; }
+  if (E.mode !== 'guest' && E.st && !E.paused && E.st.phase !== 'over') {
+    tick(dt);
+    if (E.ev.length) { E.ev.forEach(playSfx); }
+    if (E.mode === 'host') {
+      E.sendT += dt;
+      if (E.sendT >= 1 / 30 || E.ev.length || E.st.phase === 'over') {
+        E.sendT = 0; netBroadcastState(E.st, E.ev);
+      }
+    }
+    E.ev = [];
+    if (E.st.phase === 'over' && !E.overDone) {
+      E.overDone = true;
+      const rk = ranking(E.st);
+      setTimeout(() => E.onOver && E.onOver(rk), 150);
+    }
+  }
+  render();
+}
+
+/* ===== Rendu ===== */
+function resize() {
+  const cv = E.cv; if (!cv) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const W = window.innerWidth, H = window.innerHeight;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  const m = Math.min(W, H);
+  const S = m - 16, marg = (Math.max(W, H) - S) / 2;
+  const R = clamp(Math.min(m * 0.15, marg * 0.45), 44, 96);
+  E.L = { W, H, dpr, S, bx: (W - S) / 2, by: (H - S) / 2, R, land: W >= H };
+}
+function cornerXY(ci) {
+  const { W, H, R } = E.L, p = R + 14;
+  return [[p, H - p], [W - p, p], [p, p], [W - p, H - p]][ci];
+}
+function rr(c, x, y, w, h, r) { c.beginPath(); c.roundRect ? c.roundRect(x, y, w, h, r) : c.rect(x, y, w, h); }
+
+function say(c, text, y, size, col, opts) {
+  opts = opts || {};
+  const V = E.V;
+  const rots = V.mirror && !opts.single ? [0, Math.PI] : [-V.rot];
+  if (rots.length === 2 && Math.abs(y) < size * 0.72) y = size * 0.72;
+  c.save();
+  c.font = `${opts.weight || 900} ${size}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (const r of rots) {
+    c.save(); c.translate(500, 500); c.rotate(r);
+    if (opts.box) {
+      const w = c.measureText(text).width + size * 1.1, h = size * 1.6;
+      c.fillStyle = opts.box; rr(c, -w / 2, y - h / 2, w, h, h / 2); c.fill();
+    }
+    c.lineWidth = size * 0.16; c.strokeStyle = 'rgba(0,0,0,.45)'; c.lineJoin = 'round';
+    if (!opts.noStroke) c.strokeText(text, 0, y);
+    c.fillStyle = col || '#fff'; c.fillText(text, 0, y);
+    c.restore();
+  }
+  c.restore();
+}
+const FONT = 'ui-rounded, "SF Pro Rounded", "Nunito", "Segoe UI", Roboto, system-ui, sans-serif';
+
+function render() {
+  const c = E.ctx, L = E.L; if (!c || !L) return;
+  const { W, H, dpr, S, bx, by } = L;
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const g0 = c.createLinearGradient(0, 0, W, H);
+  g0.addColorStop(0, '#141833'); g0.addColorStop(1, '#0b0d1c');
+  c.fillStyle = g0; c.fillRect(0, 0, W, H);
+  const st = E.st, g = E.g;
+  if (!st) {
+    c.fillStyle = '#fff'; c.font = `800 22px ${FONT}`; c.textAlign = 'center';
+    c.fillText('Connexion à la partie…', W / 2, H / 2); return;
+  }
+  // plateau
+  c.save();
+  c.translate(bx + S / 2, by + S / 2); c.rotate(E.V.rot); c.scale(S / 1000, S / 1000); c.translate(-500, -500);
+  c.save(); rr(c, 0, 0, 1000, 1000, 46); c.clip();
+  try { g.draw(c, st, E.view); } catch (e) { console.error(e); }
+  // surcouches
+  if (st.phase === 'count') {
+    const n = 3 - Math.floor(st.pt / 0.7);
+    c.fillStyle = 'rgba(8,10,25,.35)'; c.fillRect(0, 0, 1000, 1000);
+    if (st.round === 0) say(c, g.name, -150, 64, '#fff');
+    const k = 1 + (st.pt % 0.7) * 0.5;
+    say(c, n > 0 ? String(n) : 'GO', 40, 150 * k, '#ffd84a');
+  } else if (st.phase === 'end' || st.phase === 'over') {
+    if (st.banner) {
+      const col = st.bseat >= 0 ? SEATS[st.bseat].c : '#ffffff';
+      say(c, st.banner, E.V.mirror ? 90 : 0, st.banner.length > 22 ? 38 : 48, col, { box: 'rgba(10,12,30,.82)' });
+    }
+  }
+  c.restore();
+  c.lineWidth = 6; c.strokeStyle = 'rgba(255,255,255,.12)'; rr(c, 0, 0, 1000, 1000, 46); c.stroke();
+  c.restore();
+  drawCorners(c, st, g);
+  if (g.input === 'flick') for (let i = 0; i < 4; i++) { const d = E.drag[i]; if (!d) continue; c.save(); c.strokeStyle = SEATS[i].c; c.lineWidth = 6; c.lineCap = 'round'; c.setLineDash([10, 10]); c.beginPath(); c.moveTo(d.sx, d.sy); c.lineTo(d.x, d.y); c.stroke(); c.setLineDash([]); c.fillStyle = SEATS[i].c; c.beginPath(); c.arc(d.x, d.y, 14, 0, TAU); c.fill(); c.restore(); }
+  // bouton pause
+  const pb = pauseBtn();
+  c.save(); c.shadowColor = 'rgba(0,0,0,.5)'; c.shadowBlur = 10;
+  c.fillStyle = 'rgba(12,14,32,.85)'; c.beginPath(); c.arc(pb[0], pb[1], 26, 0, TAU); c.fill(); c.shadowBlur = 0;
+  c.lineWidth = 3; c.strokeStyle = 'rgba(255,255,255,.85)'; c.stroke();
+  c.fillStyle = '#fff';
+  if (E.mode === 'local') { c.fillRect(pb[0] - 8, pb[1] - 9, 6, 18); c.fillRect(pb[0] + 2, pb[1] - 9, 6, 18); }
+  else { c.font = `900 22px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('✕', pb[0], pb[1] + 1); }
+  c.restore();
+}
+function pauseBtn() { const L = E.L; return L.land ? [Math.max(30, L.bx / 2), L.H / 2] : [L.W / 2, Math.max(30, L.by / 2)]; }
+
+function badgeXY(ci) {
+  const L = E.L, [x, y] = cornerXY(ci), d = L.R * 1.6;
+  const sx = x < L.W / 2 ? 1 : -1, sy = y < L.H / 2 ? 1 : -1;
+  const room = L.land ? L.H / 2 - L.R * 2.4 : L.by - L.R * 2.2;
+  return room > 0 || !L.land ? [x, y + sy * Math.min(d, Math.max(L.R * 1.25, L.land ? d : L.by - (L.R + 14) - L.R * 0.45))] : [x + sx * d, y];
+}
+function drawCorners(c, st, g) {
+  const L = E.L, R = L.R;
+  for (const p of st.players) {
+    let ci = p.seat; if (E.V.rot) ci = OPP[ci];
+    const [x, y] = cornerXY(ci);
+    const mine = E.mode === 'local' ? !p.bot : p.seat === E.mySeat;
+    const rot = E.mode === 'local' ? CORNER_ROT[ci] : 0;
+    const col = SEATS[p.seat];
+    const pressed = E.mode === 'local' ? E.held[p.seat] : (p.seat === E.mySeat && E.held[p.seat]);
+    const r = mine && g.input !== 'touch' ? R : R * 0.62;
+    const alpha = p.alive || st.phase !== 'play' ? 1 : 0.4;
+    // pastille de score, à côté du bouton
+    const [bx2, by2] = badgeXY(ci);
+    c.save(); c.translate(bx2, by2); c.rotate(rot); c.globalAlpha = alpha;
+    const sc = g.scoreText ? g.scoreText(st, p) : String(p.score);
+    c.font = `900 ${R * 0.5}px ${FONT}`;
+    const bw = Math.max(R * 1.1, c.measureText(sc).width + R * 0.6), bh = R * 0.72;
+    c.fillStyle = 'rgba(12,14,32,.9)'; rr(c, -bw / 2, -bh / 2, bw, bh, bh / 2); c.fill();
+    c.lineWidth = 4; c.strokeStyle = col.c; c.stroke();
+    c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(sc, 0, 2);
+    c.restore();
+    // bouton ou stick
+    const stick = g.input === 'stick' && mine;
+    c.save(); c.globalAlpha = alpha;
+    if (stick) {
+      const base = E.sb[p.seat] || [x, y], rs = R * 1.05, sv = E.stick[p.seat];
+      const sx0 = sv.x, sy0 = sv.y;
+      c.fillStyle = col.d + 'aa'; c.beginPath(); c.arc(base[0], base[1], rs, 0, TAU); c.fill();
+      c.lineWidth = 4; c.strokeStyle = col.c; c.stroke();
+      c.strokeStyle = 'rgba(255,255,255,.25)'; c.lineWidth = 3;
+      for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; c.beginPath(); c.moveTo(base[0] + Math.cos(a) * rs * 0.62, base[1] + Math.sin(a) * rs * 0.62); c.lineTo(base[0] + Math.cos(a) * rs * 0.85, base[1] + Math.sin(a) * rs * 0.85); c.stroke(); }
+      const nx = base[0] + (E.V.rot ? -sx0 : sx0) * rs * 0.6, ny = base[1] + (E.V.rot ? -sy0 : sy0) * rs * 0.6;
+      c.shadowColor = col.c; c.shadowBlur = sv.m > 0 ? 26 : 10;
+      const gr = c.createRadialGradient(nx - R * 0.15, ny - R * 0.2, 4, nx, ny, R * 0.55);
+      gr.addColorStop(0, '#fff'); gr.addColorStop(0.3, col.c); gr.addColorStop(1, col.d);
+      c.fillStyle = gr; c.beginPath(); c.arc(nx, ny, R * 0.55, 0, TAU); c.fill(); c.shadowBlur = 0;
+      c.save(); c.translate(nx, ny); c.rotate(rot); c.font = `${R * 0.5}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(p.emo, 0, 2); c.restore();
+    } else {
+      c.translate(x, y); c.rotate(rot);
+      if (mine && g.input === 'button') { c.shadowColor = col.c; c.shadowBlur = pressed ? 34 : 14; }
+      const gr = c.createRadialGradient(-r * 0.3, -r * 0.4, r * 0.1, 0, 0, r);
+      gr.addColorStop(0, pressed ? '#fff' : col.c); gr.addColorStop(1, col.d);
+      c.fillStyle = gr; c.beginPath(); c.arc(0, 0, pressed ? r * 0.94 : r, 0, TAU); c.fill();
+      c.shadowBlur = 0; c.lineWidth = 4; c.strokeStyle = 'rgba(255,255,255,.55)'; c.stroke();
+      c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `${r * 0.8}px ${FONT}`; c.fillStyle = '#fff';
+      c.fillText(p.bot ? '🤖' : p.emo, 0, r * 0.04);
+    }
+    c.restore();
+  }
+}
+
+/* ===== Entrées ===== */
+function toBoard(x, y) {
+  const L = E.L, k = L.S / 1000;
+  let dx = (x - (L.bx + L.S / 2)) / k, dy = (y - (L.by + L.S / 2)) / k;
+  const r = -E.V.rot, cs = Math.cos(r), sn = Math.sin(r);
+  return [dx * cs - dy * sn + 500, dx * sn + dy * cs + 500];
+}
+function seatAt(x, y) {
+  const st = E.st, L = E.L; let best = -1, bd = 1e9;
+  for (const p of st.players) {
+    if (p.bot) continue;
+    let ci = p.seat; if (E.V.rot) ci = OPP[ci];
+    const [cx, cy] = cornerXY(ci), d = dist(x, y, cx, cy);
+    if (d < bd) { bd = d; best = p.seat; }
+  }
+  // zone généreuse : le quart d'écran du joueur
+  return bd < Math.max(L.R * 2.2, Math.min(L.W, L.H) * 0.42) ? best : -1;
+}
+function inBoard(x, y) { const [bx, by] = toBoard(x, y); return bx >= 0 && bx <= 1000 && by >= 0 && by <= 1000; }
+
+function pDown(x, y, id) {
+  au();
+  if (!E.running || !E.st) return;
+  const pb = pauseBtn();
+  if (dist(x, y, pb[0], pb[1]) < 30) { UI.pause(); return; }
+  if (E.paused) return;
+  const g = E.g;
+  if (E.mode === 'local') {
+    if (g.input === 'tap' && inBoard(x, y)) { const [bx, by] = toBoard(x, y); E.taps.push({ seat: -1, x: bx, y: by }); return; }
+    if (g.input === 'touch') {
+      const [bx, by] = toBoard(x, y); let s = g.touchSeat ? g.touchSeat(E.st, bx, by) : seatAt(x, y);
+      if (s < 0 || !E.st.players[s] || E.st.players[s].bot) return;
+      E.ptr[id] = s; E.touch[s] = { x: bx, y: by, on: 1 }; return;
+    }
+    if (g.tilt && E.tilt && E.tilt.on) { tiltRecal(); playSfx('click'); return; }
+    const s = seatAt(x, y); if (s < 0) return;
+    if (g.input === 'stick') { if (Object.values(E.ptr).includes(s)) return; E.ptr[id] = s; E.sb[s] = [x, y]; setStick(s, x, y); return; }
+    if (g.input === 'flick') { E.ptr[id] = s; E.drag[s] = { sx: x, sy: y, x, y, pts: [[x, y, performance.now()]] }; return; }
+    E.ptr[id] = s; E.held[s] = 1; E.presses.push(s); playSfx('tap');
+    if (navigator.vibrate) try { navigator.vibrate(12); } catch (e) {}
+  } else {
+    const s = E.mySeat;
+    if (g.input === 'tap') {
+      if (!inBoard(x, y)) return;
+      const [bx, by] = toBoard(x, y);
+      if (E.mode === 'host') E.taps.push({ seat: s, x: bx, y: by }); else netSend({ t: 'in', k: 't', x: bx, y: by });
+      return;
+    }
+    if (g.input === 'touch') { const [bx, by] = toBoard(x, y); E.ptr[id] = s; E.touch[s] = { x: bx, y: by, on: 1 }; sendTouch(s, 1); return; }
+    if (g.tilt && E.tilt && E.tilt.on) { tiltRecal(); playSfx('click'); return; }
+    if (g.input === 'stick') { E.ptr[id] = s; E.sb[s] = [x, y]; setStick(s, x, y); return; }
+    if (g.input === 'flick') { E.ptr[id] = s; E.drag[s] = { sx: x, sy: y, x, y, pts: [[x, y, performance.now()]] }; return; }
+    E.ptr[id] = s; E.held[s] = 1; playSfx('tap');
+    if (E.mode === 'host') E.presses.push(s); else netSend({ t: 'in', k: 'd' });
+  }
+}
+function setStick(s, x, y, force) {
+  const b = E.sb[s]; if (!b) return;
+  const rs = E.L.R * 1.05; let dx = x - b[0], dy = y - b[1]; const d = Math.hypot(dx, dy);
+  const m = Math.min(1, d / rs); if (d > 0) { dx /= d; dy /= d; }
+  const r = -E.V.rot, c0 = Math.cos(r), s0 = Math.sin(r);
+  E.stick[s] = { x: (dx * c0 - dy * s0) * m, y: (dx * s0 + dy * c0) * m, m };
+  if (E.mode === 'guest') { const now = performance.now(); if (force || now - E.sendS > 35) { E.sendS = now; netSend({ t: 'in', k: 's', x: E.stick[s].x, y: E.stick[s].y }); } }
+}
+function sendTouch(s, force) {
+  if (E.mode !== 'guest') return; const now = performance.now();
+  if (force || now - E.sendS > 33) { E.sendS = now; const t = E.touch[s]; netSend({ t: 'in', k: 'p', x: Math.round(t.x), y: Math.round(t.y), on: t.on }); }
+}
+function pMove(x, y, id) {
+  const s = E.ptr[id]; if (s === undefined || !E.g) return;
+  if (E.g.input === 'touch') { const [bx, by] = toBoard(x, y); E.touch[s] = { x: bx, y: by, on: 1 }; sendTouch(s); return; }
+  if (E.g.input === 'stick') setStick(s, x, y);
+  else if (E.g.input === 'flick' && E.drag[s]) { const d = E.drag[s]; d.x = x; d.y = y; d.pts.push([x, y, performance.now()]); if (d.pts.length > 12) d.pts.shift(); }
+}
+function endFlick(s) {
+  const d = E.drag[s]; E.drag[s] = null; if (!d) return;
+  const now = performance.now(), pts = d.pts.filter((q) => now - q[2] < 110);
+  const a = pts.length >= 2 ? pts[0] : [d.sx, d.sy, now - 200];
+  const dt = Math.max(0.016, (now - a[2]) / 1000), k = E.L.S / 1000;
+  let vx = (d.x - a[0]) / dt / k, vy = (d.y - a[1]) / dt / k;
+  const sp = Math.hypot(vx, vy); if (sp < 120 || Math.hypot(d.x - d.sx, d.y - d.sy) < 12) return;
+  const ns = clamp(sp * 0.33, 180, 1500); vx *= ns / sp; vy *= ns / sp;
+  const r = -E.V.rot, c0 = Math.cos(r), s0 = Math.sin(r), bx = vx * c0 - vy * s0, by = vx * s0 + vy * c0;
+  if (E.mode === 'guest') netSend({ t: 'in', k: 'f', x: bx, y: by }); else E.flicks.push({ seat: s, vx: bx, vy: by });
+}
+function pUp(id) {
+  const s = E.ptr[id]; if (s === undefined) return; delete E.ptr[id];
+  if (E.g && E.g.input === 'flick') { endFlick(s); return; }
+  if (E.g && E.g.input === 'touch') { E.touch[s].on = 0; sendTouch(s, 1); return; }
+  if (E.g && E.g.input === 'stick') { E.sb[s] = null; E.stick[s] = { x: 0, y: 0, m: 0 }; if (E.mode === 'guest') netSend({ t: 'in', k: 's', x: 0, y: 0 }); return; }
+  if (Object.values(E.ptr).includes(s)) return;
+  E.held[s] = 0;
+  if (E.mode === 'guest') netSend({ t: 'in', k: 'u' });
+}
+function hostInput(seat, d) {
+  if (!E.st || E.mode !== 'host') return;
+  if (d.k === 'd') { E.held[seat] = 1; E.presses.push(seat); }
+  else if (d.k === 'u') E.held[seat] = 0;
+  else if (d.k === 't') E.taps.push({ seat, x: +d.x, y: +d.y });
+  else if (d.k === 'p') E.touch[seat] = { x: clamp(+d.x || 0, -500, 1500), y: clamp(+d.y || 0, -500, 1500), on: d.on ? 1 : 0 };
+  else if (d.k === 'f') E.flicks.push({ seat, vx: clamp(+d.x || 0, -1500, 1500), vy: clamp(+d.y || 0, -1500, 1500) });
+  else if (d.k === 's') { const x = clamp(+d.x || 0, -1, 1), y = clamp(+d.y || 0, -1, 1); E.stick[seat] = { x, y, m: Math.min(1, Math.hypot(x, y)) }; }
+}
+function tiltStart() {
+  const go = () => {
+    E.tilt = { on: true, b0: null, g0: null };
+    if (!E._tiltL) { E._tiltL = 1; window.addEventListener('deviceorientation', (e) => {
+      const T = E.tilt; if (!T || !T.on || !E.running || e.beta === null) return;
+      if (T.b0 === null) { T.b0 = e.beta; T.g0 = e.gamma; }
+      let gx = (e.gamma - T.g0) / 22, gy = (e.beta - T.b0) / 22;
+      const ang = ((screen.orientation && screen.orientation.angle) || window.orientation || 0) * Math.PI / 180;
+      const x = gx * Math.cos(ang) + gy * Math.sin(ang), y = -gx * Math.sin(ang) + gy * Math.cos(ang);
+      const m = Math.min(1, Math.hypot(x, y)), d = Math.hypot(x, y) || 1, s = E.mode === 'local' ? 0 : E.mySeat;
+      const r = -E.V.rot, sx = x / d * m, sy = y / d * m;
+      E.stick[s] = { x: sx * Math.cos(r) - sy * Math.sin(r), y: sx * Math.sin(r) + sy * Math.cos(r), m };
+      if (E.mode === 'guest') { const now = performance.now(); if (now - E.sendS > 35) { E.sendS = now; netSend({ t: 'in', k: 's', x: E.stick[s].x, y: E.stick[s].y }); } }
+    }); }
+  };
+  try {
+    if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') return DeviceOrientationEvent.requestPermission().then((r) => { if (r === 'granted') go(); return r === 'granted'; }).catch(() => false);
+  } catch (e) {}
+  if (!('DeviceOrientationEvent' in window)) return Promise.resolve(false);
+  go(); return Promise.resolve(true);
+}
+function tiltStop() { if (E.tilt) E.tilt.on = false; }
+function tiltRecal() { if (E.tilt) { E.tilt.b0 = null; E.tilt.g0 = null; } }
+function initInput() {
+  const cv = E.cv;
+  cv.addEventListener('pointerdown', (e) => { e.preventDefault(); pDown(e.clientX, e.clientY, e.pointerId); }, { passive: false });
+  cv.addEventListener('pointermove', (e) => { e.preventDefault(); pMove(e.clientX, e.clientY, e.pointerId); }, { passive: false });
+  const up = (e) => pUp(e.pointerId);
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.addEventListener('contextmenu', (e) => e.preventDefault());
+  const KEYS = { a: 0, l: 1, q: 2, p: 3 };
+  window.addEventListener('keydown', (e) => {
+    if (!E.running || e.repeat) return;
+    if (e.key === 'Escape') { UI.pause(); return; }
+    const s = E.mode === 'local' ? KEYS[e.key.toLowerCase()] : (e.key === ' ' ? E.mySeat : undefined);
+    if (s === undefined || !E.st.players[s] || E.st.players[s].bot) return;
+    E.ptr['k' + e.key] = s; E.held[s] = 1;
+    if (E.mode === 'guest') netSend({ t: 'in', k: 'd' }); else E.presses.push(s);
+  });
+  window.addEventListener('keyup', (e) => pUp('k' + e.key));
+  const AR = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }, down = {};
+  const upd = () => { if (!E.g || E.g.input !== 'stick') return; let x = 0, y = 0; for (const k in down) if (down[k]) { x += AR[k][0]; y += AR[k][1]; } const m = Math.min(1, Math.hypot(x, y)); const d = Math.hypot(x, y) || 1; const s = E.mode === 'local' ? 0 : E.mySeat; E.stick[s] = { x: x / d * m, y: y / d * m, m }; if (E.mode === 'guest') netSend({ t: 'in', k: 's', x: E.stick[s].x, y: E.stick[s].y }); };
+  window.addEventListener('keydown', (e) => { if (AR[e.key]) { down[e.key] = 1; upd(); e.preventDefault(); } });
+  window.addEventListener('keyup', (e) => { if (AR[e.key]) { down[e.key] = 0; upd(); } });
+  window.addEventListener('resize', resize);
+}

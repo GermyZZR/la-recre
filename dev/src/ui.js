@@ -1,0 +1,447 @@
+'use strict';
+/* ===== Interface ===== */
+const STORE_KEY = 'larecre-v1';
+const AVATARS = ['🦊', '🐼', '🐯', '🐸', '🐵', '🦁', '🐨', '🐷', '🐙', '🦄', '🐲', '🐧', '🦖', '🐰', '🐻', '🐶', '🐱', '🦉', '👑', '🚀', '⚡', '🌈', '🍕', '🎸'];
+const BOT_NAMES = ['Robo', 'Bip', 'Zorg', 'Pixel'];
+const CATS = [
+  { id: 'reflexes', n: 'Réflexes & rapidité', e: '⚡', soon: [] },
+  { id: 'agilite', n: 'Agilité', e: '🎯', soon: [] },
+  { id: 'sports', n: 'Sports', e: '🏅', soon: [] },
+  { id: 'strategie', n: 'Stratégie & mémoire', e: '🧩', soon: [] },
+  { id: 'cartes', n: 'Cartes', e: '🃏', soon: [] },
+  { id: 'modernes', n: 'Modernes', e: '🚀', soon: [] },
+  { id: 'duel', n: 'Face à face', e: '⚔️', soon: [] },
+  { id: 'billes', n: 'Billes', e: '🔮', soon: [] },
+];
+const CORNER_TXT = ['en bas à gauche', 'en haut à droite', 'en haut à gauche', 'en bas à droite'];
+const CORNER_ARW = ['↙', '↗', '↖', '↘'];
+
+let DB = { profiles: [], lineup: [], diff: 2, sound: true, me: null };
+function loadDB() { try { const s = localStorage.getItem(STORE_KEY); if (s) DB = Object.assign(DB, JSON.parse(s)); } catch (e) {} SOUND = DB.sound !== false; }
+function saveDB() { try { localStorage.setItem(STORE_KEY, JSON.stringify(DB)); } catch (e) {} }
+const $ = (s, r) => (r || document).querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const prof = (id) => DB.profiles.find((p) => p.id === id);
+function uid() { return Math.random().toString(36).slice(2, 9); }
+
+const UI = {};
+let CUR = null; // match courant {gid, players, party}
+let PARTY = null;
+
+/* ---------- Accueil ---------- */
+function renderHub() {
+  const hub = $('#hub');
+  const nb = DB.nb || 1;
+  const card = (g) => {
+    const [a, b] = humanRange(g), ok = nb >= a && nb <= b;
+    const badge = ok ? (b === 1 ? (g.onlineMax ? 'Solo · en ligne ' + g.onlineMax : 'Solo') : a === b ? a + ' 👤' : a + '–' + b + ' 👤') : '🔒 ' + needText(g);
+    return `<button class="card ${ok ? '' : 'off'}" data-g="${g.id}" ${g.link ? 'data-link="' + g.link + '"' : ''} style="--a:${g.grad[0]};--b:${g.grad[1]}">
+      <span class="ce">${g.icon}</span><b>${g.name}</b><small>${g.tag}</small><em>${badge}</em></button>`;
+  };
+  const soon = ([n, e]) => `<div class="card soon"><span class="ce">${e}</span><b>${n}</b><small>Bientôt</small><em>🔒</em></div>`;
+  let rows = '';
+  for (const cat of CATS) {
+    const gs = LINKS.filter((g) => g.cat === cat.id).concat(GAMES.filter((g) => g.cat === cat.id));
+    rows += `<section><h2>${cat.e} ${cat.n}</h2><div class="row">${gs.map(card).join('')}${cat.soon.map(soon).join('')}</div></section>`;
+  }
+  hub.innerHTML = `
+    <header class="top">
+      <div class="logo"><span class="dots"><i></i><i></i><i></i><i></i></span><div><h1>La Récré</h1><p>${GAMES.length} mini-jeux · seul ou jusqu’à 4</p></div></div>
+      <div class="tbtns"><button class="icon" id="snd" aria-label="Son">${SOUND ? '🔊' : '🔇'}</button><button class="icon" id="cfg" aria-label="Paramètres">⚙️</button></div>
+    </header>
+    <div class="quick">
+      <button class="qb" data-q="rand" style="--a:#7b5cff;--b:#4b2bb8"><span>🎲</span><b>Au hasard</b><small>Un jeu surprise</small></button>
+      <button class="qb" data-q="party" style="--a:#ff6b8a;--b:#b4235a"><span>🎉</span><b>Soirée</b><small>Tournoi de plusieurs jeux</small></button>
+      <button class="qb" data-q="online" style="--a:#37c8ff;--b:#1b6fd1"><span>🌐</span><b>En ligne</b><small>Chacun son téléphone</small></button>
+      <button class="qb" data-q="players" style="--a:#ffc53d;--b:#d07a12"><span>👤</span><b>Joueurs</b><small>Profils & étoiles</small></button>
+    </div>
+    <div class="nbrow"><span>Ici, nous sommes</span>${[1, 2, 3, 4].map((n) => `<button data-nb="${n}" class="${nb === n ? 'on' : ''}">${n}</button>`).join('')}</div>
+    ${podiumStrip()}
+    ${rows}
+    <footer>Astuce : posez la tablette à plat, chacun prend un coin 🙂</footer>`;
+  hub.querySelectorAll('.card[data-g]').forEach((b) => (b.onclick = () => {
+    const g = GMAP[b.dataset.g];
+    if (b.classList.contains('off')) {
+      const s = sheet(`<div class="res"><div class="trophy">${g.icon}</div><h2>${g.name}</h2><p class="how">${needText(g, true)}</p><div class="btns"><button class="go" id="ok">Compris</button>${g.onlineMax ? '<button class="ghost" id="ol">🌐 Jouer en ligne</button>' : ''}</div></div>`, 'center');
+      $('#ok', s).onclick = closeSheet; const ol = $('#ol', s); if (ol) ol.onclick = () => { closeSheet(); openOnline(); };
+      return;
+    }
+    if (g.link) { location.href = g.link; return; }
+    openGame(g.id);
+  }));
+  hub.querySelectorAll('[data-nb]').forEach((b) => (b.onclick = () => { DB.nb = +b.dataset.nb; saveDB(); playSfx('pop'); const y = window.scrollY; renderHub(); window.scrollTo(0, y); }));
+  hub.querySelectorAll('.qb').forEach((b) => (b.onclick = () => {
+    const q = b.dataset.q;
+    if (q === 'rand') { const ok = GAMES.filter((g) => { const [a, b] = humanRange(g); return !g.link && (DB.nb || 1) >= a && (DB.nb || 1) <= b; }); openGame(pick(ok.length ? ok : GAMES).id); }
+    else if (q === 'party') openParty();
+    else if (q === 'online') openOnline();
+    else openPlayers();
+  }));
+  $('#cfg').onclick = openSettings;
+  $('#snd').onclick = () => { SOUND = !SOUND; DB.sound = SOUND; saveDB(); $('#snd').textContent = SOUND ? '🔊' : '🔇'; auVolumes(); if (SOUND) { musicPlay('menu'); playSfx('pop'); } };
+}
+function podiumStrip() {
+  if (!DB.profiles.length) return '';
+  const ps = DB.profiles.slice().sort((a, b) => (b.stars || 0) - (a.stars || 0)).slice(0, 6);
+  return `<div class="stars-strip">${ps.map((p, i) => `<div class="sp"><span>${p.emo}</span><b>${esc(p.name)}</b><small>⭐ ${p.stars || 0}</small>${i === 0 && p.stars ? '<i>👑</i>' : ''}</div>`).join('')}</div>`;
+}
+
+function humanRange(g) { return g.humans || [1, g.max]; }
+function needText(g, long) {
+  const [a, b] = humanRange(g);
+  if (b === 1) return long ? 'Sur un même appareil, ce jeu se joue seul. À plusieurs, chacun prend son téléphone : menu En ligne' + (g.onlineMax ? ' (jusqu’à ' + g.onlineMax + ')' : '') + '.' : 'Solo' + (g.onlineMax ? ' · en ligne' : '');
+  if (a > 1) return long ? 'Ce jeu demande au moins ' + a + ' joueurs sur l’appareil.' : a + ' joueurs min.';
+  return long ? 'Ce jeu se joue de ' + a + ' à ' + b + ' joueurs sur un même appareil.' : b + ' joueurs max';
+}
+
+const LINKS = [{ id: 'bdbfull', name: 'Bris de Briques', icon: '🧱', cat: 'modernes', grad: ['#3a0d1f', '#c9a24a'], tag: 'Le jeu complet : 42 niveaux et 3 modes', max: 2, humans: [1, 2], onlineMax: 2, link: 'briques/' }];
+LINKS.forEach((l) => (GMAP[l.id] = l));
+
+/* ---------- Feuilles (modales) ---------- */
+function sheet(html, cls) {
+  closeSheet();
+  const w = document.createElement('div'); w.className = 'sheet-wrap'; w.id = 'sheet';
+  w.innerHTML = `<div class="sheet ${cls || ''}">${html}</div>`;
+  const t0 = performance.now();
+  w.addEventListener('click', (e) => { if (e.target === w && performance.now() - t0 > 450) closeSheet(); });
+  document.body.appendChild(w); requestAnimationFrame(() => w.classList.add('on'));
+  w.querySelectorAll('[data-close]').forEach((b) => (b.onclick = closeSheet));
+  return w;
+}
+function closeSheet() { const s = $('#sheet'); if (s) s.remove(); }
+
+/* ---------- Composition des équipes ---------- */
+function resolveLineup(lu) {
+  let bi = 0, gi = 0;
+  return lu.map((x) => {
+    if (x.k === 'p') { const p = prof(x.id); if (p) return { name: p.name, emo: p.emo, pid: p.id }; }
+    if (x.k === 'bot') return { name: BOT_NAMES[bi++ % 4], emo: '🤖', bot: DB.diff || 2 };
+    gi++; return { name: 'Invité ' + gi, emo: ['🙂', '😎', '🤓', '😺'][gi - 1] || '🙂' };
+  });
+}
+function cleanLineup() { DB.lineup = (DB.lineup || []).filter((x) => x.k !== 'p' || prof(x.id)).slice(0, 4); }
+function lineupBlock(root, min, max, onChange) {
+  const draw = () => {
+    cleanLineup();
+    const lu = DB.lineup, pl = resolveLineup(lu);
+    let slots = '';
+    for (let i = 0; i < 4; i++) {
+      const p = pl[i];
+      if (i >= max) { slots += `<div class="slot off"></div>`; continue; }
+      slots += p ? `<button class="slot" data-i="${i}" style="--c:${SEATS[i].c};--d:${SEATS[i].d}"><span>${p.emo}</span><b>${esc(p.name)}</b><small>${CORNER_ARW[i]} ${p.bot ? BOTLV[p.bot] : 'retirer'}</small></button>`
+        : `<div class="slot empty" style="--c:${SEATS[i].c}"><span>＋</span><small>${CORNER_ARW[i]}</small></div>`;
+    }
+    const used = new Set(lu.filter((x) => x.k === 'p').map((x) => x.id));
+    const full = lu.length >= max;
+    const chips = DB.profiles.filter((p) => !used.has(p.id)).map((p) => `<button class="chip" data-add="p:${p.id}" ${full ? 'disabled' : ''}>${p.emo} ${esc(p.name)}</button>`).join('')
+      + `<button class="chip bot" data-add="bot" ${full ? 'disabled' : ''}>🤖 Robot</button><button class="chip" data-add="g" ${full ? 'disabled' : ''}>🙂 Invité</button><button class="chip new" data-add="new">＋ Nouveau joueur</button>`;
+    const hasBot = lu.some((x) => x.k === 'bot');
+    root.innerHTML = `<div class="slots">${slots}</div><div class="chips">${chips}</div>
+      ${hasBot ? `<div class="seg"><span>Robots</span>${[1, 2, 3].map((l) => `<button data-lv="${l}" class="${DB.diff === l ? 'on' : ''}">${BOTLV[l]}</button>`).join('')}</div>` : ''}`;
+    root.querySelectorAll('.slot[data-i]').forEach((b) => (b.onclick = () => { DB.lineup.splice(+b.dataset.i, 1); saveDB(); draw(); }));
+    root.querySelectorAll('[data-add]').forEach((b) => (b.onclick = () => {
+      const a = b.dataset.add;
+      if (a === 'new') { editProfile(null, (p) => { if (DB.lineup.length < max) DB.lineup.push({ k: 'p', id: p.id }); saveDB(); draw(); }, true); return; }
+      if (DB.lineup.length >= max) return;
+      if (a === 'bot') DB.lineup.push({ k: 'bot' }); else if (a === 'g') DB.lineup.push({ k: 'g' }); else DB.lineup.push({ k: 'p', id: a.slice(2) });
+      saveDB(); draw(); playSfx('pop');
+    }));
+    root.querySelectorAll('[data-lv]').forEach((b) => (b.onclick = () => { DB.diff = +b.dataset.lv; saveDB(); draw(); }));
+    onChange && onChange(DB.lineup.length);
+  };
+  draw();
+  return draw;
+}
+
+/* ---------- Fiche d'un jeu ---------- */
+function openGame(gid) {
+  const g = GMAP[gid];
+  const w = sheet(`
+    <div class="sh-head" style="--a:${g.grad[0]};--b:${g.grad[1]}"><span class="he">${g.icon}</span><div><h3>${g.name}</h3><p>${g.tag}</p></div><button class="x" data-close>✕</button></div>
+    <p class="how">${g.how}</p>
+    <p class="hint">${{ tap: '👆 On touche directement le plateau, chacun son tour.', stick: '🕹️ Chaque joueur a un stick dans son coin : pose le doigt et fais-le glisser.', flick: '👉 Chaque joueur lance ses billes depuis son coin d’une pichenette du doigt.', button: '🔘 Chaque joueur a un gros bouton dans son coin de l’écran.' }[g.input]}</p>
+    ${g.tilt ? `<div class="seg" id="tl"><span>Contrôle</span><button data-t="1" class="${DB.tilt !== false ? 'on' : ''}">📱 Gyroscope</button><button data-t="0" class="${DB.tilt !== false ? '' : 'on'}">🕹️ Stick</button></div>` : ''}
+    ${g.onlineOnly ? `<p class="hint">👥 ${g.onlineOnly}</p>` : ''}
+    <h4>Joueurs</h4><div id="lu"></div>
+    <p class="need" id="need"></p>
+    <button class="go" id="go">Jouer !</button>`);
+  const upd = (n) => {
+    const ok = n >= g.min;
+    $('#go', w).disabled = !ok;
+    $('#need', w).textContent = ok ? '' : (g.min === 1 ? 'Ajoute au moins un joueur.' : 'Il faut au moins 2 joueurs : ajoute un robot si tu joues seul.');
+  };
+  lineupBlock($('#lu', w), g.min, g.max, upd);
+  w.querySelectorAll('[data-t]').forEach((b) => (b.onclick = () => { DB.tilt = b.dataset.t === '1'; saveDB(); w.querySelectorAll('[data-t]').forEach((x) => x.classList.toggle('on', x === b)); }));
+  $('#go', w).onclick = async () => {
+    closeSheet();
+    if (g.tilt && DB.tilt !== false) { const ok = await tiltStart(); if (!ok) tiltStop(); } else tiltStop();
+    playLocal(gid, resolveLineup(DB.lineup.slice(0, g.max)));
+  };
+}
+
+function playLocal(gid, players, party) {
+  const g = GMAP[gid];
+  players = players.slice(0, g.max);
+  if (g.tilt && E.tilt && E.tilt.on) tiltRecal();
+  while (players.length < g.min) players.push({ name: BOT_NAMES[players.length % 4], emo: '🤖', bot: DB.diff || 2, temp: 1 });
+  CUR = { gid, players, party: !!party, mode: 'local' };
+  const st = newState(g, players);
+  startEngine(g, st, 'local', { onOver: (rk) => matchOver(rk) });
+}
+
+/* ---------- Récompenses ---------- */
+function award(rk, players, gid) {
+  const multi = players.length > 1;
+  for (const r of rk) {
+    const pl = players[r.seat]; if (!pl || !pl.pid) continue;
+    const p = prof(pl.pid); if (!p) continue;
+    p.played = (p.played || 0) + 1;
+    const gain = multi ? [3, 2, 1, 0][r.place] || 0 : 1;
+    p.stars = (p.stars || 0) + gain; r.gain = gain;
+    if (r.place === 0 && multi) { p.wins = p.wins || {}; p.wins[gid] = (p.wins[gid] || 0) + 1; }
+  }
+  saveDB();
+}
+const MEDALS = ['🥇', '🥈', '🥉', '4️⃣'];
+function rankList(rk, players, extra) {
+  return `<ol class="rank">${rk.map((r) => {
+    const p = players[r.seat] || r;
+    return `<li style="--c:${SEATS[r.seat].c}"><span class="m">${MEDALS[r.place]}</span><span class="e">${p.emo}</span><b>${esc(p.name)}</b><span class="s">${extra ? extra(r) : r.score}</span>${r.gain ? `<i>+${r.gain}⭐</i>` : ''}</li>`;
+  }).join('')}</ol>`;
+}
+function matchOver(rk) {
+  const g = GMAP[CUR.gid];
+  stopEngine();
+  if (CUR.mode === 'local') award(rk, CUR.players, CUR.gid);
+  if (CUR.party) return partyNext(rk);
+  const w = rk.filter((r) => r.place === 0);
+  const title = CUR.players.length === 1 ? 'Partie terminée !' : w.length > 1 ? 'Égalité !' : `${CUR.players[w[0].seat].emo} ${esc(CUR.players[w[0].seat].name)} gagne !`;
+  playSfx('big');
+  const s = sheet(`<div class="res"><div class="trophy">🏆</div><h2>${title}</h2><p class="sub">${g.icon} ${g.name}</p>
+    ${rankList(rk, CUR.players)}
+    <div class="btns"><button class="go" id="again">Rejouer</button><button class="ghost" id="menu">Autres jeux</button></div></div>`, 'center');
+  confetti(s);
+  $('#again', s).onclick = () => { closeSheet(); playLocal(CUR.gid, CUR.players.filter((p) => !p.temp)); };
+  $('#menu', s).onclick = () => { closeSheet(); renderHub(); };
+}
+UI.pause = function () {
+  if (!E.running) return;
+  if (E.mode !== 'local') {
+    const s = sheet(`<h3 class="ttl">Quitter la partie en ligne ?</h3><div class="btns"><button class="go" id="stay">Rester</button><button class="ghost" id="quit">Quitter</button></div>`, 'center');
+    $('#stay', s).onclick = closeSheet;
+    $('#quit', s).onclick = () => { closeSheet(); netLeave(); };
+    return;
+  }
+  E.paused = true;
+  const s = sheet(`<h3 class="ttl">Pause</h3><div class="btns col">
+    <button class="go" id="res">Reprendre</button><button class="ghost" id="rst">Recommencer</button><button class="ghost" id="quit">Quitter</button></div>`, 'center');
+  const resume = () => { closeSheet(); E.paused = false; E.lastT = performance.now(); };
+  const t1 = performance.now();
+  s.addEventListener('click', (e) => { if (e.target === s && performance.now() - t1 > 450) resume(); });
+  $('#res', s).onclick = resume;
+  $('#rst', s).onclick = () => { closeSheet(); stopEngine(); playLocal(CUR.gid, CUR.players.filter((p) => !p.temp), CUR.party); };
+  $('#quit', s).onclick = () => { closeSheet(); stopEngine(); PARTY = null; renderHub(); };
+};
+
+/* ---------- Soirée ---------- */
+function openParty() {
+  const w = sheet(`
+    <div class="sh-head" style="--a:#ff6b8a;--b:#b4235a"><span class="he">🎉</span><div><h3>Soirée</h3><p>Un tournoi de jeux tirés au sort</p></div><button class="x" data-close>✕</button></div>
+    <p class="how">Chaque jeu rapporte des points : 3 au premier, 2 au deuxième, 1 au troisième. À la fin, podium !</p>
+    <h4>Joueurs</h4><div id="lu"></div>
+    <h4>Nombre de jeux</h4><div class="seg big" id="nb">${[3, 5, 8, 10].map((n) => `<button data-n="${n}" class="${n === 5 ? 'on' : ''}">${n}</button>`).join('')}</div>
+    <p class="need" id="need"></p>
+    <button class="go" id="go">Lancer la soirée</button>`);
+  let nb = 5;
+  w.querySelectorAll('[data-n]').forEach((b) => (b.onclick = () => { nb = +b.dataset.n; w.querySelectorAll('[data-n]').forEach((x) => x.classList.toggle('on', x === b)); }));
+  lineupBlock($('#lu', w), 1, 4, (n) => { $('#go', w).disabled = n < 2; $('#need', w).textContent = n < 2 ? 'Il faut au moins 2 joueurs (les robots comptent).' : ''; });
+  $('#go', w).onclick = () => {
+    const players = resolveLineup(DB.lineup);
+    let pool = [];
+    while (pool.length < nb) pool = pool.concat(shuffle(GAMES.map((g) => g.id)));
+    PARTY = { players, games: pool.slice(0, nb), i: 0, pts: players.map(() => 0) };
+    closeSheet(); partyInter();
+  };
+}
+function partyStand() {
+  const rk = PARTY.players.map((p, i) => ({ seat: i, score: PARTY.pts[i] })).sort((a, b) => b.score - a.score);
+  let pl = 0; rk.forEach((r, i) => { if (i && r.score < rk[i - 1].score) pl = i; r.place = pl; });
+  return rk;
+}
+function partyInter() {
+  const g = GMAP[PARTY.games[PARTY.i]];
+  const s = sheet(`<div class="res"><p class="sub">Jeu ${PARTY.i + 1} / ${PARTY.games.length}</p>
+    <div class="trophy">${g.icon}</div><h2>${g.name}</h2><p class="how">${g.how}</p>
+    ${PARTY.i ? rankList(partyStand(), PARTY.players, (r) => r.score + ' pts') : ''}
+    <div class="btns"><button class="go" id="go">C’est parti !</button><button class="ghost" id="skip">Passer ce jeu</button><button class="ghost" id="stop">Arrêter</button></div></div>`, 'center');
+  $('#go', s).onclick = () => { closeSheet(); playLocal(g.id, PARTY.players, true); };
+  $('#skip', s).onclick = () => { PARTY.games[PARTY.i] = pick(GAMES.filter((x) => x.id !== g.id)).id; partyInter(); };
+  $('#stop', s).onclick = () => { closeSheet(); PARTY = null; renderHub(); };
+}
+function partyNext(rk) {
+  const n = PARTY.players.length;
+  for (const r of rk) if (r.seat < n) PARTY.pts[r.seat] += [3, 2, 1, 0][r.place] || 0;
+  PARTY.i++;
+  if (PARTY.i < PARTY.games.length) { playSfx('win'); return partyInter(); }
+  const fin = partyStand();
+  for (const r of fin) { const p = PARTY.players[r.seat]; if (p.pid && r.place === 0) { const q = prof(p.pid); if (q) { q.stars = (q.stars || 0) + 5; q.parties = (q.parties || 0) + 1; r.gain = 5; } } }
+  saveDB(); playSfx('big');
+  const top = fin.filter((r) => r.place === 0).map((r) => PARTY.players[r.seat]);
+  const pod = [1, 0, 2].map((k) => fin[k] ? `<div class="pod p${k}" style="--c:${SEATS[fin[k].seat].c}"><span>${PARTY.players[fin[k].seat].emo}</span><b>${esc(PARTY.players[fin[k].seat].name)}</b><div>${MEDALS[fin[k].place]}<small>${fin[k].score} pts</small></div></div>` : '<div class="pod"></div>').join('');
+  const s = sheet(`<div class="res"><h2>${top.length > 1 ? 'Égalité au sommet !' : '👑 ' + esc(top[0].name) + ' remporte la soirée !'}</h2>
+    <div class="podium">${pod}</div>${rankList(fin, PARTY.players, (r) => r.score + ' pts')}
+    <div class="btns"><button class="go" id="menu">Retour à l’accueil</button></div></div>`, 'center');
+  confetti(s, 160);
+  $('#menu', s).onclick = () => { closeSheet(); PARTY = null; renderHub(); };
+}
+
+/* ---------- Profils ---------- */
+function openPlayers() {
+  const list = DB.profiles.map((p) => {
+    const w = Object.values(p.wins || {}).reduce((a, b) => a + b, 0);
+    const best = Object.entries(p.wins || {}).sort((a, b) => b[1] - a[1])[0];
+    return `<div class="prow"><span class="pe">${p.emo}</span><div><b>${esc(p.name)}</b><small>⭐ ${p.stars || 0} · 🏆 ${w} victoire${w > 1 ? 's' : ''}${best ? ' · jeu fétiche : ' + GMAP[best[0]].icon : ''}${p.parties ? ' · 👑 ' + p.parties + ' soirée' + (p.parties > 1 ? 's' : '') : ''}</small></div><button class="icon" data-ed="${p.id}">✏️</button></div>`;
+  }).join('') || '<p class="how">Aucun joueur pour l’instant. Crée un profil pour chaque membre de la famille : il gagne des étoiles à chaque partie.</p>';
+  const s = sheet(`<div class="sh-head" style="--a:#ffc53d;--b:#d07a12"><span class="he">👤</span><div><h3>Joueurs</h3><p>Profils, étoiles et trophées</p></div><button class="x" data-close>✕</button></div>
+    <div class="plist">${list}</div>
+    <button class="go" id="add">＋ Nouveau joueur</button>
+    <div class="btns"><button class="ghost" id="exp">Exporter</button><button class="ghost" id="imp">Importer</button></div>`);
+  s.querySelectorAll('[data-ed]').forEach((b) => (b.onclick = () => editProfile(prof(b.dataset.ed), openPlayers)));
+  $('#add', s).onclick = () => editProfile(null, openPlayers);
+  $('#exp', s).onclick = () => {
+    const code = btoa(unescape(encodeURIComponent(JSON.stringify({ v: 1, profiles: DB.profiles }))));
+    const x = sheet(`<h3 class="ttl">Exporter les joueurs</h3><p class="how">Copie ce code et colle-le dans « Importer » sur un autre appareil ou dans la version installée.</p><textarea readonly id="cd">${code}</textarea><div class="btns"><button class="go" id="cp">Copier le code</button><button class="ghost" id="bk">Retour</button></div>`, 'center');
+    $('#cp', x).onclick = () => { const t = $('#cd', x); t.select(); try { navigator.clipboard.writeText(code); } catch (e) { document.execCommand('copy'); } $('#cp', x).textContent = 'Copié ✓'; };
+    $('#bk', x).onclick = openPlayers;
+  };
+  $('#imp', s).onclick = () => {
+    const x = sheet(`<h3 class="ttl">Importer des joueurs</h3><p class="how">Colle ici le code exporté. Les joueurs du code remplaceront ceux de même nom.</p><textarea id="cd" placeholder="Colle le code ici"></textarea><p class="need" id="err"></p><div class="btns"><button class="go" id="ok">Importer</button><button class="ghost" id="bk">Retour</button></div>`, 'center');
+    $('#bk', x).onclick = openPlayers;
+    $('#ok', x).onclick = () => {
+      try {
+        const d = JSON.parse(decodeURIComponent(escape(atob($('#cd', x).value.trim()))));
+        for (const p of d.profiles || []) { const i = DB.profiles.findIndex((q) => q.id === p.id || q.name === p.name); if (i >= 0) DB.profiles[i] = p; else DB.profiles.push(p); }
+        saveDB(); renderHub(); openPlayers();
+      } catch (e) { $('#err', x).textContent = 'Ce code n’est pas valide.'; }
+    };
+  };
+}
+function editProfile(p, back, fromLineup) {
+  const isNew = !p;
+  let emo = p ? p.emo : pick(AVATARS.filter((a) => !DB.profiles.some((q) => q.emo === a)).concat(AVATARS));
+  const prevSheet = fromLineup ? $('#sheet') : null;
+  if (prevSheet) prevSheet.style.display = 'none';
+  const w = document.createElement('div'); w.className = 'sheet-wrap on top2';
+  w.innerHTML = `<div class="sheet center"><h3 class="ttl">${isNew ? 'Nouveau joueur' : 'Modifier le joueur'}</h3>
+    <div class="bigav" id="av">${emo}</div>
+    <input id="nm" maxlength="12" placeholder="Prénom" value="${p ? esc(p.name) : ''}">
+    <div class="avs">${AVATARS.map((a) => `<button data-a="${a}" class="${a === emo ? 'on' : ''}">${a}</button>`).join('')}</div>
+    <div class="btns"><button class="go" id="ok">${isNew ? 'Créer' : 'Enregistrer'}</button>${isNew ? '' : '<button class="ghost danger" id="del">Supprimer</button>'}<button class="ghost" id="cn">Annuler</button></div></div>`;
+  document.body.appendChild(w);
+  const close = () => { w.remove(); if (prevSheet) prevSheet.style.display = ''; };
+  w.querySelectorAll('[data-a]').forEach((b) => (b.onclick = () => { emo = b.dataset.a; $('#av', w).textContent = emo; w.querySelectorAll('[data-a]').forEach((x) => x.classList.toggle('on', x === b)); }));
+  $('#cn', w).onclick = () => { close(); if (!fromLineup && back) back(); };
+  $('#ok', w).onclick = () => {
+    const name = $('#nm', w).value.trim() || 'Joueur';
+    if (isNew) { p = { id: uid(), name, emo, stars: 0, wins: {}, played: 0 }; DB.profiles.push(p); } else { p.name = name; p.emo = emo; }
+    saveDB(); renderHub(); close(); back && back(p);
+  };
+  if (!isNew) $('#del', w).onclick = () => {
+    if (!confirmBox(w, `Supprimer ${p.name} et ses étoiles ?`, () => { DB.profiles = DB.profiles.filter((q) => q.id !== p.id); cleanLineup(); saveDB(); renderHub(); close(); back && back(); })) return;
+  };
+  setTimeout(() => $('#nm', w).focus(), 50);
+}
+function confirmBox(w, msg, yes) {
+  const b = $('.btns', w);
+  b.innerHTML = `<p class="need">${esc(msg)}</p><button class="go danger" id="y">Oui, supprimer</button><button class="ghost" id="n">Non</button>`;
+  $('#y', w).onclick = yes; $('#n', w).onclick = () => { w.remove(); openPlayers(); };
+  return false;
+}
+
+/* ---------- Paramètres & partage ---------- */
+let INSTALL_EVT = null;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); INSTALL_EVT = e; });
+function isHosted() { return location.protocol === 'https:' && !/claude|anthropic|usercontent|localhost/.test(location.hostname); }
+function shareUrl() { return (DB.shareUrl || (isHosted() ? location.origin + location.pathname.replace(/index\.html$/, '') : '')).trim(); }
+function shareText(url, code) {
+  return code ? `Rejoins ma partie de La Récré ! 🎉 Code : ${code}\n${url}#${code}`
+    : `Viens jouer à La Récré ! 🎉 ${GAMES.length} mini-jeux à faire seul ou jusqu’à 4.\nOuvre le lien, puis « Ajouter à l’écran d’accueil » pour l’installer :\n${url}`;
+}
+function qrSvg(text) { try { const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 6, margin: 2, scalable: true }); } catch (e) { return ''; } }
+function shareBlock(url, code) {
+  const txt = shareText(url, code), enc = encodeURIComponent(txt), link = code ? url + '#' + code : url;
+  return `<div class="qr">${qrSvg(link)}</div>
+    <p class="hint center">${code ? 'Les autres scannent ce code avec l’appareil photo de leur téléphone : la partie s’ouvre directement.' : 'Scanne ce code avec l’appareil photo d’un autre téléphone ou d’une tablette.'}</p>
+    <div class="shares">
+      ${navigator.share ? '<button class="sh native" data-sh="native"><span>📤</span>Partager…</button>' : ''}
+      <a class="sh wa" href="https://wa.me/?text=${enc}" target="_blank" rel="noopener"><span>💬</span>WhatsApp</a>
+      <a class="sh sms" href="sms:?&body=${enc}"><span>✉️</span>SMS</a>
+      <a class="sh mail" href="mailto:?subject=${encodeURIComponent('La Récré')}&body=${enc}"><span>📧</span>E-mail</a>
+      <button class="sh copy" data-sh="copy"><span>🔗</span>Copier le lien</button>
+    </div>
+    <div class="share-url">${esc(link)}</div>`;
+}
+function bindShare(root, url, code) {
+  const txt = shareText(url, code), link = code ? url + '#' + code : url;
+  root.querySelectorAll('[data-sh]').forEach((b) => (b.onclick = async () => {
+    if (b.dataset.sh === 'native') { try { await navigator.share({ title: 'La Récré', text: txt, url: link }); } catch (e) {} return; }
+    try { await navigator.clipboard.writeText(link); } catch (e) { const t = document.createElement('textarea'); t.value = link; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); } catch (e2) {} t.remove(); }
+    b.innerHTML = '<span>✅</span>Lien copié';
+  }));
+}
+function openSettings() {
+  const url = shareUrl(), ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const standalone = window.matchMedia && matchMedia('(display-mode: standalone)').matches;
+  const s = sheet(`<div class="sh-head" style="--a:#6b7bff;--b:#2b2f7a"><span class="he">⚙️</span><div><h3>Paramètres</h3><p>Son, partage et installation</p></div><button class="x" data-close>✕</button></div>
+    <h4>Son et voix</h4>
+    <div class="seg" id="sd"><button data-v="1" class="${SOUND ? 'on' : ''}">🔊 Activés</button><button data-v="0" class="${SOUND ? '' : 'on'}">🔇 Coupés</button></div>
+    <label class="vol"><span>🎵 Musique</span><input type="range" id="mv" min="0" max="100" value="${Math.round((DB.mvol ?? 0.55) * 100)}"></label>
+    <label class="vol"><span>💥 Bruitages</span><input type="range" id="sv" min="0" max="100" value="${Math.round((DB.svol ?? 0.9) * 100)}"></label>
+    <h4>Partager La Récré</h4>
+    ${url ? shareBlock(url) : `<p class="how">Le partage fonctionne depuis la version installée de La Récré (sur GitHub Pages). Si tu l’as déjà mise en ligne, colle son adresse ci-dessous.</p>`}
+    <h4>Adresse du jeu</h4>
+    <div class="join"><input id="su" placeholder="https://ton-pseudo.github.io/la-recre/" value="${esc(url)}" autocomplete="off" style="letter-spacing:0;font-size:15px;text-align:left"><button class="go" id="sok">OK</button></div>
+    <p class="hint">${isHosted() ? 'Remplie automatiquement. Change-la seulement si tu héberges le jeu ailleurs.' : 'Sert à créer le lien et le QR code à partager.'}</p>
+    <h4>Installer sur cet appareil</h4>
+    ${standalone ? '<p class="how">✅ La Récré est déjà installée sur cet appareil.</p>'
+      : INSTALL_EVT ? '<button class="go" id="inst">📲 Installer La Récré</button>'
+      : ios ? '<p class="how">Sur iPhone et iPad : ouvre le lien dans <b>Safari</b>, touche le bouton Partager <b>⬆️</b>, puis <b>« Sur l’écran d’accueil »</b>.</p>'
+      : '<p class="how">Sur Android : ouvre le lien dans <b>Chrome</b>, menu <b>⋮</b>, puis <b>« Ajouter à l’écran d’accueil »</b> ou <b>« Installer l’application »</b>.</p>'}
+    <p class="hint center">La Récré · ${GAMES.length} jeux</p>`);
+  if (url) bindShare(s, url);
+  s.querySelectorAll('[data-v]').forEach((b) => (b.onclick = () => { SOUND = b.dataset.v === '1'; DB.sound = SOUND; saveDB(); auVolumes(); if (SOUND) musicPlay('menu'); s.querySelectorAll('[data-v]').forEach((x) => x.classList.toggle('on', x === b)); const ic = $('#snd'); if (ic) ic.textContent = SOUND ? '🔊' : '🔇'; if (SOUND) speak('Le son est activé'); }));
+  $('#mv', s).oninput = (e) => { DB.mvol = e.target.value / 100; saveDB(); auVolumes(); };
+  $('#sv', s).oninput = (e) => { DB.svol = e.target.value / 100; saveDB(); auVolumes(); };
+  $('#sv', s).onchange = () => playSfx('win');
+  $('#sok', s).onclick = () => { let v = $('#su', s).value.trim(); if (v && !/^https?:\/\//.test(v)) v = 'https://' + v; DB.shareUrl = v && v !== (isHosted() ? location.origin + location.pathname.replace(/index\.html$/, '') : '') ? v : ''; if (!v) DB.shareUrl = ''; saveDB(); openSettings(); };
+  const ib = $('#inst', s); if (ib) ib.onclick = async () => { try { INSTALL_EVT.prompt(); await INSTALL_EVT.userChoice; } catch (e) {} INSTALL_EVT = null; openSettings(); };
+}
+
+/* ---------- Confettis ---------- */
+function confetti(host, n) {
+  const box = document.createElement('div'); box.className = 'confetti';
+  const cols = SEATS.map((s) => s.c).concat(['#fff', '#b06bff']);
+  for (let i = 0; i < (n || 90); i++) {
+    const s = document.createElement('i');
+    s.style.left = Math.random() * 100 + '%'; s.style.background = pick(cols);
+    s.style.animationDelay = Math.random() * 0.8 + 's'; s.style.animationDuration = rnd(1.8, 3.2) + 's';
+    s.style.transform = `rotate(${ri(0, 360)}deg)`; box.appendChild(s);
+  }
+  host.appendChild(box); setTimeout(() => box.remove(), 4200);
+}
+
+/* ---------- Démarrage ---------- */
+function boot() {
+  loadDB();
+  E.cv = $('#cv'); E.ctx = E.cv.getContext('2d');
+  initInput(); resize(); renderHub();
+  const startMusic = () => { if (!E.running) musicPlay('menu'); else musicPlay(musicFor(E.g)); auVolumes(); };
+  document.addEventListener('pointerdown', startMusic, { once: true });
+  document.addEventListener('visibilitychange', () => { if (!AU.ctx) return; if (document.hidden) AU.ctx.suspend(); else AU.ctx.resume(); });
+  const m = /^#([A-Za-z]{4})$/.exec(location.hash || '');
+  if (m) { try { history.replaceState(null, '', location.pathname); } catch (e) {} openOnline(m[1].toUpperCase()); }
+  if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claude|anthropic/.test(location.hostname)) {
+    try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {}
+  }
+}
+document.addEventListener('DOMContentLoaded', boot);

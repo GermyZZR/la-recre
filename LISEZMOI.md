@@ -1,5 +1,7 @@
 # La Récré — installation
 
+Adresse du jeu : https://germyzzr.github.io/la-recre/ (mise à jour automatique depuis ce dépôt).
+
 ## 1. Mettre le jeu en ligne (gratuit)
 1. Sur github.com, crée un dépôt public nommé `la-recre`.
 2. « Add file » → « Upload files » : dépose **tous** les fichiers de ce dossier (index.html, peerjs.min.js, sw.js, manifest.json, les deux icônes), puis « Commit ».
@@ -30,4 +32,4 @@ Pour une partie en ligne, le bouton « 📤 Inviter » de la salle d'attente env
 Joueurs → Exporter → copier le code, puis Joueurs → Importer sur l'autre appareil.
 
 ## 6. Mettre à jour
-Remplace les fichiers sur GitHub et change `recre-v6` en `recre-v7` (etc.) dans `sw.js`. Les profils ne sont pas touchés.
+Remplace les fichiers sur GitHub et change `recre-v7` en `recre-v8` (etc.) dans `sw.js`. Les profils ne sont pas touchés.

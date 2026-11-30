@@ -1,0 +1,29 @@
+import pathlib
+R = pathlib.Path(__file__).parent
+css = (R / 'src/style.css').read_text()
+qr = (R / 'src/qrcode.min.js').read_text()
+js = '\n'.join((R / f'src/{f}.js').read_text() for f in ['core', 'games', 'games2', 'games3', 'games4', 'levels.gen', 'billes', 'audio', 'net', 'ui'])
+html = f'''<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0d1022">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>La Récré</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<style>{css}</style>
+</head>
+<body>
+<main id="hub"></main>
+<canvas id="cv"></canvas>
+<script>{qr}</script>
+<script>{js}</script>
+</body>
+</html>
+'''
+out = R.parent  # le site est publié à la racine du dépôt
+(out / 'index.html').write_text(html)
+print('ok', len(html))
