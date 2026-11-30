@@ -1,6 +1,6 @@
 // Bris de Briques : cache hors connexion (change VERSION à chaque mise à jour)
-const VERSION = 'bdb-v3';
-const FILES = ['./', './index.html', './manifest.webmanifest', './peerjs.min.js', './icon-192.png', './icon-512.png'];
+const VERSION = 'bdb-v4';
+const FILES = ['./', './index.html', './manifest.webmanifest', './peerjs.min.js', './app.js', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
 });

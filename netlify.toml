@@ -2,3 +2,9 @@
 [build]
   publish = "."
   command = ""
+
+# Scripts uniquement depuis nos propres fichiers (aucun script en ligne injecté)
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "script-src 'self'"
