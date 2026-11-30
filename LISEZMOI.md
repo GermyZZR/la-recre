@@ -24,6 +24,9 @@ Le jeu s'ouvre en plein écran. Seul et à plusieurs sur le même écran, il mar
 - **En ligne** : l'un fait « Créer une partie », un code de 4 lettres s'affiche, les autres font « Rejoindre ». Sans compte. Chacun voit son coin en bas de son écran.
   Si la connexion échoue en 4G/5G, passez tous en Wi-Fi (certains opérateurs bloquent les connexions directes).
 
+## Paysage
+Le Beach-volley, les jeux de cartes et le Mahjong se jouent en paysage : tourne le téléphone (l'appli installée bascule toute seule quand c'est possible). Les jeux de groupe restent carrés et s'adaptent aux deux sens.
+
 ## 4. Partager le jeu
 Dans l'appli : ⚙️ Paramètres → « Partager La Récré » : QR code à scanner, WhatsApp, SMS, e-mail ou lien à copier. L'adresse se remplit toute seule dans la version installée.
 Pour une partie en ligne, le bouton « 📤 Inviter » de la salle d'attente envoie un lien qui ouvre directement la partie avec son code.

@@ -79,7 +79,7 @@ function playSfx(n) { if (n.startsWith('gsay:')) { if (E.mode === 'guest') speak
 /* ===== État du moteur ===== */
 const E = {
   g: null, st: null, mode: 'local', V: { rot: 0, mirror: false },
-  held: [0, 0, 0, 0], presses: [], taps: [], ev: [], view: {},
+  held: [0, 0, 0, 0], presses: [], taps: [], ev: [], view: {}, raw: [], BW: 1000, BH: 1000,
   running: false, paused: false, mySeat: 0, onOver: null, lastT: 0, sendT: 0,
   cv: null, ctx: null, L: null, ptr: {},
   stick: [0, 1, 2, 3].map(() => ({ x: 0, y: 0, m: 0 })), sb: [null, null, null, null], sendS: 0, flicks: [], drag: [null, null, null, null], tilt: null, touch: [0, 1, 2, 3].map(() => ({ x: 0, y: 0, on: 0 })),
@@ -107,7 +107,7 @@ function newState(g, players) {
 function startEngine(g, st, mode, opts) {
   opts = opts || {};
   E.g = g; E.st = st; E.mode = mode; E.view = {}; E.held = [0, 0, 0, 0]; E.ptr = {};
-  E.stick = [0, 1, 2, 3].map(() => ({ x: 0, y: 0, m: 0 })); E.sb = [null, null, null, null]; E.flicks = []; E.drag = [null, null, null, null]; E.touch = [0, 1, 2, 3].map(() => ({ x: 0, y: 0, on: 0 })); E.presses = []; E.taps = []; E.ev = [];
+  E.stick = [0, 1, 2, 3].map(() => ({ x: 0, y: 0, m: 0 })); E.sb = [null, null, null, null]; E.flicks = []; E.raw = []; E.drag = [null, null, null, null]; E.touch = [0, 1, 2, 3].map(() => ({ x: 0, y: 0, on: 0 })); E.presses = []; E.taps = []; E.ev = [];
   E.mySeat = opts.mySeat || 0; E.paused = false; E.running = true; E.onOver = opts.onOver || null;
   E.overDone = false;
   if (mode === 'local') {
@@ -116,6 +116,7 @@ function startEngine(g, st, mode, opts) {
     E.V = { rot: g.fixedView ? 0 : CORNER_ROT[E.mySeat], mirror: false };
   }
   document.body.classList.add('playing');
+  try { if (g.orient === 'landscape' && screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); } catch (e) {}
   try { AU.duck = 0.75; musicPlay(musicFor(g)); auVolumes(); } catch (e) {}
   resize();
   E.lastT = performance.now();
@@ -123,7 +124,7 @@ function startEngine(g, st, mode, opts) {
   const run = (now) => { if (!E.running || E.loopId !== id) return; requestAnimationFrame(run); loop(now); };
   requestAnimationFrame(run);
 }
-function stopEngine() { E.running = false; document.body.classList.remove('playing'); try { AU.duck = 1; musicPlay('menu'); auVolumes(); } catch (e) {} }
+function stopEngine() { try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {} E.running = false; document.body.classList.remove('playing'); try { AU.duck = 1; musicPlay('menu'); auVolumes(); } catch (e) {} }
 
 function tick(dt) {
   const st = E.st, g = E.g;
@@ -134,7 +135,7 @@ function tick(dt) {
     if (st.pt >= 2.1) { st.phase = 'play'; st.pt = 0; fx('go'); }
     g.idle && g.idle(st, dt);
   } else if (st.phase === 'play') {
-    g.update(st, dt, E.presses, E.held, E.taps, E.stick, E.flicks, E.touch);
+    g.update(st, dt, E.presses, E.held, E.taps, E.stick, E.flicks, E.touch, E.raw);
   } else if (st.phase === 'end') {
     g.idle && g.idle(st, dt);
     if (st.pt >= st.endDur) {
@@ -146,7 +147,7 @@ function tick(dt) {
       }
     }
   }
-  E.presses = []; E.taps = []; E.flicks = [];
+  E.presses = []; E.taps = []; E.flicks = []; E.raw = [];
 }
 
 function ranking(st) {
@@ -184,14 +185,23 @@ function loop(now) {
 function resize() {
   const cv = E.cv; if (!cv) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-  const W = window.innerWidth, H = window.innerHeight;
-  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-  cv.style.width = W + 'px'; cv.style.height = H + 'px';
-  const m = Math.min(W, H);
-  const S = m - 16, marg = (Math.max(W, H) - S) / 2;
-  const R = clamp(Math.min(m * 0.15, marg * 0.45), 44, 96);
-  E.L = { W, H, dpr, S, bx: (W - S) / 2, by: (H - S) / 2, R, land: W >= H };
+  const rw = window.innerWidth, rh = window.innerHeight, g = E.running ? E.g : null;
+  const land = g && g.orient === 'landscape';
+  E.rot90 = !!(land && rh > rw * 1.05);
+  const W = E.rot90 ? rh : rw, H = E.rot90 ? rw : rh;
+  const [BW, BH] = (g && g.board) || [1000, 1000]; E.BW = BW; E.BH = BH;
+  cv.width = Math.round(rw * dpr); cv.height = Math.round(rh * dpr);
+  cv.style.width = rw + 'px'; cv.style.height = rh + 'px';
+  const m = Math.min(W, H), full = g && g.layout === 'full';
+  let k;
+  if (full) k = Math.min((W - 12) / BW, (H - 12) / BH);
+  else if (BW === BH) k = (m - 16) / BW;
+  else k = Math.min((W - 16) / BW, (H - 16) / BH);
+  const bw = BW * k, bh = BH * k, marg = (Math.max(W, H) - (W >= H ? bw : bh)) / 2;
+  const R = clamp(Math.min(m * 0.15, Math.max(marg, 60) * 0.45), 44, 96);
+  E.L = { W, H, rw, rh, dpr, k, bw, bh, S: Math.min(bw, bh), bx: (W - bw) / 2, by: (H - bh) / 2, R, land: W >= H };
 }
+function vpt(x, y) { return E.rot90 ? [y, E.L.rw - x] : [x, y]; }
 function cornerXY(ci) {
   const { W, H, R } = E.L, p = R + 14;
   return [[p, H - p], [W - p, p], [p, p], [W - p, H - p]][ci];
@@ -206,7 +216,7 @@ function say(c, text, y, size, col, opts) {
   c.save();
   c.font = `${opts.weight || 900} ${size}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle';
   for (const r of rots) {
-    c.save(); c.translate(500, 500); c.rotate(r);
+    c.save(); c.translate(E.BW / 2, E.BH / 2); c.rotate(r);
     if (opts.box) {
       const w = c.measureText(text).width + size * 1.1, h = size * 1.6;
       c.fillStyle = opts.box; rr(c, -w / 2, y - h / 2, w, h, h / 2); c.fill();
@@ -222,8 +232,9 @@ const FONT = 'ui-rounded, "SF Pro Rounded", "Nunito", "Segoe UI", Roboto, system
 
 function render() {
   const c = E.ctx, L = E.L; if (!c || !L) return;
-  const { W, H, dpr, S, bx, by } = L;
+  const { W, H, dpr, k, bw, bh, bx, by } = L, BW = E.BW, BH = E.BH;
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (E.rot90) { c.translate(L.rw, 0); c.rotate(Math.PI / 2); }
   const g0 = c.createLinearGradient(0, 0, W, H);
   g0.addColorStop(0, '#141833'); g0.addColorStop(1, '#0b0d1c');
   c.fillStyle = g0; c.fillRect(0, 0, W, H);
@@ -234,13 +245,13 @@ function render() {
   }
   // plateau
   c.save();
-  c.translate(bx + S / 2, by + S / 2); c.rotate(E.V.rot); c.scale(S / 1000, S / 1000); c.translate(-500, -500);
-  c.save(); rr(c, 0, 0, 1000, 1000, 46); c.clip();
+  c.translate(bx + bw / 2, by + bh / 2); c.rotate(E.V.rot); c.scale(k, k); c.translate(-BW / 2, -BH / 2);
+  c.save(); rr(c, 0, 0, BW, BH, 46); c.clip();
   try { g.draw(c, st, E.view); } catch (e) { console.error(e); }
   // surcouches
   if (st.phase === 'count') {
     const n = 3 - Math.floor(st.pt / 0.7);
-    c.fillStyle = 'rgba(8,10,25,.35)'; c.fillRect(0, 0, 1000, 1000);
+    c.fillStyle = 'rgba(8,10,25,.35)'; c.fillRect(0, 0, BW, BH);
     if (st.round === 0) say(c, g.name, -150, 64, '#fff');
     const k = 1 + (st.pt % 0.7) * 0.5;
     say(c, n > 0 ? String(n) : 'GO', 40, 150 * k, '#ffd84a');
@@ -251,9 +262,9 @@ function render() {
     }
   }
   c.restore();
-  c.lineWidth = 6; c.strokeStyle = 'rgba(255,255,255,.12)'; rr(c, 0, 0, 1000, 1000, 46); c.stroke();
+  c.lineWidth = 6; c.strokeStyle = 'rgba(255,255,255,.12)'; rr(c, 0, 0, BW, BH, 46); c.stroke();
   c.restore();
-  drawCorners(c, st, g);
+  if (g.layout !== 'full') drawCorners(c, st, g);
   if (g.input === 'flick') for (let i = 0; i < 4; i++) { const d = E.drag[i]; if (!d) continue; c.save(); c.strokeStyle = SEATS[i].c; c.lineWidth = 6; c.lineCap = 'round'; c.setLineDash([10, 10]); c.beginPath(); c.moveTo(d.sx, d.sy); c.lineTo(d.x, d.y); c.stroke(); c.setLineDash([]); c.fillStyle = SEATS[i].c; c.beginPath(); c.arc(d.x, d.y, 14, 0, TAU); c.fill(); c.restore(); }
   // bouton pause
   const pb = pauseBtn();
@@ -265,7 +276,7 @@ function render() {
   else { c.font = `900 22px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('✕', pb[0], pb[1] + 1); }
   c.restore();
 }
-function pauseBtn() { const L = E.L; return L.land ? [Math.max(30, L.bx / 2), L.H / 2] : [L.W / 2, Math.max(30, L.by / 2)]; }
+function pauseBtn() { const L = E.L; if (E.g && E.g.layout === 'full') return [L.bx + 40, L.by + 40]; return L.land ? [Math.max(30, L.bx / 2), L.H / 2] : [L.W / 2, Math.max(30, L.by / 2)]; }
 
 function badgeXY(ci) {
   const L = E.L, [x, y] = cornerXY(ci), d = L.R * 1.6;
@@ -326,10 +337,10 @@ function drawCorners(c, st, g) {
 
 /* ===== Entrées ===== */
 function toBoard(x, y) {
-  const L = E.L, k = L.S / 1000;
-  let dx = (x - (L.bx + L.S / 2)) / k, dy = (y - (L.by + L.S / 2)) / k;
+  const L = E.L, k = L.k;
+  let dx = (x - (L.bx + L.bw / 2)) / k, dy = (y - (L.by + L.bh / 2)) / k;
   const r = -E.V.rot, cs = Math.cos(r), sn = Math.sin(r);
-  return [dx * cs - dy * sn + 500, dx * sn + dy * cs + 500];
+  return [dx * cs - dy * sn + E.BW / 2, dx * sn + dy * cs + E.BH / 2];
 }
 function seatAt(x, y) {
   const st = E.st, L = E.L; let best = -1, bd = 1e9;
@@ -342,7 +353,7 @@ function seatAt(x, y) {
   // zone généreuse : le quart d'écran du joueur
   return bd < Math.max(L.R * 2.2, Math.min(L.W, L.H) * 0.42) ? best : -1;
 }
-function inBoard(x, y) { const [bx, by] = toBoard(x, y); return bx >= 0 && bx <= 1000 && by >= 0 && by <= 1000; }
+function inBoard(x, y) { const [bx, by] = toBoard(x, y); return bx >= 0 && bx <= E.BW && by >= 0 && by <= E.BH; }
 
 function pDown(x, y, id) {
   au();
@@ -351,6 +362,7 @@ function pDown(x, y, id) {
   if (dist(x, y, pb[0], pb[1]) < 30) { UI.pause(); return; }
   if (E.paused) return;
   const g = E.g;
+  if (g.input === 'raw') { const [bx, by] = toBoard(x, y); E.ptr[id] = 1; rawEv('d', id, bx, by); return; }
   if (E.mode === 'local') {
     if (g.input === 'tap' && inBoard(x, y)) { const [bx, by] = toBoard(x, y); E.taps.push({ seat: -1, x: bx, y: by }); return; }
     if (g.input === 'touch') {
@@ -392,7 +404,12 @@ function sendTouch(s, force) {
   if (E.mode !== 'guest') return; const now = performance.now();
   if (force || now - E.sendS > 33) { E.sendS = now; const t = E.touch[s]; netSend({ t: 'in', k: 'p', x: Math.round(t.x), y: Math.round(t.y), on: t.on }); }
 }
+function rawEv(ty, id, x, y, force) {
+  if (E.mode === 'guest') { const now = performance.now(); if (ty === 'm' && !force && now - E.sendS < 30) return; E.sendS = now; netSend({ t: 'in', k: 'r', ty, id, x: Math.round(x), y: Math.round(y) }); return; }
+  E.raw.push({ seat: E.mode === 'local' ? -1 : E.mySeat, ty, id, x, y });
+}
 function pMove(x, y, id) {
+  if (E.g && E.g.input === 'raw') { if (E.ptr[id] !== undefined) { const [bx, by] = toBoard(x, y); rawEv('m', id, bx, by); } return; }
   const s = E.ptr[id]; if (s === undefined || !E.g) return;
   if (E.g.input === 'touch') { const [bx, by] = toBoard(x, y); E.touch[s] = { x: bx, y: by, on: 1 }; sendTouch(s); return; }
   if (E.g.input === 'stick') setStick(s, x, y);
@@ -402,7 +419,7 @@ function endFlick(s) {
   const d = E.drag[s]; E.drag[s] = null; if (!d) return;
   const now = performance.now(), pts = d.pts.filter((q) => now - q[2] < 110);
   const a = pts.length >= 2 ? pts[0] : [d.sx, d.sy, now - 200];
-  const dt = Math.max(0.016, (now - a[2]) / 1000), k = E.L.S / 1000;
+  const dt = Math.max(0.016, (now - a[2]) / 1000), k = E.L.k;
   let vx = (d.x - a[0]) / dt / k, vy = (d.y - a[1]) / dt / k;
   const sp = Math.hypot(vx, vy); if (sp < 120 || Math.hypot(d.x - d.sx, d.y - d.sy) < 12) return;
   const ns = clamp(sp * 0.33, 180, 1500); vx *= ns / sp; vy *= ns / sp;
@@ -411,6 +428,7 @@ function endFlick(s) {
 }
 function pUp(id) {
   const s = E.ptr[id]; if (s === undefined) return; delete E.ptr[id];
+  if (E.g && E.g.input === 'raw') { rawEv('u', id, 0, 0, 1); return; }
   if (E.g && E.g.input === 'flick') { endFlick(s); return; }
   if (E.g && E.g.input === 'touch') { E.touch[s].on = 0; sendTouch(s, 1); return; }
   if (E.g && E.g.input === 'stick') { E.sb[s] = null; E.stick[s] = { x: 0, y: 0, m: 0 }; if (E.mode === 'guest') netSend({ t: 'in', k: 's', x: 0, y: 0 }); return; }
@@ -423,6 +441,7 @@ function hostInput(seat, d) {
   if (d.k === 'd') { E.held[seat] = 1; E.presses.push(seat); }
   else if (d.k === 'u') E.held[seat] = 0;
   else if (d.k === 't') E.taps.push({ seat, x: +d.x, y: +d.y });
+  else if (d.k === 'r') { const ty = String(d.ty); E.raw.push({ seat, ty, id: ty[0] === 'k' ? String(d.id) : 'n' + d.id, x: +d.x || 0, y: +d.y || 0 }); }
   else if (d.k === 'p') E.touch[seat] = { x: clamp(+d.x || 0, -500, 1500), y: clamp(+d.y || 0, -500, 1500), on: d.on ? 1 : 0 };
   else if (d.k === 'f') E.flicks.push({ seat, vx: clamp(+d.x || 0, -1500, 1500), vy: clamp(+d.y || 0, -1500, 1500) });
   else if (d.k === 's') { const x = clamp(+d.x || 0, -1, 1), y = clamp(+d.y || 0, -1, 1); E.stick[seat] = { x, y, m: Math.min(1, Math.hypot(x, y)) }; }
@@ -452,12 +471,14 @@ function tiltStop() { if (E.tilt) E.tilt.on = false; }
 function tiltRecal() { if (E.tilt) { E.tilt.b0 = null; E.tilt.g0 = null; } }
 function initInput() {
   const cv = E.cv;
-  cv.addEventListener('pointerdown', (e) => { e.preventDefault(); pDown(e.clientX, e.clientY, e.pointerId); }, { passive: false });
-  cv.addEventListener('pointermove', (e) => { e.preventDefault(); pMove(e.clientX, e.clientY, e.pointerId); }, { passive: false });
+  cv.addEventListener('pointerdown', (e) => { e.preventDefault(); const [x, y] = vpt(e.clientX, e.clientY); pDown(x, y, e.pointerId); }, { passive: false });
+  cv.addEventListener('pointermove', (e) => { e.preventDefault(); const [x, y] = vpt(e.clientX, e.clientY); pMove(x, y, e.pointerId); }, { passive: false });
   const up = (e) => pUp(e.pointerId);
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   cv.addEventListener('contextmenu', (e) => e.preventDefault());
   const KEYS = { a: 0, l: 1, q: 2, p: 3 };
+  window.addEventListener('keydown', (e) => { if (E.running && E.g && E.g.input === 'raw' && !e.repeat) { rawEv('kd', e.key, 0, 0, 1); if (e.key.startsWith('Arrow') || e.key === ' ') e.preventDefault(); } });
+  window.addEventListener('keyup', (e) => { if (E.running && E.g && E.g.input === 'raw') rawEv('ku', e.key, 0, 0, 1); });
   window.addEventListener('keydown', (e) => {
     if (!E.running || e.repeat) return;
     if (e.key === 'Escape') { UI.pause(); return; }

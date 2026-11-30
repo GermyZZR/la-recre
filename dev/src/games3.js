@@ -637,16 +637,16 @@ function drawCardFace(c, x, y, w, h, card, hi) {
 }
 function drawCardBack(c, x, y, w, h) { const g = c.createLinearGradient(x, y, x + w, y + h); g.addColorStop(0, '#5b4cff'); g.addColorStop(1, '#2b1fa8'); c.fillStyle = g; rr(c, x, y, w, h, 14); c.fill(); c.strokeStyle = 'rgba(255,255,255,.4)'; c.lineWidth = 3; rr(c, x + 7, y + 7, w - 14, h - 14, 9); c.stroke(); }
 function handRects(n) {
-  const per = Math.min(n, 8), rows = Math.ceil(n / 8), w = 104, h = 146, gap = 8, out = [];
+  const M = 11, rows = Math.ceil(n / M), w = 128, h = 178, out = [];
   for (let i = 0; i < n; i++) {
-    const row = Math.floor(i / 8), inRow = row === rows - 1 ? n - row * 8 : per, k = i - row * 8;
-    const tot = inRow * w + (inRow - 1) * gap;
-    out.push([500 - tot / 2 + k * (w + gap), 840 - (rows - 1 - row) * (h + 10), w, h]);
+    const row = Math.floor(i / M), inRow = row === rows - 1 ? n - row * M : M, k = i - row * M;
+    const gap = Math.min(w + 8, 1540 / inRow), tot = (inRow - 1) * gap + w;
+    out.push([800 - tot / 2 + k * gap, 806 - (rows - 1 - row) * 120, w, h]);
   }
   return out;
 }
 defGame({
-  id: 'huit', name: '8 américain', icon: '🎴', cat: 'cartes', min: 2, max: 4, target: 2, input: 'tap', fixedView: true,
+  id: 'huit', name: '8 américain', icon: '🎴', cat: 'cartes', min: 2, max: 4, target: 2, input: 'tap', fixedView: true, orient: 'landscape', board: [1600, 1000], layout: 'full',
   grad: ['#ff7a59', '#a62f5a'],
   tag: 'Vide ta main',
   how: 'Pose une carte de même couleur (♠♥♦♣) ou de même valeur. Le 8 change la couleur, le 2 fait piocher 2 cartes au suivant, le Valet le fait passer. Pas de carte ? Touche la pioche. Le premier sans carte gagne. Sur un même écran, on se passe la tablette.',
@@ -693,33 +693,33 @@ defGame({
     for (const t of taps) {
       if (t.seat >= 0 && t.seat !== cur.seat) continue;
       if (!st.rv) { st.rv = true; fx('flip'); return; }
-      if (st.choose) { for (let k = 0; k < 4; k++) { const x = 200 + k * 160; if (t.x > x && t.x < x + 140 && t.y > 400 && t.y < 540) { this.pickSuit(st, k); return; } } continue; }
+      if (st.choose) { for (let k = 0; k < 4; k++) { const x = 500 + k * 160; if (t.x > x && t.x < x + 140 && t.y > 400 && t.y < 540) { this.pickSuit(st, k); return; } } continue; }
       const R = handRects(st.hands[s].length);
       for (let i = R.length - 1; i >= 0; i--) { const [x, y, w, h] = R[i]; if (t.x >= x && t.x <= x + w && t.y >= y && t.y <= y + h) { if (this.playable(st, st.hands[s][i])) this.play(st, i); else fx('bad'); return; } }
-      if (t.x > 540 && t.x < 680 && t.y > 300 && t.y < 500) { this.draw1(st, s); st.msg = cur.name + ' pioche'; st.mt = 1.2; fx('tap'); this.next(st); return; }
+      if (t.x > 850 && t.x < 1010 && t.y > 220 && t.y < 450) { this.draw1(st, s); st.msg = cur.name + ' pioche'; st.mt = 1.2; fx('tap'); this.next(st); return; }
     }
   },
   draw(c, st) {
-    bgGrad(c, '#1f7a4a', '#0d3b22');
+    cTable(c, '#1f7a4a');
     if (!st.hands) return;
     const n = st.players.length;
     st.players.forEach((p, i) => {
-      const x = 500 - (n * 220) / 2 + i * 220 + 10, y = 30, act = i === st.turn;
+      const x = 800 - (n * 240) / 2 + i * 240 + 20, y = 20, act = i === st.turn;
       c.fillStyle = act ? SEATS[p.seat].c : 'rgba(0,0,0,.3)'; rr(c, x, y, 200, 90, 24); c.fill();
       emoji(c, p.bot ? '🤖' : p.emo, x + 40, y + 45, 46, 0);
       c.font = `900 26px ${FONT}`; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillStyle = '#fff';
       c.fillText(p.name.slice(0, 8), x + 72, y + 30); c.font = `800 24px ${FONT}`; c.fillText('🂠 ' + st.hands[i].length, x + 72, y + 64);
     });
-    drawCardFace(c, 330, 300, 140, 196, st.top);
-    drawCardBack(c, 540, 300, 140, 196);
-    c.font = `900 26px ${FONT}`; c.textAlign = 'center'; c.fillStyle = '#fff'; c.fillText('Pioche', 610, 525);
-    c.fillStyle = 'rgba(0,0,0,.3)'; c.beginPath(); c.arc(260, 398, 44, 0, TAU); c.fill();
-    c.font = `60px ${FONT}`; c.fillStyle = st.suit === 1 || st.suit === 2 ? '#ff5d6a' : '#fff'; c.fillText(CS[st.suit], 260, 402);
+    drawCardFace(c, 610, 230, 160, 222, st.top);
+    drawCardBack(c, 850, 230, 160, 222);
+    c.font = `900 26px ${FONT}`; c.textAlign = 'center'; c.fillStyle = '#fff'; c.fillText('Pioche', 930, 480);
+    c.fillStyle = 'rgba(0,0,0,.3)'; c.beginPath(); c.arc(500, 341, 50, 0, TAU); c.fill();
+    c.font = `60px ${FONT}`; c.fillStyle = st.suit === 1 || st.suit === 2 ? '#ff5d6a' : '#fff'; c.fillText(CS[st.suit], 500, 345);
     const vs = this.viewSeat(st), cur = st.players[st.turn];
     if (st.choose && !cur.bot && vs === st.turn) {
-      c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(0, 280, 1000, 300);
-      for (let k = 0; k < 4; k++) { const x = 200 + k * 160; c.fillStyle = '#fffdf7'; rr(c, x, 400, 140, 140, 24); c.fill(); c.font = `90px ${FONT}`; c.fillStyle = k === 1 || k === 2 ? '#d62d3a' : '#1b1b2a'; c.fillText(CS[k], x + 70, 474); }
-      c.font = `900 34px ${FONT}`; c.fillStyle = '#fff'; c.fillText('Choisis la couleur', 500, 340);
+      c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(0, 280, 1600, 300);
+      for (let k = 0; k < 4; k++) { const x = 500 + k * 160; c.fillStyle = '#fffdf7'; rr(c, x, 400, 140, 140, 24); c.fill(); c.font = `90px ${FONT}`; c.fillStyle = k === 1 || k === 2 ? '#d62d3a' : '#1b1b2a'; c.fillText(CS[k], x + 70, 474); }
+      c.font = `900 34px ${FONT}`; c.fillStyle = '#fff'; c.fillText('Choisis la couleur', 800, 340);
     }
     if (vs >= 0) {
       const h = st.hands[vs], R = handRects(h.length), my = vs === st.turn && st.phase === 'play';
@@ -727,7 +727,7 @@ defGame({
     } else if (st.phase === 'play' && !cur.bot) {
       say(c, 'Passe la tablette à ' + cur.emo + ' ' + cur.name, 290, 40, SEATS[cur.seat].c, { single: true });
       say(c, 'puis touche l’écran pour voir ton jeu', 350, 30, '#fff', { single: true, noStroke: true });
-      for (let i = 0; i < Math.min(8, st.hands[st.turn].length); i++) drawCardBack(c, 230 + i * 70, 640, 104, 146);
+      for (let i = 0; i < Math.min(8, st.hands[st.turn].length); i++) drawCardBack(c, 480 + i * 80, 640, 128, 178);
     }
     if (st.mt > 0 && st.msg) say(c, st.msg, 30, 36, '#ffd84a', { single: true, box: 'rgba(0,0,0,.6)' });
   },

@@ -15,7 +15,8 @@ function cViewSeat(st) {
 }
 function cNeedReveal(st) { return E.mode === 'local' && humansLocal(st) > 1; }
 function cRel(st, v, s) { const o = cOrder(st), n = o.length; const base = v >= 0 ? v : o.find((x) => !st.players[x].bot) ?? o[0]; const k = (o.indexOf(s) - o.indexOf(base) + n) % n; return n === 4 ? k : n === 3 ? [0, 1, 3][k] : [0, 2][k]; }
-const TRICK_POS = [[500, 575], [300, 440], [500, 300], [700, 440]];
+const TRICK_POS = [[800, 545], [520, 420], [800, 290], [1080, 420]];
+const CARDS_LAND = { orient: 'landscape', board: [1600, 1000], layout: 'full' };
 function drawCardGen(c, x, y, w, h, lab, suit, red, o) {
   o = o || {};
   c.save(); if (o.dim) c.globalAlpha = 0.45;
@@ -32,11 +33,11 @@ function drawCardGen(c, x, y, w, h, lab, suit, red, o) {
 }
 function drawBackGen(c, x, y, w, h) { const g = c.createLinearGradient(x, y, x + w, y + h); g.addColorStop(0, '#5b4cff'); g.addColorStop(1, '#2b1fa8'); c.fillStyle = g; rr(c, x, y, w, h, w * 0.12); c.fill(); c.strokeStyle = 'rgba(255,255,255,.4)'; c.lineWidth = 3; rr(c, x + 6, y + 6, w - 12, h - 12, w * 0.08); c.stroke(); }
 function cHandRects(n, maxRow) {
-  maxRow = maxRow || 10; const rows = Math.ceil(n / maxRow), out = [], w = 92, h = 128;
+  maxRow = maxRow || 13; const rows = Math.ceil(n / maxRow), out = [], w = 128, h = 178;
   for (let i = 0; i < n; i++) {
     const row = Math.floor(i / maxRow), inRow = row === rows - 1 ? n - row * maxRow : maxRow, k = i - row * maxRow;
-    const gap = Math.min(w + 6, 960 / inRow), tot = (inRow - 1) * gap + w;
-    out.push([500 - tot / 2 + k * gap, 860 - (rows - 1 - row) * 110, w, h]);
+    const gap = Math.min(w + 8, 1540 / inRow), tot = (inRow - 1) * gap + w;
+    out.push([800 - tot / 2 + k * gap, 806 - (rows - 1 - row) * 120, w, h]);
   }
   return out;
 }
@@ -46,11 +47,11 @@ function cBtn(c, b) {
   c.fillStyle = b.on === false ? 'rgba(255,255,255,.4)' : b.tc || '#2a1d00'; c.font = `900 ${b.fs || 32}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2 + 2); c.restore();
 }
 function cBtnHit(bs, t) { return bs.find((b) => b.on !== false && t.x >= b.x && t.x <= b.x + b.w && t.y >= b.y && t.y <= b.y + b.h); }
-function cTable(c, col) { const g = c.createRadialGradient(500, 470, 100, 500, 500, 760); g.addColorStop(0, col || '#227a4c'); g.addColorStop(1, '#0c3a22'); c.fillStyle = g; c.fillRect(0, 0, 1000, 1000); }
+function cTable(c, col) { const g = c.createRadialGradient(800, 470, 100, 800, 500, 1000); g.addColorStop(0, col || '#227a4c'); g.addColorStop(1, '#0c3a22'); c.fillStyle = g; c.fillRect(0, 0, 1600, 1000); }
 function cChips(c, st, info) { // bandeau des joueurs
-  const o = cOrder(st), n = o.length, w = Math.min(235, 960 / n);
+  const o = cOrder(st), n = o.length, w = Math.min(300, 1460 / n);
   o.forEach((s, i) => {
-    const p = st.players[s], x = 500 - (n * w) / 2 + i * w + 4, act = st.turn === s && st.phase === 'play';
+    const p = st.players[s], x = 800 - (n * w) / 2 + i * w + 4, act = st.turn === s && st.phase === 'play';
     c.fillStyle = act ? SEATS[s].c : 'rgba(0,0,0,.35)'; rr(c, x, 10, w - 8, 92, 22); c.fill();
     if (info && info.team) { c.fillStyle = info.team(s) ? '#ffd84a' : '#7ad1ff'; c.fillRect(x + 12, 16, w - 32, 6); }
     emoji(c, p.bot ? '🤖' : p.emo, x + 34, 58, 40, 0);
@@ -60,7 +61,7 @@ function cChips(c, st, info) { // bandeau des joueurs
 }
 function cPassScreen(c, st) {
   const cur = st.players[st.turn];
-  c.fillStyle = 'rgba(0,0,0,.55)'; rr(c, 120, 610, 760, 240, 40); c.fill();
+  c.fillStyle = 'rgba(0,0,0,.55)'; rr(c, 380, 610, 840, 240, 40); c.fill();
   say(c, 'Passe l’appareil à ' + cur.emo + ' ' + cur.name, 200, 40, SEATS[cur.seat].c, { single: true });
   say(c, 'puis touche l’écran pour voir ton jeu', 260, 30, '#fff', { single: true, noStroke: true });
 }
@@ -89,7 +90,7 @@ function tkUpdate(st, g, dt, taps) {
 }
 function tkDraw(c, st, g, opts) {
   const vs = cViewSeat(st);
-  if (st.trick) st.trick.forEach((tc) => { const [x, y] = TRICK_POS[cRel(st, vs, tc.s)]; g.drawC(c, x - 46, y - 64, 92, 128, tc.c, { hi: st.tt > 0 && tc.s === st.tw }); });
+  if (st.trick) st.trick.forEach((tc) => { const [x, y] = TRICK_POS[cRel(st, vs, tc.s)]; g.drawC(c, x - 64, y - 89, 128, 178, tc.c, { hi: st.tt > 0 && tc.s === st.tw }); });
   if (vs >= 0 && st.hands && st.hands[vs]) {
     const h = st.hands[vs], R = cHandRects(h.length, g.maxRow), my = st.turn === vs && st.phase === 'play' && st.tt <= 0 && (!opts || !opts.noLegal);
     const L = my && g.legal ? g.legal(st, vs) : null;
@@ -106,7 +107,7 @@ const bStr = (st, cd) => (cd.s === st.atout ? 100 + B_TR[cd.r][0] : B_NO[cd.r][0
 const bVal = (st, cd) => (cd.s === st.atout ? B_TR[cd.r][1] : B_NO[cd.r][1]);
 const bTeam = (s) => (s === 0 || s === 1 ? 0 : 1);
 defGame({
-  id: 'belote', quick: true, name: 'Belote', icon: '🂡', cat: 'cartes', min: 4, max: 4, target: 999, input: 'tap', fixedView: true, music: 'calm',
+  id: 'belote', quick: true, name: 'Belote', icon: '🂡', cat: 'cartes', min: 4, max: 4, target: 999, input: 'tap', fixedView: true, music: 'calm', ...CARDS_LAND,
   grad: ['#2e7d4f', '#0f3d26'],
   tag: 'À 4, en équipes',
   how: 'Belote classique à 4 : les joueurs face à face sont partenaires. On prend à l’atout retourné ou on choisit une autre couleur au 2e tour. Il faut fournir, couper et monter à l’atout. Belote-rebelote +20, dix de der +10. La première équipe à 501 gagne. Les robots complètent la table.',
@@ -135,9 +136,9 @@ defGame({
     return bv >= th + 0.5 ? best : -1;
   },
   bidButtons(st) {
-    if (st.bid === 1) return [{ x: 220, y: 470, w: 260, h: 84, label: 'Prendre ' + SUITS[st.up.s], act: st.up.s, col: '#ffd84a' }, { x: 520, y: 470, w: 260, h: 84, label: 'Passer', act: -1, col: '#cfd6e0' }];
-    const bs = [0, 1, 2, 3].filter((x) => x !== st.up.s).map((su, i) => ({ x: 150 + i * 180, y: 470, w: 160, h: 84, label: SUITS[su], act: su, fs: 48, tc: isRed(su) ? '#c81e1e' : '#111', col: '#fffdf7' }));
-    bs.push({ x: 690, y: 470, w: 160, h: 84, label: 'Passer', act: -1, col: '#cfd6e0', fs: 28 }); return bs;
+    if (st.bid === 1) return [{ x: 500, y: 470, w: 280, h: 90, label: 'Prendre ' + SUITS[st.up.s], act: st.up.s, col: '#ffd84a' }, { x: 820, y: 470, w: 280, h: 90, label: 'Passer', act: -1, col: '#cfd6e0' }];
+    const bs = [0, 1, 2, 3].filter((x) => x !== st.up.s).map((su, i) => ({ x: 450 + i * 180, y: 470, w: 160, h: 90, label: SUITS[su], act: su, fs: 48, tc: isRed(su) ? '#c81e1e' : '#111', col: '#fffdf7' }));
+    bs.push({ x: 990, y: 470, w: 160, h: 90, label: 'Passer', act: -1, col: '#cfd6e0', fs: 28 }); return bs;
   },
   bidAct(st, s, a) {
     if (a >= 0) return this.take(st, s, a);
@@ -205,7 +206,7 @@ defGame({
     cChips(c, st, { team: (s) => bTeam(s) === 1, line: (s) => (st.taker === s ? '★ preneur · ' : '') + (st.dealer === s ? 'donne' : '') });
     say(c, 'Bleus ' + st.tot[0] + ' · Jaunes ' + st.tot[1] + (st.atout >= 0 ? '   ·   Atout ' + SUITS[st.atout] : ''), -360, 30, '#fff', { single: true, noStroke: true });
     if (st.stage === 'bid') {
-      if (st.up) this.drawC(c, 454, 230, 92, 128, st.up, { hi: 1 });
+      if (st.up) this.drawC(c, 736, 200, 128, 178, st.up, { hi: 1 });
       const vs = cViewSeat(st);
       if (vs >= 0) { cHandRects(st.hands[vs].length).forEach(([x, y, w, h], i) => this.drawC(c, x, y, w, h, st.hands[vs][i])); if (vs === st.turn && st.phase === 'play') this.bidButtons(st).forEach((b) => cBtn(c, b)); }
       else if (st.phase === 'play' && !st.players[st.turn].bot) cPassScreen(c, st);
@@ -223,7 +224,7 @@ const tOud = (cd) => cd.s === 4 && (cd.r === 0 || cd.r === 1 || cd.r === 21);
 const tVal = (cd) => (tOud(cd) ? 4.5 : cd.s < 4 && cd.r >= 11 ? cd.r - 9.5 : 0.5);
 const T_BIDS = ['Passe', 'Petite', 'Garde', 'Garde sans', 'Garde contre'], T_MULT = [0, 1, 2, 4, 6];
 defGame({
-  id: 'tarot', quick: true, name: 'Tarot', icon: '🃏', cat: 'cartes', min: 4, max: 4, target: 999, input: 'tap', fixedView: true, music: 'calm', maxRow: 9,
+  id: 'tarot', quick: true, name: 'Tarot', icon: '🃏', cat: 'cartes', min: 4, max: 4, target: 999, input: 'tap', fixedView: true, music: 'calm', maxRow: 12, ...CARDS_LAND,
   grad: ['#7a4cc2', '#2b1650'],
   tag: 'À 4, preneur contre défense',
   how: 'Tarot à 4 : enchères Petite, Garde, Garde sans, Garde contre. Le preneur joue seul contre les trois autres. Il faut fournir, sinon couper, et toujours monter à l’atout. L’Excuse se joue à tout moment. Objectif selon les bouts : 56, 51, 41 ou 36 points. 5 donnes, le meilleur total gagne.',
@@ -236,7 +237,7 @@ defGame({
     st.wonT = []; st.wonD = []; st.trick = []; st.tt = 0; st.msg = ''; st.sel = []; this.sortHands(st);
   },
   sortHands(st) { for (const h of st.hands) if (h) h.sort((a, b) => (a.s === 4 ? 9 : a.s) - (b.s === 4 ? 9 : b.s) || a.r - b.r); },
-  bidButtons(st) { return [0, 1, 2, 3, 4].map((k, i) => ({ x: 40 + i * 188, y: 470, w: 176, h: 80, label: T_BIDS[k], act: k, on: k === 0 || k > st.best, fs: 25, col: k ? '#ffd84a' : '#cfd6e0' })); },
+  bidButtons(st) { return [0, 1, 2, 3, 4].map((k, i) => ({ x: 320 + i * 196, y: 470, w: 176, h: 80, label: T_BIDS[k], act: k, on: k === 0 || k > st.best, fs: 25, col: k ? '#ffd84a' : '#cfd6e0' })); },
   botBid(st, s) {
     const h = st.hands[s], lv = st.players[s].bot;
     let v = 0; for (const c of h) { if (tOud(c)) v += 4; else if (c.s === 4) v += c.r >= 15 ? 1.6 : 1; else if (c.r === 14) v += 2.2; else if (c.r === 13) v += 1; }
@@ -318,7 +319,7 @@ defGame({
       if (cur.bot) { st._bt -= dt; if (st._bt <= 0) this.finishEcart(st, this.botEcart(st)); return; }
       for (const t of taps) {
         if (t.seat >= 0 && t.seat !== cur.seat) continue; if (cNeedReveal(st) && !st.rv) { st.rv = true; return; }
-        if (st.sel.length === 6 && t.x > 330 && t.x < 670 && t.y > 440 && t.y < 520) { this.finishEcart(st, st.sel.slice()); return; }
+        if (st.sel.length === 6 && t.x > 630 && t.x < 970 && t.y > 440 && t.y < 520) { this.finishEcart(st, st.sel.slice()); return; }
         const h = st.hands[st.taker], i = hitRect(cHandRects(h.length, this.maxRow), t); if (i < 0) continue;
         if (st.sel.includes(i)) st.sel = st.sel.filter((x) => x !== i); else if (st.sel.length < 6 && this.canDiscard(h[i])) st.sel.push(i); else fx('bad');
         fx('tap'); return;
@@ -334,7 +335,7 @@ defGame({
     say(c, 'Donne ' + Math.min(5, st.nd + 1) + '/5' + (st.taker >= 0 && st.stage !== 'bid' ? '   ·   ' + st.players[st.taker].name + ' : ' + T_BIDS[st.best] : ''), -360, 30, '#fff', { single: true, noStroke: true });
     const vs = cViewSeat(st);
     if (st.stage === 'bid') {
-      for (let i = 0; i < 6; i++) drawBackGen(c, 300 + i * 70, 230, 70, 100);
+      for (let i = 0; i < 6; i++) drawBackGen(c, 560 + i * 82, 240, 84, 118);
       if (vs >= 0) { cHandRects(st.hands[vs].length, this.maxRow).forEach(([x, y, w, h], i) => this.drawC(c, x, y, w, h, st.hands[vs][i])); if (vs === st.turn && st.phase === 'play') this.bidButtons(st).forEach((b) => cBtn(c, b)); }
       else if (st.phase === 'play' && !st.players[st.turn].bot) cPassScreen(c, st);
       say(c, st.msg || 'Enchères', -120, 32, '#ffd84a', { single: true });
@@ -344,7 +345,7 @@ defGame({
       if (vs === st.taker) {
         tkDraw(c, st, this, { sel: st.sel, noLegal: true });
         say(c, 'Écarte 6 cartes (ni roi ni atout) : ' + st.sel.length + '/6', -140, 32, '#ffd84a', { single: true });
-        if (st.sel.length === 6) cBtn(c, { x: 330, y: 440, w: 340, h: 80, label: 'Écarter', fs: 34 });
+        if (st.sel.length === 6) cBtn(c, { x: 630, y: 440, w: 340, h: 80, label: 'Écarter', fs: 34 });
       } else say(c, st.players[st.taker].name + ' fait son écart…', -60, 34, '#fff', { single: true });
       if (vs !== st.taker && st.phase === 'play' && !st.players[st.turn].bot) cPassScreen(c, st);
       return;
@@ -361,7 +362,7 @@ const BB = [
 const bbStr = (cd) => (cd.r === 0 ? 14 : cd.r + 1);
 const BB_LAB = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'V', 'D', 'R'];
 defGame({
-  id: 'barbu', quick: true, name: 'Barbu', icon: '🤴', cat: 'cartes', min: 4, max: 4, target: 999, input: 'tap', fixedView: true, music: 'calm', maxRow: 7,
+  id: 'barbu', quick: true, name: 'Barbu', icon: '🤴', cat: 'cartes', min: 4, max: 4, target: 999, input: 'tap', fixedView: true, music: 'calm', maxRow: 13, ...CARDS_LAND,
   grad: ['#c0392b', '#4a0f0a'],
   tag: '7 contrats, évite les points',
   how: 'Chaque donne, le donneur choisit un contrat parmi ceux qui restent : pas de plis, pas de cœurs, pas de dames, pas le Barbu (roi de cœur), pas les 2 derniers plis, la Salade (tout à la fois) ou la Réussite. Il faut fournir à la couleur demandée. Après les 7 contrats, le plus haut total gagne.',
@@ -372,7 +373,7 @@ defGame({
     st.hands = [[], [], [], []]; for (const s of cOrder(st)) st.hands[s] = deck.splice(0, 13).sort((a, b) => a.s - b.s || bbStr(a) - bbStr(b));
     st.stage = 'choose'; st.turn = st.dealer; st.rv = false; st._bt = 1.2; st.k = null; st.pen = [0, 0, 0, 0]; st.ntr = 0; st.trick = []; st.tt = 0; st.rows = [[], [], [], []]; st.fin = [];
   },
-  chooseButtons(st) { return BB.filter((b) => st.left.includes(b.k)).map((b, i) => ({ x: i % 2 ? 510 : 150, y: 230 + Math.floor(i / 2) * 92, w: 340, h: 78, label: b.n, act: b.k, fs: 27 })); },
+  chooseButtons(st) { return BB.filter((b) => st.left.includes(b.k)).map((b, i) => ({ x: i % 2 ? 810 : 450, y: 200 + Math.floor(i / 2) * 92, w: 340, h: 78, label: b.n, act: b.k, fs: 27 })); },
   choose(st, k) {
     st.k = k; st.left = st.left.filter((x) => x !== k); fx('pop'); fx('say:' + BB.find((b) => b.k === k).n);
     if (k === 'reussite') { st.stage = 'reussite'; st.turn = cNext(st, st.dealer); st.rv = false; st._bt = 1; return; }
@@ -456,7 +457,7 @@ defGame({
       return;
     }
     if (st.stage === 'reussite') {
-      for (let s = 0; s < 4; s++) { const row = st.rows[s].slice().sort((a, b) => a - b); row.forEach((v, k) => drawCardGen(c, 500 - row.length * 28 + k * 56 - 30, 170 + s * 100, 60, 84, BB_LAB[v === 13 ? 0 : v], SUITS[s], isRed(s))); }
+      for (let s = 0; s < 4; s++) { const row = st.rows[s].slice().sort((a, b) => a - b); row.forEach((v, k) => drawCardGen(c, 800 - row.length * 28 + k * 56 - 30, 150 + s * 100, 60, 84, BB_LAB[v === 13 ? 0 : v], SUITS[s], isRed(s))); }
       if (vs >= 0) { const L = vs === st.turn ? this.rLegal(st, vs) : null; cHandRects(st.hands[vs].length, this.maxRow).forEach(([x, y, w, h], i) => this.drawC(c, x, y, w, h, st.hands[vs][i], { dim: L && !L.includes(i) })); if (L && !L.length && st.phase === 'play') say(c, 'Aucune carte possible : tu passes', 80, 30, '#ffd84a', { single: true }); }
       else if (st.phase === 'play' && !st.players[st.turn].bot) cPassScreen(c, st);
       return;
@@ -466,7 +467,7 @@ defGame({
 });
 
 /* =================== RÉUSSITE (Klondike) =================== */
-const KL = { cw: 118, ch: 164, x0: 26, gx: 138, ty: 230 };
+const KL = { cw: 150, ch: 208, x0: 198, gx: 172, ty: 272 };
 function klNew(seed) {
   const d = []; for (let s = 0; s < 4; s++) for (let r = 0; r < 13; r++) d.push({ s, r }); shuffle(d);
   const tab = []; for (let i = 0; i < 7; i++) { tab.push(d.splice(0, i + 1).map((c, k) => ({ c, up: k === i }))); }
@@ -474,7 +475,7 @@ function klNew(seed) {
 }
 const klCol = (c) => (isRed(c.s) ? 1 : 0);
 function klCanTab(pb, c, col) { const t = pb.tab[col]; if (!t.length) return c.r === 12; const top = t[t.length - 1]; return top.up && klCol(top.c) !== klCol(c) && top.c.r === c.r + 1; }
-function klOff(pb, col) { const t = pb.tab[col], n = t.length, down = t.filter((x) => !x.up).length, sp = Math.min(46, (560 - KL.ch) / Math.max(1, n - 1)); return { n, down, sp, dsp: Math.min(20, sp) }; }
+function klOff(pb, col) { const t = pb.tab[col], n = t.length, down = t.filter((x) => !x.up).length, sp = Math.min(54, (1000 - KL.ty - KL.ch - 16) / Math.max(1, n - 1)); return { n, down, sp, dsp: Math.min(20, sp) }; }
 function klCardY(pb, col, k) { const t = pb.tab[col], o = klOff(pb, col); let y = KL.ty; for (let i = 0; i < k; i++) y += t[i].up ? o.sp : o.dsp; return y; }
 function klDrawBoard(c, pb, found, fx0, opts) {
   drawBackGenOrEmpty(c, KL.x0, 40, pb.stock.length);
@@ -522,7 +523,7 @@ function klBotMove(pb, found) { // un coup « raisonnable » pour un robot
   return null;
 }
 defGame({
-  id: 'reussite', name: 'Réussite', icon: '🂮', cat: 'cartes', min: 1, max: 1, humans: [1, 1], target: 999, input: 'tap', fixedView: true, music: 'calm',
+  id: 'reussite', name: 'Réussite', icon: '🂮', cat: 'cartes', min: 1, max: 1, humans: [1, 1], target: 999, input: 'tap', fixedView: true, music: 'calm', ...CARDS_LAND,
   grad: ['#1f8a5c', '#0b3b27'],
   tag: 'Le solitaire classique',
   how: 'Range toutes les cartes par couleur de l’As au Roi en haut à droite. Dans les colonnes, on descend en alternant rouge et noir ; seul un Roi va sur une colonne vide. Touche une carte : elle part toute seule à la meilleure place. Touche la pioche pour tirer une carte.',
@@ -539,7 +540,7 @@ defGame({
   },
   draw(c, st) {
     cTable(c, '#1f7a4c'); if (!st.pb) return;
-    for (let s = 0; s < 4; s++) { const x = 1000 - 26 - (4 - s) * KL.gx + 20, f = st.F[s]; if (f.length) { const k = f[f.length - 1]; drawCardGen(c, x, 40, KL.cw, KL.ch, BB_LAB[k.r], SUITS[k.s], isRed(k.s)); } else { c.strokeStyle = 'rgba(255,255,255,.3)'; c.lineWidth = 3; rr(c, x, 40, KL.cw, KL.ch, 14); c.stroke(); c.font = `60px ${FONT}`; c.textAlign = 'center'; c.fillStyle = 'rgba(255,255,255,.3)'; c.fillText(SUITS[s], x + KL.cw / 2, 140); } }
+    for (let s = 0; s < 4; s++) { const x = KL.x0 + (3 + s) * KL.gx, f = st.F[s]; if (f.length) { const k = f[f.length - 1]; drawCardGen(c, x, 40, KL.cw, KL.ch, BB_LAB[k.r], SUITS[k.s], isRed(k.s)); } else { c.strokeStyle = 'rgba(255,255,255,.3)'; c.lineWidth = 3; rr(c, x, 40, KL.cw, KL.ch, 14); c.stroke(); c.font = `60px ${FONT}`; c.textAlign = 'center'; c.fillStyle = 'rgba(255,255,255,.3)'; c.fillText(SUITS[s], x + KL.cw / 2, 40 + KL.ch / 2 + 20); } }
     klDrawBoard(c, st.pb);
     say(c, '⏱ ' + Math.round(st.t || 0) + ' s · ' + st.pb.moves + ' coups', 470, 26, 'rgba(255,255,255,.8)', { single: true, noStroke: true });
   },
@@ -547,7 +548,7 @@ defGame({
 
 /* ---------- RÉUSSITE COURSE : fondations communes ---------- */
 defGame({
-  id: 'reussite-course', name: 'Réussite Course', icon: '🏁', cat: 'cartes', min: 2, max: 4, onlineMax: 4, humans: [1, 1], target: 999, input: 'tap', fixedView: true, music: 'quirky',
+  id: 'reussite-course', name: 'Réussite Course', icon: '🏁', cat: 'cartes', min: 2, max: 4, onlineMax: 4, humans: [1, 1], target: 999, input: 'tap', fixedView: true, music: 'quirky', ...CARDS_LAND,
   grad: ['#e8a33d', '#1f6e4a'],
   tag: 'Chacun son jeu, piles communes',
   how: 'Chacun a sa propre réussite, mais les piles du haut sont COMMUNES : un As commence une nouvelle pile, et n’importe qui peut y poser la carte suivante. Chaque carte posée en haut rapporte 1 point. Sois plus rapide que les autres pour leur piquer les places ! 4 minutes. Ici contre des robots, ou chacun sur son téléphone en ligne.',
@@ -568,8 +569,8 @@ defGame({
     const vs = E.mode === 'local' ? (st.players.find((p) => !p.bot) || st.players[0]).seat : E.mySeat;
     c.save(); c.translate(0, 0);
     // fondations communes (petites) sur la droite du haut
-    const F = st.F.slice(-12);
-    F.forEach((f, i) => { const x = 330 + (i % 6) * 110, y = 22 + Math.floor(i / 6) * 102; drawCardGen(c, x, y, 72, 96, BB_LAB[f.r], SUITS[f.s], isRed(f.s)); c.fillStyle = SEATS[f.o].c; c.beginPath(); c.arc(x + 66, y + 8, 10, 0, TAU); c.fill(); });
+    const F = st.F.slice(-16);
+    F.forEach((f, i) => { const x = 560 + (i % 8) * 122, y = 14 + Math.floor(i / 8) * 124; drawCardGen(c, x, y, 86, 116, BB_LAB[f.r], SUITS[f.s], isRed(f.s)); c.fillStyle = SEATS[f.o].c; c.beginPath(); c.arc(x + 78, y + 8, 11, 0, TAU); c.fill(); });
     c.restore();
     c.save(); c.translate(0, 0); c.scale(1, 1);
     const pb = st.boards[vs];

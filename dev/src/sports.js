@@ -225,29 +225,3 @@ makeRacket({
   drawBall(c, x, y, r) { const g = c.createRadialGradient(x - r * 0.3, y - r * 0.3, 1, x, y, r); g.addColorStop(0, '#fbffb0'); g.addColorStop(1, '#c6e01a'); c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath(); c.arc(x - r * 0.9, y, r * 0.8, -0.8, 0.8); c.stroke(); },
 });
 
-/* ---------- VOLLEY ---------- */
-makeRacket({
-  id: 'volley', kind: 'volley', name: 'Volley-ball', icon: '🏐', grad: ['#ffd36b', '#1f7ac4'],
-  tag: 'Passe, passe… smash !',
-  how: 'Ton joueur suit ton doigt. Touche doucement la balle pour faire une passe (elle monte dans ton camp), puis frappe d’un geste rapide vers le filet pour smasher. 3 touches maximum par équipe. 15 points, 2 d’écart.',
-  drawCourt(c, st, C) {
-    c.fillStyle = '#f0d59a'; c.fillRect(0, 0, 1000, 1000);
-    c.fillStyle = 'rgba(160,120,60,.12)'; for (let i = 0; i < 300; i++) c.fillRect((i * 137) % 1000, (i * 211) % 1000, 4, 4);
-    const [x0, y0, x1, y1] = C.court; c.strokeStyle = '#1f7ac4'; c.lineWidth = 10; c.strokeRect(x0, y0, x1 - x0, y1 - y0);
-    c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(x0 - 50, 540, x1 - x0 + 100, 16);
-    c.fillStyle = '#222'; c.fillRect(x0 - 50, 470, x1 - x0 + 100, 8); c.fillStyle = '#fff'; c.fillRect(x0 - 50, 462, x1 - x0 + 100, 10);
-    c.strokeStyle = 'rgba(0,0,0,.35)'; c.lineWidth = 2; for (let x = x0 - 50; x < x1 + 50; x += 14) { c.beginPath(); c.moveTo(x, 472); c.lineTo(x, 520); c.stroke(); }
-    c.fillStyle = '#ddd'; c.fillRect(x0 - 60, 455, 12, 80); c.fillRect(x1 + 48, 455, 12, 80);
-    if (st.touch !== undefined && st.state === 'play') { c.font = `900 30px ${FONT}`; c.fillStyle = 'rgba(0,0,0,.4)'; c.textAlign = 'center'; c.fillText('touches : ' + st.touch + '/3', 500, st.lastTeam === 0 ? 975 : 40); }
-  },
-  drawRacket(c, p, team) {
-    const x = p.rx, y = p.ry;
-    c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.ellipse(x + 6, y + 10, 60, 44, 0, 0, TAU); c.fill();
-    c.fillStyle = SEATS[p.seat].c; c.beginPath(); c.arc(x, y, 56, 0, TAU); c.fill(); c.lineWidth = 6; c.strokeStyle = '#fff'; c.stroke();
-    emoji(c, p.bot ? '🤖' : p.emo, x, y, 60);
-  },
-  drawBall(c, x, y, r) {
-    c.fillStyle = '#fff'; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
-    c.strokeStyle = '#1f7ac4'; c.lineWidth = r * 0.25; c.beginPath(); c.arc(x, y, r * 0.75, 0.3, 2.2); c.stroke(); c.strokeStyle = '#ffc53d'; c.beginPath(); c.arc(x, y, r * 0.75, 2.5, 4.4); c.stroke();
-  },
-});

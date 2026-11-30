@@ -109,7 +109,7 @@ function hostLobby() {
     <p class="need" id="need"></p>
     <button class="go" id="go">Lancer</button>`);
   NET.gid = sel;
-  const check = () => { const g = GMAP[NET.gid]; const ok = n >= g.min && (!g.onlineMax || n <= g.onlineMax); $('#go', s).disabled = !ok; $('#need', s).textContent = ok ? '' : 'En attente d’au moins un autre joueur (ou ajoute un robot).'; };
+  const check = () => { const g = GMAP[NET.gid]; const ok = (n >= g.min || g.min >= 4) && (!g.onlineMax || n <= g.onlineMax); $('#go', s).disabled = !ok; $('#need', s).textContent = ok ? '' : 'En attente d’au moins un autre joueur (ou ajoute un robot).'; };
   s.querySelectorAll('[data-g]').forEach((b) => (b.onclick = () => { NET.gid = b.dataset.g; s.querySelectorAll('[data-g]').forEach((x) => x.classList.toggle('on', x === b)); check(); }));
   $('#addb', s).onclick = () => { if (NET.lobby.length < 4) { NET.lobby.push({ kind: 'bot', name: BOT_NAMES[NET.lobby.length % 4], emo: '🤖', bot: DB.diff || 2 }); hostLobby(); } };
   $('#remb', s).onclick = () => { for (let i = NET.lobby.length - 1; i >= 0; i--) if (NET.lobby[i].kind === 'bot') { NET.lobby.splice(i, 1); break; } hostLobby(); };
@@ -127,7 +127,7 @@ function hostLobby() {
 function hostStart() {
   const g = GMAP[NET.gid];
   const players = NET.lobby.slice(0, g.onlineMax || g.max).map((x) => ({ name: x.name, emo: x.kind === 'bot' ? '🤖' : x.emo, bot: x.kind === 'bot' ? x.bot : 0, pid: x.pid }));
-  if (players.length < g.min) return;
+  while (players.length < g.min) players.push({ name: BOT_NAMES[players.length % 4], emo: '🤖', bot: DB.diff || 2 });
   closeSheet();
   if (g.tilt && DB.tilt !== false) tiltStart(); else tiltStop();
   NET.inGame = true;

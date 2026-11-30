@@ -1,7 +1,7 @@
 'use strict';
 /* ===== MAHJONG (solitaire et chacun son tour) ===== */
 // types : 0-8 ronds, 9-17 bambous, 18-26 caractères, 27-30 vents, 31-33 dragons, 34 fleurs (toutes s'associent), 35 saisons
-const MJ_W = 86, MJ_H = 112, MJ_DX = -10, MJ_DY = -13;
+const MJ_W = 118, MJ_H = 146, MJ_DX = -12, MJ_DY = -16;
 const MJ_CN = ['一', '二', '三', '四', '五', '六', '七', '八', '九'], MJ_WIND = ['東', '南', '西', '北'], MJ_FL = ['🌸', '🌺', '🌼', '🌻'], MJ_SE = ['🌱', '☀️', '🍂', '❄️'];
 const MJ_PTS = { 1: [[0, 0]], 2: [[0, -1], [0, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]], 7: [[-1, -1.2], [0, -1.2], [1, -1.2], [-1, 0.4], [1, 0.4], [-1, 1.4], [1, 1.4]], 8: [[-1, -1.3], [1, -1.3], [-1, -0.45], [1, -0.45], [-1, 0.45], [1, 0.45], [-1, 1.3], [1, 1.3]], 9: [[-1, -1], [0, -1], [1, -1], [-1, 0], [0, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] };
 function mjLayout() {
@@ -36,7 +36,7 @@ function mjDeal() { // distribution toujours résoluble : on retire des paires l
   }
   return mjLayout().map((p, i) => Object.assign({ i, k: i % 36, v: 0, gone: false }, p));
 }
-function mjPos(t) { return [500 - (10 * MJ_W) / 2 + (t.x / 2) * MJ_W + t.z * MJ_DX, 150 + (t.y / 2) * MJ_H + t.z * MJ_DY]; }
+function mjPos(t) { return [740 - (10 * MJ_W) / 2 + (t.x / 2) * MJ_W + t.z * MJ_DX, 100 + (t.y / 2) * MJ_H + t.z * MJ_DY]; }
 function mjPairs(tiles) { const f = tiles.filter((t) => mjFree(tiles, t)); for (let i = 0; i < f.length; i++) for (let j = i + 1; j < f.length; j++) if (f[i].k === f[j].k) return [f[i], f[j]]; return null; }
 function mjFace(c, t, x, y, w, h) {
   const k = t.k, cx = x + w / 2, cy = y + h / 2;
@@ -71,7 +71,7 @@ function mjTapTile(st, t) {
 }
 function mjShuffle(st) { const rest = st.tiles.filter((t) => !t.gone), ks = shuffle(rest.map((t) => [t.k, t.v])); rest.forEach((t, i) => { t.k = ks[i][0]; t.v = ks[i][1]; }); fx('deal'); }
 defGame({
-  id: 'mahjong', name: 'Mahjong', icon: '🀄', cat: 'strategie', min: 1, max: 4, target: 999, input: 'tap', fixedView: true, music: 'calm',
+  id: 'mahjong', name: 'Mahjong', icon: '🀄', cat: 'strategie', min: 1, max: 4, target: 999, input: 'tap', fixedView: true, music: 'calm', orient: 'landscape', board: [1600, 1000], layout: 'full',
   grad: ['#c0392b', '#1b5e3a'],
   tag: 'Solitaire ou chacun son tour',
   how: 'Retire les tuiles par paires identiques (toutes les fleurs vont ensemble, toutes les saisons aussi). Une tuile n’est libre que si rien n’est posé dessus et qu’un de ses côtés gauche ou droit est dégagé. Seul : vide le plateau. À plusieurs : chacun son tour, une paire trouvée rapporte 1 point et on rejoue ; une erreur ou 15 secondes sans rien trouver, et la main passe.',
@@ -104,7 +104,7 @@ defGame({
     }
     for (const t of taps) {
       if (t.seat >= 0 && t.seat !== cur.seat) continue;
-      if (t.y > 905 && t.x > 300 && t.x < 700) { if (solo) { st.hint = (mjPairs(st.tiles) || []).map((q) => q.i); st.nh++; fx('tap'); } else { mjShuffle(st); } continue; }
+      if (t.x > 1380 && t.y > 440 && t.y < 560) { if (solo) { st.hint = (mjPairs(st.tiles) || []).map((q) => q.i); st.nh++; fx('tap'); } else { mjShuffle(st); } continue; }
       const q = mjTapTile(st, t); if (!q) continue;
       if (!mjFree(st.tiles, q)) { fx('bad'); continue; }
       if (st.sel.includes(q.i)) { st.sel = []; fx('tap'); continue; }
@@ -115,13 +115,13 @@ defGame({
     }
   },
   draw(c, st) {
-    const g = c.createRadialGradient(500, 480, 80, 500, 500, 760); g.addColorStop(0, '#2b6e4f'); g.addColorStop(1, '#10301f'); c.fillStyle = g; c.fillRect(0, 0, 1000, 1000);
+    const g = c.createRadialGradient(800, 480, 80, 800, 500, 1000); g.addColorStop(0, '#2b6e4f'); g.addColorStop(1, '#10301f'); c.fillStyle = g; c.fillRect(0, 0, 1600, 1000);
     if (!st.tiles) return;
     mjDraw(c, st, st.sel, st.hint);
     const solo = st.players.length === 1, cur = st.players[st.turn], left = st.tiles.filter((t) => !t.gone).length;
-    if (solo) say(c, '⏱ ' + Math.round(st.t) + ' s · ' + left + ' tuiles' + (st.nh ? ' · ' + st.nh + ' indice' + (st.nh > 1 ? 's' : '') : ''), -455, 30, '#fff', { single: true, noStroke: true });
-    else say(c, (cur.bot ? '🤖 ' : cur.emo + ' ') + cur.name + ', à toi !  ⏱ ' + Math.max(0, Math.ceil(st.tt)) + '   ·   ' + st.players.map((p) => (p.bot ? '🤖' : p.emo) + ' ' + p.score).join('  '), -455, 30, SEATS[cur.seat].c, { single: true });
-    cBtn(c, { x: 330, y: 915, w: 340, h: 62, label: solo ? '💡 Indice' : '🔀 Mélanger', fs: 28 });
+    if (solo) say(c, '⏱ ' + Math.round(st.t) + ' s · ' + left + ' tuiles' + (st.nh ? ' · ' + st.nh + ' indice' + (st.nh > 1 ? 's' : '') : ''), -470, 32, '#fff', { single: true, noStroke: true });
+    else say(c, (cur.bot ? '🤖 ' : cur.emo + ' ') + cur.name + ', à toi !  ⏱ ' + Math.max(0, Math.ceil(st.tt)) + '   ·   ' + st.players.map((p) => (p.bot ? '🤖' : p.emo) + ' ' + p.score).join('  '), -470, 32, SEATS[cur.seat].c, { single: true });
+    cBtn(c, { x: 1380, y: 450, w: 200, h: 100, label: solo ? '💡 Indice' : '🔀 Mélanger', fs: 26 });
     if (st.mt > 0 && st.msg) say(c, st.msg, 0, 40, '#ffd84a', { single: true, box: 'rgba(0,0,0,.6)' });
   },
 });
