@@ -1,0 +1,4 @@
+# Netlify : le site est déjà construit, on publie la racine du dépôt telle quelle.
+[build]
+  publish = "."
+  command = ""
