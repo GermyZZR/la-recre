@@ -1,6 +1,8 @@
 'use strict';
 /* ===== Jeu en ligne (PeerJS : mise en relation, puis connexion directe) ===== */
-const NET = { peer: null, host: false, code: '', conns: [], lobby: [], hostConn: null, me: null, gid: null, inGame: false };
+const NET = { peer: null, host: false, code: '', conns: [], lobby: [], hostConn: null, me: null, gid: null, inGame: false, tmode: false, tlist: [], tour: null };
+const TOUR_PTS = [3, 2, 1, 0];
+function netCompat(g, n) { return (n >= g.min || g.min >= 4) && n <= (g.onlineMax || g.max); }
 const PREFIX = 'larecre-v1-';
 function loadPeer() {
   return new Promise((res, rej) => {
@@ -22,7 +24,7 @@ function myIdentity() {
 function netLeave() {
   stopEngine();
   try { if (NET.peer) NET.peer.destroy(); } catch (e) {}
-  Object.assign(NET, { peer: null, host: false, code: '', conns: [], lobby: [], hostConn: null, inGame: false });
+  Object.assign(NET, { peer: null, host: false, code: '', conns: [], lobby: [], hostConn: null, inGame: false, tour: null });
   closeSheet(); renderHub();
 }
 function netErr(msg) {
@@ -90,6 +92,7 @@ function hostDrop(c) {
   NET.conns = NET.conns.filter((x) => x !== c);
   if (i < 0) return;
   if (NET.inGame && E.st && E.st.players[i]) { E.st.players[i].bot = 2; E.st.players[i].name += ' (robot)'; NET.lobby[i] = { kind: 'bot', name: E.st.players[i].name, emo: '🤖', bot: 2 }; }
+  else if (NET.tour) { NET.lobby[i] = { kind: 'bot', name: NET.lobby[i].name + ' (robot)', emo: '🤖', bot: 2 }; } // tournoi en cours : un robot prend sa place
   else { NET.lobby.splice(i, 1); hostLobby(); }
 }
 function lobbyPublic() { return NET.lobby.map((x) => ({ name: x.name, emo: x.kind === 'bot' ? '🤖' : x.emo, kind: x.kind })); }
@@ -104,13 +107,31 @@ function hostLobby() {
     <h4>Joueurs (${n}/4)</h4>
     <div class="slots">${[0, 1, 2, 3].map((i) => { const p = NET.lobby[i]; return p ? `<div class="slot" style="--c:${SEATS[i].c};--d:${SEATS[i].d}"><span>${p.kind === 'bot' ? '🤖' : p.emo}</span><b>${esc(p.name)}</b><small>${p.kind === 'host' ? 'toi' : p.kind === 'bot' ? BOTLV[p.bot] : 'connecté'}</small></div>` : `<div class="slot empty" style="--c:${SEATS[i].c}"><span>⏳</span></div>`; }).join('')}</div>
     <div class="btns"><button class="ghost" id="addb" ${n >= 4 ? 'disabled' : ''}>＋ Robot</button><button class="ghost" id="remb" ${NET.lobby.some((x) => x.kind === 'bot') ? '' : 'disabled'}>− Robot</button></div>
-    <h4>Choisis le jeu</h4>
-    <div class="gpick">${GAMES.map((g) => `<button data-g="${g.id}" class="${g.id === sel ? 'on' : ''}" style="--a:${g.grad[0]};--b:${g.grad[1]}"><span>${g.icon}</span>${g.name}</button>`).join('')}</div>
+    <div class="seg" id="tm"><button data-t="0" class="${NET.tmode ? '' : 'on'}">Une partie</button><button data-t="1" class="${NET.tmode ? 'on' : ''}">🏆 Mini-tournoi</button></div>
+    <h4 id="gh">${NET.tmode ? 'Choisis les jeux, dans l’ordre' : 'Choisis le jeu'}</h4>
+    ${NET.tmode ? '<div class="btns" style="margin:0 0 8px"><button class="ghost" id="rnd">🎲 5 jeux au hasard</button><button class="ghost" id="clr">Effacer</button></div>' : ''}
+    <div class="gpick">${GAMES.map((g) => `<button data-g="${g.id}" class="${(NET.tmode ? NET.tlist.includes(g.id) : g.id === sel) ? 'on' : ''} ${NET.tmode && !netCompat(g, n) ? 'off' : ''}" style="--a:${g.grad[0]};--b:${g.grad[1]}"><span>${g.icon}</span>${g.name}<i class="ord">${NET.tmode && NET.tlist.includes(g.id) ? NET.tlist.indexOf(g.id) + 1 : ''}</i></button>`).join('')}</div>
     <p class="need" id="need"></p>
     <button class="go" id="go">Lancer</button>`);
   NET.gid = sel;
-  const check = () => { const g = GMAP[NET.gid]; const ok = (n >= g.min || g.min >= 4) && (!g.onlineMax || n <= g.onlineMax); $('#go', s).disabled = !ok; $('#need', s).textContent = ok ? '' : 'En attente d’au moins un autre joueur (ou ajoute un robot).'; };
-  s.querySelectorAll('[data-g]').forEach((b) => (b.onclick = () => { NET.gid = b.dataset.g; s.querySelectorAll('[data-g]').forEach((x) => x.classList.toggle('on', x === b)); check(); }));
+  // en tournoi, on ne garde que les jeux jouables à ce nombre de joueurs
+  NET.tlist = NET.tlist.filter((id) => netCompat(GMAP[id], n));
+  const check = () => {
+    if (NET.tmode) {
+      const k = NET.tlist.length; $('#go', s).disabled = k < 2; $('#go', s).textContent = k >= 2 ? 'Lancer le tournoi (' + k + ' jeux)' : 'Lancer le tournoi';
+      $('#need', s).textContent = k < 2 ? 'Choisis au moins 2 jeux (les jeux grisés ne se jouent pas à ' + n + ').' : NET.tlist.map((id) => GMAP[id].icon).join(' → ');
+      s.querySelectorAll('[data-g]').forEach((b) => { const i = NET.tlist.indexOf(b.dataset.g); b.classList.toggle('on', i >= 0); b.querySelector('.ord').textContent = i >= 0 ? i + 1 : ''; });
+      return;
+    }
+    const g = GMAP[NET.gid]; const ok = (n >= g.min || g.min >= 4) && (!g.onlineMax || n <= g.onlineMax); $('#go', s).disabled = !ok; $('#go', s).textContent = 'Lancer'; $('#need', s).textContent = ok ? '' : 'En attente d’au moins un autre joueur (ou ajoute un robot).';
+  };
+  s.querySelectorAll('[data-t]').forEach((b) => (b.onclick = () => { NET.tmode = b.dataset.t === '1'; hostLobby(); }));
+  s.querySelectorAll('[data-g]').forEach((b) => (b.onclick = () => {
+    if (NET.tmode) { const id = b.dataset.g; if (!netCompat(GMAP[id], n)) return; const i = NET.tlist.indexOf(id); if (i >= 0) NET.tlist.splice(i, 1); else NET.tlist.push(id); check(); return; }
+    NET.gid = b.dataset.g; s.querySelectorAll('[data-g]').forEach((x) => x.classList.toggle('on', x === b)); check();
+  }));
+  if ($('#rnd', s)) $('#rnd', s).onclick = () => { NET.tlist = shuffle(GAMES.filter((g) => netCompat(g, n) && !g.board).map((g) => g.id)).slice(0, 5); check(); };
+  if ($('#clr', s)) $('#clr', s).onclick = () => { NET.tlist = []; check(); };
   $('#addb', s).onclick = () => { if (NET.lobby.length < 4) { NET.lobby.push({ kind: 'bot', name: BOT_NAMES[NET.lobby.length % 4], emo: '🤖', bot: DB.diff || 2 }); hostLobby(); } };
   $('#remb', s).onclick = () => { for (let i = NET.lobby.length - 1; i >= 0; i--) if (NET.lobby[i].kind === 'bot') { NET.lobby.splice(i, 1); break; } hostLobby(); };
   $('#qx', s).onclick = netLeave;
@@ -120,12 +141,12 @@ function hostLobby() {
     w.innerHTML = `<div class="sheet center"><h3 class="ttl">Inviter à la partie ${NET.code}</h3>${shareBlock(shareUrl(), NET.code)}<div class="btns"><button class="go" id="ok">Fermer</button></div></div>`;
     document.body.appendChild(w); bindShare(w, shareUrl(), NET.code); $('#ok', w).onclick = () => w.remove(); w.addEventListener('click', (e) => { if (e.target === w) w.remove(); });
   };
-  $('#go', s).onclick = hostStart;
+  $('#go', s).onclick = () => { NET.tour = NET.tmode ? { list: NET.tlist.slice(), idx: 0, pts: NET.lobby.map(() => 0), names: NET.lobby.map((x) => ({ name: x.name, emo: x.kind === 'bot' ? '🤖' : x.emo })) } : null; hostStart(); };
   s.onclick = null; // pas de fermeture en touchant le fond
   check();
 }
 function hostStart() {
-  const g = GMAP[NET.gid];
+  const g = GMAP[NET.tour ? NET.tour.list[NET.tour.idx] : NET.gid];
   const players = NET.lobby.slice(0, g.onlineMax || g.max).map((x) => ({ name: x.name, emo: x.kind === 'bot' ? '🤖' : x.emo, bot: x.kind === 'bot' ? x.bot : 0, pid: x.pid }));
   while (players.length < g.min) players.push({ name: BOT_NAMES[players.length % 4], emo: '🤖', bot: DB.diff || 2 });
   closeSheet();
@@ -136,22 +157,25 @@ function hostStart() {
   const st = newState(g, players);
   startEngine(g, st, 'host', { mySeat: 0, onOver: (rk) => onlineOver(rk, true) });
 }
-function onlineOver(rk, isHost) {
+function onlineOver(rk, isHost, tour) {
   stopEngine();
   const g = GMAP[CUR.gid];
   const mine = rk.find((r) => r.seat === E.mySeat);
   const me = myIdentity();
   if (mine && me.pid) { const pl = CUR.players.map((p, i) => (i === E.mySeat ? Object.assign({}, p, { pid: me.pid }) : Object.assign({}, p, { pid: null }))); award(rk, pl, CUR.gid); }
-  if (isHost) { netBroadcast({ t: 'over', rk }); NET.inGame = false; }
+  if (isHost && NET.tour) { const T = NET.tour; for (const r of rk) if (r.seat < T.pts.length) T.pts[r.seat] += TOUR_PTS[r.place] || 0; tour = T; }
+  if (isHost) { netBroadcast({ t: 'over', rk, tour: NET.tour }); NET.inGame = false; }
   const w = rk.filter((r) => r.place === 0);
   const title = w.length > 1 ? 'Égalité !' : `${CUR.players[w[0].seat].emo} ${esc(CUR.players[w[0].seat].name)} gagne !`;
   playSfx('big');
   const s = sheet(`<div class="res"><div class="trophy">🏆</div><h2>${title}</h2><p class="sub">${g.icon} ${g.name}</p>${rankList(rk, CUR.players)}
-    <div class="btns">${isHost ? '<button class="go" id="again">Rejouer</button><button class="ghost" id="other">Changer de jeu</button>' : '<p class="hint">L’hôte choisit la suite…</p>'}<button class="ghost" id="quit">Quitter</button></div></div>`, 'center');
+    ${tour ? tourTable(tour) : ''}
+    <div class="btns">${isHost ? (tour ? (tour.idx + 1 < tour.list.length ? `<button class="go" id="next">Jeu suivant : ${GMAP[tour.list[tour.idx + 1]].icon} ${GMAP[tour.list[tour.idx + 1]].name}</button>` : '<button class="go" id="other">Nouveau tournoi</button>') : '<button class="go" id="again">Rejouer</button><button class="ghost" id="other">Changer de jeu</button>') : '<p class="hint">L’hôte choisit la suite…</p>'}<button class="ghost" id="quit">Quitter</button></div></div>`, 'center');
   confetti(s);
   if (isHost) {
-    $('#again', s).onclick = () => hostStart();
-    $('#other', s).onclick = () => hostLobby();
+    if ($('#again', s)) $('#again', s).onclick = () => hostStart();
+    if ($('#next', s)) $('#next', s).onclick = () => { NET.tour.idx++; hostStart(); };
+    if ($('#other', s)) $('#other', s).onclick = () => { NET.tour = null; hostLobby(); };
   }
   $('#quit', s).onclick = netLeave;
 }
@@ -192,6 +216,17 @@ function guestData(d) {
     try { E.st = JSON.parse(d.s); } catch (e) { return; }
     if (d.ev) d.ev.forEach(playSfx);
   } else if (d.t === 'over') {
-    if (E.mode === 'guest') onlineOver(d.rk, false);
+    if (E.mode === 'guest') onlineOver(d.rk, false, d.tour);
   }
+}
+
+/* Classement du mini-tournoi (3 / 2 / 1 / 0 point selon la place à chaque jeu) */
+function tourTable(T) {
+  const last = T.idx + 1 >= T.list.length;
+  const order = T.pts.map((v, i) => ({ i, v })).sort((a, b) => b.v - a.v);
+  const top = order[0].v, champs = order.filter((o) => o.v === top);
+  return `<div class="tour"><h4>${last ? '🏆 Fin du tournoi' : '🏆 Tournoi · jeu ' + (T.idx + 1) + ' sur ' + T.list.length}</h4>
+    ${last ? `<p class="champ">${champs.map((o) => T.names[o.i].emo + ' ' + esc(T.names[o.i].name)).join(' & ')} ${champs.length > 1 ? 'remportent' : 'remporte'} le tournoi !</p>` : ''}
+    <ol class="rank">${order.map((o, k) => `<li style="--c:${SEATS[o.i].c}"><span class="m">${MEDALS[order.findIndex((q) => q.v === o.v)] || ''}</span><span class="e">${T.names[o.i].emo}</span><b>${esc(T.names[o.i].name)}</b><span class="s">${o.v} pt${o.v > 1 ? 's' : ''}</span></li>`).join('')}</ol>
+    <p class="hint">${T.list.map((id, k) => `<span style="opacity:${k <= T.idx ? 1 : 0.45}">${GMAP[id].icon}</span>`).join(' → ')}</p></div>`;
 }

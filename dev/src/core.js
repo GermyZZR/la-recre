@@ -195,10 +195,11 @@ function loop(now) {
 
 /* ===== Rendu ===== */
 /* Hauteur de plateau adaptée à l'écran en portrait (largeur 1000) */
-function stretchH() {
+function stretchH(reserve, maxR) {
   const W = window.innerWidth, H = window.innerHeight;
   if (!(H > W * 1.08)) return 1000;
-  return Math.round(1000 * clamp((H - 210) / (W - 12), 1, 1.9) / 10) * 10; // bandes haut/bas pour les pastilles des joueurs
+  // par défaut : bandes haut/bas pour les pastilles des joueurs
+  return Math.round(1000 * clamp((H - (reserve === undefined ? 210 : reserve)) / (W - 12), 1, maxR || 1.9) / 10) * 10;
 }
 function resize() {
   const cv = E.cv; if (!cv) return;
