@@ -3405,7 +3405,7 @@ defGame({
 const TEAM = (s) => (s === 0 || s === 3 ? 0 : 1); // 0 = en bas, 1 = en haut
 const RK = {
   pingpong: { court: [240, 120, 760, 880], courtD: [240, 120, 760, 880], netH: 34, g: 1900, br: 13, rr: 62, reach: 150, spd: [620, 1350], depth: [70, 380], bounce: 0.82, target: 11, lead: 2 },
-  tennis: { court: [200, 70, 800, 930], courtD: [140, 70, 860, 930], netH: 40, g: 1300, br: 15, rr: 70, reach: 200, spd: [640, 1450], depth: [130, 430], bounce: 0.7, target: 3, lead: 1 },
+  tennis: { court: [200, 70, 800, 930], courtD: [140, 70, 860, 930], netH: 40, g: 560, br: 15, rr: 70, reach: 200, spd: [420, 940], rallyMax: 1.2, smashK: 1.35, depth: [130, 430], bounce: 0.7, target: 3, lead: 1 },
   volley: { court: [110, 80, 890, 920], courtD: [110, 80, 890, 920], netH: 150, g: 950, br: 26, rr: 78, reach: 230, spd: [480, 980], depth: [120, 400], bounce: 0.4, target: 15, lead: 2 },
 };
 function rkPredict(st, team, C, kind) { // où intercepter la balle
@@ -3486,14 +3486,14 @@ function makeRacket(cfg) {
         // passe : la balle monte au-dessus de son camp
         st.lastTeam = team; st.last = p.seat; const T = 1.1; b.vz = C.g * T / 2 - b.z / T; b.vx = (500 - b.x) * 0.25 + rvx * 0.1; b.vy = ((team === 0 ? 640 : 360) - b.y) / T; b.s = 0; fx('pop'); p.cd = 0.3; st.bc = 0; return;
       }
-      st.rally = Math.min(1.5, st.rally + 0.04);
+      st.rally = Math.min(C.rallyMax || 1.5, st.rally + (C.rallyMax ? 0.02 : 0.04));
       const gf = ef === 'top' ? 1.45 : ef === 'back' ? 0.72 : 1;
       let depth = lerp(C.depth[0], C.depth[1], clamp(P, 0, 1)) + Math.max(0, P - 1) * 600;
       if (ef === 'smash') depth = rnd(C.depth[1] * 0.55, C.depth[1] * 0.92);
       if (ef === 'top') depth = Math.min(depth + 30, C.depth[1] - 20);
       const yt = 500 + dir * depth;
       const xt = clamp(b.x + rvx * 0.22 + (b.x - p.rx) * 1.6, C.court[0] - 140, C.court[2] + 140);
-      const spd = ef === 'smash' ? C.spd[1] * 1.55 : lerp(C.spd[0], C.spd[1], clamp(P, 0, 1.2)) * (ef === 'back' ? 0.85 : 1);
+      const spd = ef === 'smash' ? C.spd[1] * (C.smashK || 1.55) : lerp(C.spd[0], C.spd[1], clamp(P, 0, 1.2)) * (ef === 'back' ? 0.85 : 1);
       const vy = dir * spd * (ef === 'smash' ? Math.max(1, st.rally) : st.rally), T = Math.abs(yt - b.y) / Math.abs(vy);
       b.vy = vy; b.s = clamp(rvx, -1500, 1500) * (ef === 'side' ? 0.9 : 0.55); b.vx = (xt - b.x) / T - b.s * T / 2; b.vz = C.g * gf * T / 2 - b.z / T;
       b.gf = gf; b.ef = ef;
@@ -3559,7 +3559,7 @@ function makeRacket(cfg) {
           if (st.bc >= 1) { this.point(st, ht, 'Double rebond !'); return; }
           st.bc = 1; st.bs = side; b.vz = -b.vz * C.bounce; b.vx += b.s * (b.ef === 'side' ? 0.45 : 0.25); fx(kind === 'pingpong' ? 'pp' : 'bounce');
           if (b.ef === 'top') { b.vy *= 1.12; b.vz *= 0.8; } else if (b.ef === 'back') { b.vy *= 0.62; b.vz *= 0.7; } else if (b.ef === 'smash') { b.vz *= 1.1; }
-          if (kind === 'tennis' && Math.abs(b.vz) < 120) b.vz = 200;
+          if (kind === 'tennis' && Math.abs(b.vz) < 80) b.vz = 130;
         }
         if (b.x < -200 || b.x > 1200 || b.y < -250 || b.y > 1250) { this.point(st, st.bc ? st.lastTeam : 1 - st.lastTeam, st.bc ? 'Point !' : 'Dehors !'); return; }
       }
