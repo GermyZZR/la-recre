@@ -122,7 +122,9 @@ const AH_A = [-Math.PI / 2, Math.PI / 2, 0, Math.PI], AH_GR = 215, AH_ZONE = 470
 defGame({
   id: 'hockey', name: 'Air hockey', icon: '🏒', cat: 'agilite', min: 2, max: 4, target: 7, input: 'touch',
   seatRot(s) { return E.st && E.st.players.length === 2 ? (s === 0 ? 0 : Math.PI) : CORNER_ROT[s]; },
-  ctrlPos(st, s) { const p = st.players[s]; return [p.mx, p.my]; },
+  // le maillet se place devant le doigt (vers le centre de la table) pour rester visible
+  grip(st, s) { if (st.duo) return [0, s === 0 ? -AH_OFF : AH_OFF]; const [cx, cy] = BC[s], d = dist(cx, cy, 500, 500) || 1; return [(500 - cx) / d * AH_OFF, (500 - cy) / d * AH_OFF]; },
+  ctrlPos(st, s) { const p = st.players[s], [ox, oy] = this.grip(st, s); return [p.mx - ox, p.my - oy]; },
   touchSeat(st, x, y) { if (st.duo) { const s = y > (st.H || 1000) / 2 ? 0 : 1; return st.players[s] && !st.players[s].bot ? s : -1; } let best = -1, bd = 1e9; for (const p of st.players) { if (p.bot || !p.alive) continue; const d = dist(x, y, BC[p.seat][0], BC[p.seat][1]); if (d < bd) { bd = d; best = p.seat; } } return best; },
   grad: ['#7fd3ff', '#2a6fb8'],
   tag: 'Le vrai, à 2, 3 ou 4',
@@ -167,7 +169,7 @@ defGame({
         tx = p._tx; ty = p._ty;
         const sp = [0, 380, 540, 720][p.bot], d = dist(tx, ty, p.mx, p.my);
         const k = Math.min(1, d / 30); vx = d ? (tx - p.mx) / d * sp * k : 0; vy = d ? (ty - p.my) / d * sp * k : 0;
-      } else { const t = touch[p.seat]; if (t.on) { const d = dist(t.x, t.y, p.mx, p.my), mxs = 2600; const k = d > mxs * dt ? mxs * dt / d : 1; vx = (t.x - p.mx) * k / dt; vy = (t.y - p.my) * k / dt; } else { vx = 0; vy = 0; } }
+      } else { const t = touch[p.seat]; if (t.on) { const [ox, oy] = this.grip(st, p.seat), gx = t.x + ox, gy = t.y + oy, d = dist(gx, gy, p.mx, p.my), mxs = 2600; const k = d > mxs * dt ? mxs * dt / d : 1; vx = (gx - p.mx) * k / dt; vy = (gy - p.my) * k / dt; } else { vx = 0; vy = 0; } }
       p.mx += vx * dt; p.my += vy * dt; this.clampM(st, p);
       p.mvx = (p.mx - ox) / dt; p.mvy = (p.my - oy) / dt;
     }
@@ -259,6 +261,7 @@ defGame({
   },
 });
 
+const AH_OFF = 100; // décalage maillet / doigt
 /* ---------- 19. MINI-KART ---------- */
 const MK_A = 370, MK_B = 330, MK_W = 100, MK_PHI0 = Math.PI / 2, MK_LAPS = 3;
 function mkR(phi) { const c = Math.abs(Math.cos(phi)) / MK_A, s = Math.abs(Math.sin(phi)) / MK_B; return 1 / Math.pow(c ** 4 + s ** 4, 0.25); }

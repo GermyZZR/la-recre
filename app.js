@@ -756,8 +756,7 @@ const SN_G = 200, SN_C = 5;
 function snCell(x, y) { const i = Math.floor(x / SN_C), j = Math.floor(y / SN_C); if (i < 0 || j < 0 || i >= SN_G || j >= SN_G) return -1; return j * SN_G + i; }
 function snRay(st, p, a, len) {
   for (let d = 14; d < len; d += 7) {
-    const x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d;
-    if (x < 10 || y < 10 || x > 990 || y > 990) return d;
+    const x = (p.x + Math.cos(a) * d + 1000) % 1000, y = (p.y + Math.sin(a) * d + 1000) % 1000; // les bords communiquent
     const k = snCell(x, y);
     if (st._go[k] && !(st._go[k] === p.seat + 1 && st.t - st._gt[k] < 0.35)) return d;
   }
@@ -767,7 +766,7 @@ defGame({
   id: 'serpents', name: 'Serpents', icon: '🐍', cat: 'agilite', min: 2, max: 4, target: 5, input: 'stick',
   grad: ['#38e1b0', '#0f7a6a'],
   tag: 'Le dernier en vie gagne',
-  how: 'Ton serpent avance tout seul : pousse ton stick dans la direction où tu veux aller. Évite les murs et les traînées. Le dernier en vie marque.',
+  how: 'Ton serpent avance tout seul : pousse ton stick dans la direction où tu veux aller. Pas de murs : sors d’un côté et tu réapparais de l’autre. Évite les traînées. Le dernier en vie marque.',
   round(st) {
     st._go = new Int8Array(SN_G * SN_G); st._gt = new Float32Array(SN_G * SN_G); st.t = 0;
     for (const p of st.players) {
@@ -794,7 +793,9 @@ defGame({
       } else { const s0 = sticks[p.seat]; if (s0.m > 0.3) want = Math.atan2(s0.y, s0.x); }
       if (want !== null) { const d = angDiff(want, p.a); p.a += clamp(d, -tr * dt, tr * dt); if (p.bot && Math.abs(d) < 0.05) p._w = undefined; }
       p.x += Math.cos(p.a) * sp * dt; p.y += Math.sin(p.a) * sp * dt;
-      if (p.x < 6 || p.y < 6 || p.x > 994 || p.y > 994) { p.alive = 0; fx('boom'); continue; }
+      // sortie d'un côté, retour par le côté opposé, même trajectoire
+      if (p.x < 0) p.x += 1000; else if (p.x >= 1000) p.x -= 1000;
+      if (p.y < 0) p.y += 1000; else if (p.y >= 1000) p.y -= 1000;
       const k = snCell(p.x, p.y);
       if (k !== p._lc) {
         p._lc = k;
@@ -816,12 +817,14 @@ defGame({
     bgGrad(c, '#14324a', '#081521');
     c.strokeStyle = 'rgba(255,255,255,.04)'; c.lineWidth = 2;
     for (let i = 50; i < 1000; i += 50) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i, 1000); c.moveTo(0, i); c.lineTo(1000, i); c.stroke(); }
+    // bords « passages » : pointillés lumineux
+    c.strokeStyle = 'rgba(120,220,255,.35)'; c.lineWidth = 6; c.setLineDash([18, 16]); c.lineDashOffset = -((st.t || 0) * 40); c.strokeRect(3, 3, 994, 994); c.setLineDash([]); c.lineDashOffset = 0;
     if (view.snr !== st.round || !view.tr) { view.snr = st.round; view.tr = st.players.map(() => [[]]); }
     for (const p of st.players) {
       const T = view.tr[p.seat];
       if (st.phase === 'play' && p.alive) {
         if (p.gap) { if (T[T.length - 1].length) T.push([]); }
-        else T[T.length - 1].push(p.x, p.y);
+        else { const L = T[T.length - 1], n = L.length; if (n && (Math.abs(L[n - 2] - p.x) > 400 || Math.abs(L[n - 1] - p.y) > 400)) T.push([p.x, p.y]); else L.push(p.x, p.y); }
       }
       c.strokeStyle = SEATS[p.seat].c; c.lineWidth = 10; c.lineCap = 'round'; c.lineJoin = 'round';
       c.shadowColor = SEATS[p.seat].c; c.shadowBlur = 14;
@@ -1849,7 +1852,9 @@ const AH_A = [-Math.PI / 2, Math.PI / 2, 0, Math.PI], AH_GR = 215, AH_ZONE = 470
 defGame({
   id: 'hockey', name: 'Air hockey', icon: '🏒', cat: 'agilite', min: 2, max: 4, target: 7, input: 'touch',
   seatRot(s) { return E.st && E.st.players.length === 2 ? (s === 0 ? 0 : Math.PI) : CORNER_ROT[s]; },
-  ctrlPos(st, s) { const p = st.players[s]; return [p.mx, p.my]; },
+  // le maillet se place devant le doigt (vers le centre de la table) pour rester visible
+  grip(st, s) { if (st.duo) return [0, s === 0 ? -AH_OFF : AH_OFF]; const [cx, cy] = BC[s], d = dist(cx, cy, 500, 500) || 1; return [(500 - cx) / d * AH_OFF, (500 - cy) / d * AH_OFF]; },
+  ctrlPos(st, s) { const p = st.players[s], [ox, oy] = this.grip(st, s); return [p.mx - ox, p.my - oy]; },
   touchSeat(st, x, y) { if (st.duo) { const s = y > (st.H || 1000) / 2 ? 0 : 1; return st.players[s] && !st.players[s].bot ? s : -1; } let best = -1, bd = 1e9; for (const p of st.players) { if (p.bot || !p.alive) continue; const d = dist(x, y, BC[p.seat][0], BC[p.seat][1]); if (d < bd) { bd = d; best = p.seat; } } return best; },
   grad: ['#7fd3ff', '#2a6fb8'],
   tag: 'Le vrai, à 2, 3 ou 4',
@@ -1894,7 +1899,7 @@ defGame({
         tx = p._tx; ty = p._ty;
         const sp = [0, 380, 540, 720][p.bot], d = dist(tx, ty, p.mx, p.my);
         const k = Math.min(1, d / 30); vx = d ? (tx - p.mx) / d * sp * k : 0; vy = d ? (ty - p.my) / d * sp * k : 0;
-      } else { const t = touch[p.seat]; if (t.on) { const d = dist(t.x, t.y, p.mx, p.my), mxs = 2600; const k = d > mxs * dt ? mxs * dt / d : 1; vx = (t.x - p.mx) * k / dt; vy = (t.y - p.my) * k / dt; } else { vx = 0; vy = 0; } }
+      } else { const t = touch[p.seat]; if (t.on) { const [ox, oy] = this.grip(st, p.seat), gx = t.x + ox, gy = t.y + oy, d = dist(gx, gy, p.mx, p.my), mxs = 2600; const k = d > mxs * dt ? mxs * dt / d : 1; vx = (gx - p.mx) * k / dt; vy = (gy - p.my) * k / dt; } else { vx = 0; vy = 0; } }
       p.mx += vx * dt; p.my += vy * dt; this.clampM(st, p);
       p.mvx = (p.mx - ox) / dt; p.mvy = (p.my - oy) / dt;
     }
@@ -1986,6 +1991,7 @@ defGame({
   },
 });
 
+const AH_OFF = 100; // décalage maillet / doigt
 /* ---------- 19. MINI-KART ---------- */
 const MK_A = 370, MK_B = 330, MK_W = 100, MK_PHI0 = Math.PI / 2, MK_LAPS = 3;
 function mkR(phi) { const c = Math.abs(Math.cos(phi)) / MK_A, s = Math.abs(Math.sin(phi)) / MK_B; return 1 / Math.pow(c ** 4 + s ** 4, 0.25); }
