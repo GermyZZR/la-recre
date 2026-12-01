@@ -194,6 +194,12 @@ function loop(now) {
 }
 
 /* ===== Rendu ===== */
+/* Hauteur de plateau adaptée à l'écran en portrait (largeur 1000) */
+function stretchH() {
+  const W = window.innerWidth, H = window.innerHeight;
+  if (!(H > W * 1.08)) return 1000;
+  return Math.round(1000 * clamp((H - 210) / (W - 12), 1, 1.9) / 10) * 10; // bandes haut/bas pour les pastilles des joueurs
+}
 function resize() {
   const cv = E.cv; if (!cv) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
@@ -203,13 +209,14 @@ function resize() {
   const W = E.rot90 ? rh : rw, H = E.rot90 ? rw : rh;
   let [BW, BH] = (g && g.board) || [1000, 1000];
   E.SY = 1;
-  if (g && (typeof g.stretch === 'function' ? E.st && g.stretch(E.st) : g.stretch) && H > W * 1.08) { E.SY = clamp((H - 20) / (W - 12), 1, 1.95); BH = Math.round(1000 * E.SY); }
+  if (E.st && E.st.H) BH = E.st.H; // plateau réellement plus haut (choisi par l'hôte au début de la partie)
+  if (g && g.stretch && !(E.st && E.st.H) && H > W * 1.08) { E.SY = clamp((H - 210) / (W - 12), 1, 1.9); BH = Math.round(1000 * E.SY); }
   E.BW = BW; E.BH = BH;
   cv.width = Math.round(rw * dpr); cv.height = Math.round(rh * dpr);
   cv.style.width = rw + 'px'; cv.style.height = rh + 'px';
   const m = Math.min(W, H), full = g && g.layout === 'full';
   let k;
-  if (full || (g && g.stretch)) k = Math.min((W - 12) / BW, (H - 12) / BH);
+  if (full || (g && g.stretch) || BH !== BW) k = Math.min((W - 12) / BW, (H - 12) / BH);
   else if (BW === BH) k = (m - 16) / BW;
   else k = Math.min((W - 16) / BW, (H - 16) / BH);
   const bw = BW * k, bh = BH * k, marg = (Math.max(W, H) - (W >= H ? bw : bh)) / 2;
@@ -246,6 +253,7 @@ function say(c, text, y, size, col, opts) {
 const FONT = 'ui-rounded, "SF Pro Rounded", "Nunito", "Segoe UI", Roboto, system-ui, sans-serif';
 
 function render() {
+  if (E.st && E.st.H && E.BH !== E.st.H) resize();
   const c = E.ctx, L = E.L; if (!c || !L) return;
   const { W, H, dpr, k, bw, bh, bx, by } = L, BW = E.BW, BH = E.BH;
   c.setTransform(dpr, 0, 0, dpr, 0, 0);

@@ -121,23 +121,23 @@ defGame({
 const AH_A = [-Math.PI / 2, Math.PI / 2, 0, Math.PI], AH_GR = 215, AH_ZONE = 470, AH_MR = 52, AH_PR = 34, AH_GW = 170;
 defGame({
   id: 'hockey', name: 'Air hockey', icon: '🏒', cat: 'agilite', min: 2, max: 4, target: 7, input: 'touch',
-  stretch: (st) => st.players.length === 2, seatRot(s) { return E.st && E.st.players.length === 2 ? (s === 0 ? 0 : Math.PI) : CORNER_ROT[s]; },
+  seatRot(s) { return E.st && E.st.players.length === 2 ? (s === 0 ? 0 : Math.PI) : CORNER_ROT[s]; },
   ctrlPos(st, s) { const p = st.players[s]; return [p.mx, p.my]; },
-  touchSeat(st, x, y) { if (st.duo) { const s = y > 500 ? 0 : 1; return st.players[s] && !st.players[s].bot ? s : -1; } let best = -1, bd = 1e9; for (const p of st.players) { if (p.bot || !p.alive) continue; const d = dist(x, y, BC[p.seat][0], BC[p.seat][1]); if (d < bd) { bd = d; best = p.seat; } } return best; },
+  touchSeat(st, x, y) { if (st.duo) { const s = y > (st.H || 1000) / 2 ? 0 : 1; return st.players[s] && !st.players[s].bot ? s : -1; } let best = -1, bd = 1e9; for (const p of st.players) { if (p.bot || !p.alive) continue; const d = dist(x, y, BC[p.seat][0], BC[p.seat][1]); if (d < bd) { bd = d; best = p.seat; } } return best; },
   grad: ['#7fd3ff', '#2a6fb8'],
   tag: 'Le vrai, à 2, 3 ou 4',
   how: 'Pose le doigt sur la table : ton maillet suit ton doigt, frappe le palet d’un geste vif. À 2 : marque dans le but d’en face, le premier à 7 gagne. À 3 ou 4 : chacun défend son coin, 3 buts encaissés et tu es éliminé.',
-  init(st) { st.duo = st.players.length === 2; st.target = st.duo ? 7 : 2; },
+  init(st) { st.duo = st.players.length === 2; st.target = st.duo ? 7 : 2; if (st.duo) st.H = stretchH(); },
   round(st) {
     for (const p of st.players) {
       p.lives = 3; p.alive = 1; p.mvx = 0; p.mvy = 0;
-      if (st.duo) { p.mx = 500; p.my = p.seat === 0 ? 860 : 140; }
+      if (st.duo) { p.mx = 500; p.my = p.seat === 0 ? (st.H || 1000) - 140 : 140; }
       else { const a = AH_A[p.seat] + Math.PI / 4; p.mx = BC[p.seat][0] + Math.cos(a) * 320; p.my = BC[p.seat][1] + Math.sin(a) * 320; }
     }
     this.serve(st, -1);
   },
   serve(st, toward) {
-    st.px = 500; st.py = 500; st.wait = 0.9;
+    st.px = 500; st.py = (st.H || 1000) / 2; st.wait = 0.9;
     let a;
     if (st.duo && toward >= 0) a = (toward === 0 ? Math.PI / 2 : -Math.PI / 2) + rnd(-0.5, 0.5);
     else if (!st.duo && toward >= 0) a = Math.atan2(BC[toward][1] - 500, BC[toward][0] - 500) + rnd(-0.4, 0.4);
@@ -145,20 +145,20 @@ defGame({
     st.vx = Math.cos(a) * 320; st.vy = Math.sin(a) * 320;
   },
   clampM(st, p) {
-    const m = AH_MR;
-    p.mx = clamp(p.mx, m, 1000 - m); p.my = clamp(p.my, m, 1000 - m);
-    if (st.duo) { if (p.seat === 0) p.my = Math.max(p.my, 500 + m); else p.my = Math.min(p.my, 500 - m); return; }
+    const m = AH_MR, H = st.H || 1000;
+    p.mx = clamp(p.mx, m, 1000 - m); p.my = clamp(p.my, m, H - m);
+    if (st.duo) { if (p.seat === 0) p.my = Math.max(p.my, H / 2 + m); else p.my = Math.min(p.my, H / 2 - m); return; }
     const [cx, cy] = BC[p.seat], d = dist(p.mx, p.my, cx, cy) || 1, dd = clamp(d, AH_GR + 10, AH_ZONE);
     p.mx = cx + (p.mx - cx) / d * dd; p.my = cy + (p.my - cy) / d * dd;
   },
-  goalPt(st, s) { return st.duo ? [500, s === 0 ? 1000 : 0] : BC[s]; },
+  goalPt(st, s) { return st.duo ? [500, s === 0 ? st.H || 1000 : 0] : BC[s]; },
   update(st, dt, pr, held, taps, sticks, flicks, touch) {
     for (const p of st.players) {
       if (!p.alive) continue;
       const ox = p.mx, oy = p.my;
       let vx, vy;
       if (p.bot) {
-        const [gx, gy] = this.goalPt(st, p.seat), mineZone = st.duo ? (p.seat === 0 ? st.py > 470 : st.py < 530) : dist(st.px, st.py, gx, gy) < AH_ZONE + 60;
+        const [gx, gy] = this.goalPt(st, p.seat), mineZone = st.duo ? (p.seat === 0 ? st.py > (st.H || 1000) / 2 - 30 : st.py < (st.H || 1000) / 2 + 30) : dist(st.px, st.py, gx, gy) < AH_ZONE + 60;
         let tx, ty;
         if (mineZone) { const d = dist(st.px, st.py, gx, gy) || 1; tx = st.px + (st.px - gx) / d * -18; ty = st.py + (st.py - gy) / d * -18; }
         else { const d = dist(st.px, st.py, gx, gy) || 1, R0 = st.duo ? 150 : AH_GR + 70; tx = gx + (st.px - gx) / d * R0; ty = gy + (st.py - gy) / d * R0; }
@@ -180,7 +180,7 @@ defGame({
     if (st.duo) {
       for (const s of [0, 1]) {
         const inMouth = Math.abs(st.px - 500) < AH_GW - r * 0.3;
-        if (inMouth && ((s === 0 && st.py > 1000 + r) || (s === 1 && st.py < -r))) {
+        if (inMouth && ((s === 0 && st.py > (st.H || 1000) + r) || (s === 1 && st.py < -r))) {
           const sc = st.players[1 - s]; sc.score++; fx('goal');
           if (sc.score >= st.target) { win(st, [sc.seat], pname(st, sc.seat) + ' gagne !', 2.2, false); return; }
           st.flash = 1; st.fs = sc.seat; this.serve(st, s); return;
@@ -188,7 +188,7 @@ defGame({
       }
       if (st.px < r) { st.px = r; st.vx = Math.abs(st.vx); fx('bounce'); } if (st.px > 1000 - r) { st.px = 1000 - r; st.vx = -Math.abs(st.vx); fx('bounce'); }
       if (Math.abs(st.px - 500) >= AH_GW - r * 0.3) {
-        if (st.py < r) { st.py = r; st.vy = Math.abs(st.vy); fx('bounce'); } if (st.py > 1000 - r) { st.py = 1000 - r; st.vy = -Math.abs(st.vy); fx('bounce'); }
+        if (st.py < r) { st.py = r; st.vy = Math.abs(st.vy); fx('bounce'); } if (st.py > (st.H || 1000) - r) { st.py = (st.H || 1000) - r; st.vy = -Math.abs(st.vy); fx('bounce'); }
       }
     } else {
       if (st.px < r) { st.px = r; st.vx = Math.abs(st.vx); fx('bounce'); } if (st.px > 1000 - r) { st.px = 1000 - r; st.vx = -Math.abs(st.vx); fx('bounce'); }
@@ -221,13 +221,13 @@ defGame({
     }
     { const r2 = AH_PR, mouth = st.duo && Math.abs(st.px - 500) < AH_GW - r2 * 0.3;
       if (st.px < r2) { st.px = r2; st.vx = Math.abs(st.vx); } if (st.px > 1000 - r2) { st.px = 1000 - r2; st.vx = -Math.abs(st.vx); }
-      if (!mouth) { if (st.py < r2) { st.py = r2; st.vy = Math.abs(st.vy); } if (st.py > 1000 - r2) { st.py = 1000 - r2; st.vy = -Math.abs(st.vy); } } }
+      if (!mouth) { if (st.py < r2) { st.py = r2; st.vy = Math.abs(st.vy); } if (st.py > (st.H || 1000) - r2) { st.py = (st.H || 1000) - r2; st.vy = -Math.abs(st.vy); } } }
     st.flash = Math.max(0, (st.flash || 0) - dt);
   },
   draw(c, st) {
     bgGrad(c, '#f4fbff', '#cfe8f7');
     c.lineWidth = 8;
-    const Y = (y) => (st.duo ? y * (E.SY || 1) : y);
+    const Y = (y) => y * (st.H || 1000) / 1000;
     if (st.duo) {
       c.strokeStyle = 'rgba(220,40,60,.45)'; c.beginPath(); c.moveTo(0, Y(500)); c.lineTo(1000, Y(500)); c.stroke();
       c.beginPath(); c.arc(500, Y(500), 110, 0, TAU); c.stroke();
@@ -249,13 +249,13 @@ defGame({
     }
     for (const p of st.players) {
       if (!p.alive || p.mx === undefined) continue;
-      const my = Y(p.my);
+      const my = p.my;
       c.fillStyle = 'rgba(0,0,0,.2)'; c.beginPath(); c.arc(p.mx + 5, my + 8, AH_MR, 0, TAU); c.fill();
       c.fillStyle = SEATS[p.seat].c; c.beginPath(); c.arc(p.mx, my, AH_MR, 0, TAU); c.fill();
       c.fillStyle = SEATS[p.seat].d; c.beginPath(); c.arc(p.mx, my, 28, 0, TAU); c.fill();
       emoji(c, p.bot ? '🤖' : p.emo, p.mx, my, 34);
     }
-    if (st.px !== undefined) { const py = Y(st.py); c.fillStyle = '#1b1b2a'; c.shadowColor = '#0006'; c.shadowBlur = 10; c.beginPath(); c.arc(st.px, py, AH_PR, 0, TAU); c.fill(); c.shadowBlur = 0; c.strokeStyle = '#ffd84a'; c.lineWidth = 5; c.beginPath(); c.arc(st.px, py, 20, 0, TAU); c.stroke(); }
+    if (st.px !== undefined) { const py = st.py; c.fillStyle = '#1b1b2a'; c.shadowColor = '#0006'; c.shadowBlur = 10; c.beginPath(); c.arc(st.px, py, AH_PR, 0, TAU); c.fill(); c.shadowBlur = 0; c.strokeStyle = '#ffd84a'; c.lineWidth = 5; c.beginPath(); c.arc(st.px, py, 20, 0, TAU); c.stroke(); }
   },
 });
 
@@ -832,19 +832,22 @@ defGame({
 /* ---------- 26. BRIS DE BRIQUES (version Récré) ---------- */
 defGame({
   id: 'briques', name: 'Briques à 4', icon: '🧱', cat: 'modernes', min: 2, max: 4, target: 99, input: 'touch',
-  ctrlPos(st, s) { const p = st.players[s]; return s < 2 ? [p.pos, s === 0 ? 955 : 45] : [s === 2 ? 45 : 955, p.pos]; },
-  touchSeat(st, x, y) { let best = -1, bd = 1e9; for (const p of st.players) { if (p.bot) continue; const d = pgD(p.seat, x, y); if (d < bd) { bd = d; best = p.seat; } } return best; },
+  ctrlPos(st, s) { const p = st.players[s]; return s < 2 ? [p.pos, s === 0 ? (st.H || 1000) - 45 : 45] : [s === 2 ? 45 : 955, p.pos]; },
+  seatRot(s) { return E.st && E.st.H ? (s === 0 ? 0 : Math.PI) : CORNER_ROT[s]; },
+  init(st) { if (st.players.length === 2) st.H = stretchH(); },
+  touchSeat(st, x, y) { let best = -1, bd = 1e9; for (const p of st.players) { if (p.bot) continue; const d = pgD(p.seat, x, y, st.H); if (d < bd) { bd = d; best = p.seat; } } return best; },
   grad: ['#8a2b3a', '#c9a24a'],
   tag: 'Casse plus que les autres',
   how: 'Chacun défend son côté avec sa raquette, qui suit son doigt, et a sa propre balle. Chaque brique cassée par ta balle rapporte 1 point. Laisser passer une balle coûte 2 points.',
   round(st) {
-    st.br = [];
-    for (let r = 0; r < 8; r++) for (let k = 0; k < 8; k++) if (!((r === 3 || r === 4) && (k === 3 || k === 4))) st.br.push({ x: 300 + k * 50, y: 300 + r * 50, hp: (r === 0 || r === 7 || k === 0 || k === 7) ? 2 : 1 });
+    st.br = []; const oy = ((st.H || 1000) - 1000) / 2;
+    for (let r = 0; r < 8; r++) for (let k = 0; k < 8; k++) if (!((r === 3 || r === 4) && (k === 3 || k === 4))) st.br.push({ x: 300 + k * 50, y: 300 + oy + r * 50, hp: (r === 0 || r === 7 || k === 0 || k === 7) ? 2 : 1 });
     for (const p of st.players) { p.pos = 500; p.alive = 1; p._tt = 0; p._tg = 500; }
-    st.balls = st.players.map((p) => this.newBall(p.seat)); st.t = 0;
+    st.balls = st.players.map((p) => this.newBall(p.seat, st.H)); st.t = 0;
   },
-  newBall(s) {
-    const pos = [[500, 900], [500, 100], [100, 500], [900, 500]][s], base = Math.atan2(500 - pos[1], 500 - pos[0]) + rnd(-0.5, 0.5);
+  newBall(s, H) {
+    H = H || 1000;
+    const pos = [[500, H - 100], [500, 100], [100, 500], [900, 500]][s], base = Math.atan2(H / 2 - pos[1], 500 - pos[0]) + rnd(-0.5, 0.5);
     return { x: pos[0], y: pos[1], vx: Math.cos(base) * 420, vy: Math.sin(base) * 420, o: s, w: 0.7 };
   },
   update(st, dt, pr, held, taps, sticks, flicks, touch) {
@@ -856,7 +859,7 @@ defGame({
         p._tt -= dt;
         if (p._tt <= 0) {
           p._tt = [0, 0.3, 0.15, 0.06][p.bot]; let best = null, bt = 1e9;
-          for (const b of st.balls) { const vd = [b.vy, -b.vy, -b.vx, b.vx][p.seat]; if (vd <= 0) continue; const t = pgD(p.seat, b.x, b.y) / vd; if (t < bt) { bt = t; best = b; } }
+          for (const b of st.balls) { const vd = [b.vy, -b.vy, -b.vx, b.vx][p.seat]; if (vd <= 0) continue; const t = pgD(p.seat, b.x, b.y, st.H) / vd; if (t < bt) { bt = t; best = b; } }
           p._tg = best ? pgU(p.seat, best.x, best.y) + (p.seat < 2 ? best.vx : best.vy) * bt * 0.8 + rnd(-1, 1) * [0, 110, 60, 25][p.bot] : 500;
         }
       }
@@ -877,17 +880,17 @@ defGame({
         }
       }
       for (let s = 0; s < 4; s++) {
-        const d = pgD(s, b.x, b.y), d0 = pgD(s, ox, oy), vd = [b.vy, -b.vy, -b.vx, b.vx][s]; if (vd <= 0) continue;
+        const d = pgD(s, b.x, b.y, st.H), d0 = pgD(s, ox, oy, st.H), vd = [b.vy, -b.vy, -b.vx, b.vx][s]; if (vd <= 0) continue;
         const p = owner[s];
         if (!p) { if (d <= r) { if (s < 2) b.vy = -b.vy; else b.vx = -b.vx; fx('bounce'); } continue; }
         const u = pgU(s, b.x, b.y);
         const PL = 58 + r;
         if (d <= PL && d0 >= PL - 24 && Math.abs(u - p.pos) <= half + r) {
-          if (s === 0) b.y = 1000 - PL; else if (s === 1) b.y = PL; else if (s === 2) b.x = PL; else b.x = 1000 - PL;
+          if (s === 0) b.y = (st.H || 1000) - PL; else if (s === 1) b.y = PL; else if (s === 2) b.x = PL; else b.x = 1000 - PL;
           const sp = Math.min(Math.hypot(b.vx, b.vy) * 1.03, 760), off = clamp((u - p.pos) / half, -1, 1) * 0.9, out = -sp * Math.cos(off), along = sp * Math.sin(off);
           if (s === 0) { b.vy = out; b.vx = along; } else if (s === 1) { b.vy = -out; b.vx = along; } else if (s === 2) { b.vx = -out; b.vy = along; } else { b.vx = out; b.vy = along; }
           b.o = s; fx('bounce');
-        } else if (d < -r) { p.score = Math.max(0, p.score - 2); fx('bad'); Object.assign(b, this.newBall(b.o)); }
+        } else if (d < -r) { p.score = Math.max(0, p.score - 2); fx('bad'); Object.assign(b, this.newBall(b.o, st.H)); }
       }
     }
     if (st.br.every((q) => q.hp <= 0) || st.t > 80) {
@@ -898,6 +901,7 @@ defGame({
   draw(c, st) {
     bgGrad(c, '#3a1620', '#140810');
     if (!st.br) return;
+    const H = st.H || 1000;
     for (const q of st.br) if (q.hp > 0) {
       const g = c.createLinearGradient(q.x, q.y, q.x, q.y + 46); g.addColorStop(0, q.hp > 1 ? '#e8e8f0' : '#e0b24a'); g.addColorStop(1, q.hp > 1 ? '#8a8fa3' : '#a8432f');
       c.fillStyle = g; rr(c, q.x + 2, q.y + 2, 44, 44, 8); c.fill();
@@ -905,9 +909,9 @@ defGame({
     const owner = [null, null, null, null]; for (const p of st.players) owner[p.seat] = p;
     for (let s = 0; s < 4; s++) {
       const p = owner[s]; c.lineCap = 'round';
-      if (!p) { c.strokeStyle = 'rgba(255,255,255,.2)'; c.lineWidth = 14; c.beginPath(); if (s === 0) { c.moveTo(0, 994); c.lineTo(1000, 994); } else if (s === 1) { c.moveTo(0, 6); c.lineTo(1000, 6); } else if (s === 2) { c.moveTo(6, 0); c.lineTo(6, 1000); } else { c.moveTo(994, 0); c.lineTo(994, 1000); } c.stroke(); continue; }
+      if (!p) { c.strokeStyle = 'rgba(255,255,255,.2)'; c.lineWidth = 14; c.beginPath(); if (s === 0) { c.moveTo(0, H - 6); c.lineTo(1000, H - 6); } else if (s === 1) { c.moveTo(0, 6); c.lineTo(1000, 6); } else if (s === 2) { c.moveTo(6, 0); c.lineTo(6, H); } else { c.moveTo(994, 0); c.lineTo(994, H); } c.stroke(); continue; }
       const col = SEATS[s].c, a = p.pos - 95, b = p.pos + 95; c.strokeStyle = col; c.lineWidth = 26; c.beginPath();
-      if (s === 0) { c.moveTo(a, 955); c.lineTo(b, 955); } else if (s === 1) { c.moveTo(a, 45); c.lineTo(b, 45); } else if (s === 2) { c.moveTo(45, a); c.lineTo(45, b); } else { c.moveTo(955, a); c.lineTo(955, b); }
+      if (s === 0) { c.moveTo(a, H - 45); c.lineTo(b, H - 45); } else if (s === 1) { c.moveTo(a, 45); c.lineTo(b, 45); } else if (s === 2) { c.moveTo(45, a); c.lineTo(45, b); } else { c.moveTo(955, a); c.lineTo(955, b); }
       c.stroke();
     }
     for (const b of st.balls) { c.fillStyle = SEATS[b.o].c; c.shadowColor = SEATS[b.o].c; c.shadowBlur = 18; c.beginPath(); c.arc(b.x, b.y, 14, 0, TAU); c.fill(); c.shadowBlur = 0; c.fillStyle = '#fff'; c.beginPath(); c.arc(b.x - 4, b.y - 4, 5, 0, TAU); c.fill(); }

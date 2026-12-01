@@ -169,7 +169,7 @@ function makeRacket(cfg) {
         const allowed = kind === 'pingpong' ? st.bc >= 1 && st.bs === team && !st.serving : kind === 'tennis' ? st.lastTeam !== team : true;
         if (!allowed || b.z > C.reach || (!towards && kind !== 'volley')) continue;
         if (kind === 'volley' && (b.vz > 0 && b.z > 60)) continue;
-        const d = dist(b.x, b.y, p.rx, p.ry);
+        const d = Math.hypot(b.x - p.rx, (b.y - p.ry) * (E.SY || 1)); // distance telle qu'elle est affichée
         if (d < C.rr + C.br + (p.bot ? 25 : 10)) {
           if (p.bot) { const lv = p.bot, team2 = team; let pw = rnd([0, 0.35, 0.5, 0.65][lv], [0, 0.85, 0.95, 1.03][lv]); if (kind === 'volley') { const nt = st.lastTeam === team2 && !st.crossed ? st.touch + 1 : 1; pw = nt <= 2 && Math.random() < (nt === 1 ? 0.8 : 0.6) ? 0.3 : rnd(0.6, [0, 0.9, 1, 1.05][lv]); } let bef = ''; if (kind !== 'volley') { const r = Math.random(); if (b.z > 60 && lv >= 2 && r < [0, 0, 0.35, 0.6][lv]) bef = 'smash'; else if (r < [0, 0.1, 0.25, 0.4][lv]) bef = ['top', 'back', 'side'][Math.floor(Math.random() * 3)]; }
           this.hit(st, p, (bef === 'side' ? Math.sign(rnd(-1, 1)) * 950 : rnd(-600, 600)) * (lv / 3), (team2 === 0 ? -1 : 1) * 900, pw, bef); }

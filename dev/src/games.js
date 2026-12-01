@@ -279,12 +279,14 @@ defGame({
 /* ---------- 5. PONG À 4 ---------- */
 // côté de chaque siège : 0 bas, 1 haut, 2 gauche, 3 droite
 const PG_SIGN = [1, -1, 1, -1];
-function pgD(s, x, y) { return [1000 - y, y, x, 1000 - x][s]; }
+function pgD(s, x, y, H) { return [(H || 1000) - y, y, x, 1000 - x][s]; }
 function pgU(s, x, y) { return s < 2 ? x : y; }
 defGame({
   id: 'pong', name: 'Pong à 4', icon: '🏓', cat: 'agilite', min: 2, max: 4, target: 2, input: 'touch',
-  ctrlPos(st, s) { const p = st.players[s]; return s < 2 ? [p.pos, s === 0 ? 955 : 45] : [s === 2 ? 45 : 955, p.pos]; },
-  touchSeat(st, x, y) { let best = -1, bd = 1e9; for (const p of st.players) { if (!p.alive || p.bot) continue; const d = pgD(p.seat, x, y); if (d < bd) { bd = d; best = p.seat; } } return best; },
+  ctrlPos(st, s) { const p = st.players[s]; return s < 2 ? [p.pos, s === 0 ? (st.H || 1000) - 45 : 45] : [s === 2 ? 45 : 955, p.pos]; },
+  seatRot(s) { return E.st && E.st.H ? (s === 0 ? 0 : Math.PI) : CORNER_ROT[s]; },
+  init(st) { if (st.players.length === 2) st.H = stretchH(); },
+  touchSeat(st, x, y) { let best = -1, bd = 1e9; for (const p of st.players) { if (!p.alive || p.bot) continue; const d = pgD(p.seat, x, y, st.H); if (d < bd) { bd = d; best = p.seat; } } return best; },
   grad: ['#4fa8ff', '#2340a8'],
   tag: 'Défends ton côté',
   how: 'Pose le doigt de ton côté de l’écran : ta raquette suit ton doigt. Laisse passer 3 balles et tu es éliminé.',
@@ -293,7 +295,7 @@ defGame({
     this.serve(st);
   },
   serve(st) {
-    st.bx = 500; st.by = 500;
+    st.bx = 500; st.by = (st.H || 1000) / 2;
     let a; do { a = rnd(0, TAU); } while (Math.abs(Math.cos(a)) < 0.35 || Math.abs(Math.sin(a)) < 0.35);
     st.sp = 380; st.vx = Math.cos(a) * st.sp; st.vy = Math.sin(a) * st.sp; st.wait = 0.7;
   },
@@ -310,7 +312,7 @@ defGame({
           const vd = [st.vy, -st.vy, -st.vx, st.vx][p.seat];
           let tg = 500;
           if (vd > 0) {
-            const d = pgD(p.seat, st.bx, st.by), t = d / vd;
+            const d = pgD(p.seat, st.bx, st.by, st.H), t = d / vd;
             const vu = p.seat < 2 ? st.vx : st.vy;
             let u = pgU(p.seat, st.bx, st.by) + vu * t;
             u = ((u % 2000) + 2000) % 2000; if (u > 1000) u = 2000 - u;
@@ -327,7 +329,7 @@ defGame({
     const ox = st.bx, oy = st.by;
     st.bx += st.vx * dt; st.by += st.vy * dt;
     for (let s = 0; s < 4; s++) {
-      const d = pgD(s, st.bx, st.by), d0 = pgD(s, ox, oy);
+      const d = pgD(s, st.bx, st.by, st.H), d0 = pgD(s, ox, oy, st.H);
       const vd = [st.vy, -st.vy, -st.vx, st.vx][s];
       if (vd <= 0) continue;
       const p = owner[s];
@@ -338,7 +340,7 @@ defGame({
       const u = pgU(s, st.bx, st.by);
       const PL = 58 + r;
       if (d <= PL && d0 >= PL - 24 && Math.abs(u - p.pos) <= half + r) {
-        if (s === 0) st.by = 1000 - PL; else if (s === 1) st.by = PL; else if (s === 2) st.bx = PL; else st.bx = 1000 - PL;
+        if (s === 0) st.by = (st.H || 1000) - PL; else if (s === 1) st.by = PL; else if (s === 2) st.bx = PL; else st.bx = 1000 - PL;
         st.sp = Math.min(st.sp * 1.05, 1100);
         const off = clamp((u - p.pos) / half, -1, 1) * 0.9;
         const out = -st.sp * Math.cos(off), along = st.sp * Math.sin(off);
@@ -355,9 +357,10 @@ defGame({
     }
   },
   draw(c, st) {
+    const H = st.H || 1000;
     bgGrad(c, '#1b2350', '#0a0f2a');
     c.strokeStyle = 'rgba(255,255,255,.08)'; c.lineWidth = 4; c.setLineDash([20, 20]);
-    c.beginPath(); c.arc(500, 500, 120, 0, TAU); c.stroke(); c.setLineDash([]);
+    c.beginPath(); c.arc(500, H / 2, 120, 0, TAU); c.stroke(); if (st.H) { c.beginPath(); c.moveTo(0, H / 2); c.lineTo(1000, H / 2); c.stroke(); } c.setLineDash([]);
     const owner = [null, null, null, null];
     for (const p of st.players) if (p.alive) owner[p.seat] = p;
     for (let s = 0; s < 4; s++) {
@@ -365,18 +368,18 @@ defGame({
       c.lineCap = 'round';
       if (!p) {
         c.strokeStyle = 'rgba(255,255,255,.22)'; c.lineWidth = 14; c.beginPath();
-        if (s === 0) { c.moveTo(0, 994); c.lineTo(1000, 994); } else if (s === 1) { c.moveTo(0, 6); c.lineTo(1000, 6); }
-        else if (s === 2) { c.moveTo(6, 0); c.lineTo(6, 1000); } else { c.moveTo(994, 0); c.lineTo(994, 1000); }
+        if (s === 0) { c.moveTo(0, H - 6); c.lineTo(1000, H - 6); } else if (s === 1) { c.moveTo(0, 6); c.lineTo(1000, 6); }
+        else if (s === 2) { c.moveTo(6, 0); c.lineTo(6, H); } else { c.moveTo(994, 0); c.lineTo(994, H); }
         c.stroke(); continue;
       }
       const col = SEATS[s].c; c.strokeStyle = col; c.lineWidth = 26; c.shadowColor = col; c.shadowBlur = 20;
       c.beginPath(); const a = p.pos - 95, b = p.pos + 95;
-      if (s === 0) { c.moveTo(a, 955); c.lineTo(b, 955); } else if (s === 1) { c.moveTo(a, 45); c.lineTo(b, 45); }
+      if (s === 0) { c.moveTo(a, H - 45); c.lineTo(b, H - 45); } else if (s === 1) { c.moveTo(a, 45); c.lineTo(b, 45); }
       else if (s === 2) { c.moveTo(45, a); c.lineTo(45, b); } else { c.moveTo(955, a); c.lineTo(955, b); }
       c.stroke(); c.shadowBlur = 0;
       for (let i = 0; i < p.lives; i++) {
         const t = 380 + i * 120;
-        const [x, y] = [[t, 985], [1000 - t, 15], [15, t], [985, 1000 - t]][s];
+        const [x, y] = [[t, H - 15], [1000 - t, 15], [15, t], [985, 1000 - t]][s];
         c.fillStyle = col; c.beginPath(); c.arc(x, y, 9, 0, TAU); c.fill();
       }
     }
@@ -628,9 +631,16 @@ defGame({
 
 /* ---------- 9. MÉMORY ---------- */
 const MEMO = ['🐶', '🐱', '🦊', '🐸', '🐼', '🦁', '🐙', '🦄', '🐝', '🐢', '🦋', '🐳'];
-function memRect(i) { const col = i % 6, row = (i / 6) | 0; return [40 + col * 155, 125 + row * 210, 145, 196]; }
+function memRect(i, H) {
+  H = H || 1000;
+  if (H < 1300) { const col = i % 6, row = (i / 6) | 0; return [40 + col * 155, 125 + row * 210, 145, 196]; }
+  // écran en hauteur : 4 colonnes × 6 rangées, cartes plus grandes
+  const cols = 4, rows = 6, cw = 220, gap = 14, ch = Math.min(300, (H - 170 - gap * (rows - 1)) / rows), top = 120 + (H - 170 - rows * ch - gap * (rows - 1)) / 2;
+  return [500 - (cols * cw + gap * (cols - 1)) / 2 + (i % cols) * (cw + gap), top + ((i / cols) | 0) * (ch + gap), cw, ch];
+}
 defGame({
   id: 'memory', name: 'Mémory', icon: '🧠', cat: 'strategie', min: 1, max: 4, target: 99, input: 'tap', fixedView: true,
+  init(st) { st.H = stretchH(); if (st.H < 1300) delete st.H; },
   grad: ['#ffb347', '#d0611b'],
   tag: 'Retrouve les paires',
   how: 'Chacun son tour, retourne 2 cartes en les touchant. Une paire trouvée rapporte un point et tu rejoues. Le plus de paires gagne.',
@@ -680,16 +690,16 @@ defGame({
     if (cur.bot) { cur._bt -= dt; if (cur._bt <= 0) { this.flip(st, this.botPick(st, cur)); cur._bt = rnd(0.5, 0.8); } return; }
     for (const t of taps) {
       if (t.seat >= 0 && t.seat !== cur.seat) continue;
-      for (let i = 0; i < st.cards.length; i++) { const [x, y, w, h] = memRect(i); if (t.x >= x && t.x <= x + w && t.y >= y && t.y <= y + h) { this.flip(st, i); break; } }
+      for (let i = 0; i < st.cards.length; i++) { const [x, y, w, h] = memRect(i, st.H); if (t.x >= x && t.x <= x + w && t.y >= y && t.y <= y + h) { this.flip(st, i); break; } }
     }
   },
   draw(c, st) {
     bgGrad(c, '#3a2a5a', '#160f2a');
     if (!st.cards) return;
     const cur = st.players[st.turn];
-    if (st.phase !== 'end') say(c, (cur.bot ? '🤖 ' : cur.emo + ' ') + cur.name + ', à toi !', -440, 40, SEATS[cur.seat].c, { single: true });
+    if (st.phase !== 'end') say(c, (cur.bot ? '🤖 ' : cur.emo + ' ') + cur.name + ', à toi !', -((st.H || 1000) / 2 - 60), 40, SEATS[cur.seat].c, { single: true });
     st.cards.forEach((cd, i) => {
-      const [x, y, w, h] = memRect(i);
+      const [x, y, w, h] = memRect(i, st.H);
       c.save();
       if (cd.own >= 0) { c.globalAlpha = 0.85; c.fillStyle = SEATS[cd.own].d; rr(c, x, y, w, h, 20); c.fill(); emoji(c, cd.e, x + w / 2, y + h / 2, 70); }
       else if (cd.up) { c.fillStyle = '#fffaf0'; rr(c, x, y, w, h, 20); c.fill(); emoji(c, cd.e, x + w / 2, y + h / 2, 92); }
