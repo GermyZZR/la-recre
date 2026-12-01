@@ -9,19 +9,23 @@ const RK = {
 function rkPredict(st, team, C, kind) { // où intercepter la balle
   const b = Object.assign({}, st.ball); let bc = st.bc, bs = st.bs;
   for (let i = 0; i < 150; i++) {
-    const dt = 1 / 60; b.vx += (b.s || 0) * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.vz -= C.g * dt;
-    if (b.z <= 0 && b.vz < 0) { b.z = 0; b.vz = -b.vz * C.bounce; bc++; bs = b.y > 500 ? 0 : 1; if (kind === 'volley') return null; }
+    const dt = 1 / 60; b.vx += (b.s || 0) * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.vz -= C.g * (b.gf || 1) * dt;
+    if (b.z <= 0 && b.vz < 0) { b.z = 0; b.vz = -b.vz * C.bounce; if (b.ef === 'top') { b.vy *= 1.12; b.vz *= 0.8; } else if (b.ef === 'back') { b.vy *= 0.62; b.vz *= 0.7; } bc++; bs = b.y > 500 ? 0 : 1; if (kind === 'volley') return null; }
     const mySide = team === 0 ? b.y > 520 : b.y < 480;
     const ok = kind === 'pingpong' ? bc >= 1 && bs === team && b.z < 110 && b.vz < 120 : kind === 'tennis' ? mySide && b.z < 170 && (bc >= 1 || Math.abs(b.y - 500) > 150) : mySide && b.z < 170 && b.vz < 0;
     if (mySide && ok) return [b.x, b.y, i / 60];
   }
   return null;
 }
+const RK_OFF = 110; // décalage raquette / doigt
+const RK_FX = { top: ['Lifté', '#ff8a3d'], back: ['Coupé', '#5fd4ff'], side: ['Effet !', '#c58bff'], smash: ['SMASH !', '#fff36b'] };
 function makeRacket(cfg) {
   const C = RK[cfg.kind], kind = cfg.kind;
   defGame(Object.assign({
-    cat: 'sports', min: 2, max: 4, target: 999, input: 'touch', music: 'sport',
-    ctrlPos(st, s) { const p = st.players[s]; return [p.rx, p.ry]; },
+    cat: 'sports', min: 2, max: 4, target: 999, input: 'touch', music: 'sport', stretch: true,
+    seatRot(s) { return TEAM(s) === 0 ? 0 : Math.PI; },
+    // la raquette se place un peu devant le doigt (vers le filet) pour rester visible
+    ctrlPos(st, s) { const p = st.players[s]; return [p.rx, p.ry - (TEAM(s) === 0 ? -RK_OFF : RK_OFF)]; },
     touchSeat(st, x, y) {
       const team = y > 500 ? 0 : 1, cands = st.players.filter((p) => !p.bot && TEAM(p.seat) === team);
       if (!cands.length) return -1; if (cands.length === 1) return cands[0].seat;
@@ -39,7 +43,7 @@ function makeRacket(cfg) {
       const team = st.srv, ps = st.players.filter((p) => TEAM(p.seat) === team);
       const sv = ps[(st.pts[0] + st.pts[1]) % ps.length];
       st.server = sv.seat; st.state = 'serve'; st.st = 0; st.bc = 0; st.bs = team; st.last = sv.seat; st.touch = 0; st.rally = 1; st.lastTeam = team; st.crossed = false;
-      st.ball = { x: sv.rx, y: sv.ry + (team === 0 ? -40 : 40), z: 70, vx: 0, vy: 0, vz: 0, s: 0 };
+      st.ball = { x: sv.rx, y: sv.ry + (team === 0 ? -40 : 40), z: 70, vx: 0, vy: 0, vz: 0, s: 0, gf: 1, ef: '' }; st.efx = null;
     },
     point(st, team, why) {
       st.pts[team]++; st.state = 'dead'; st.dt = 1.3; st.why = why; st.pteam = team; st.srv = team; fx(team === 0 ? 'cheer' : 'cheer');
@@ -59,9 +63,19 @@ function makeRacket(cfg) {
       if (kind === 'tennis') { const T = ['0', '15', '30', '40'], a = st.pts[TEAM(p.seat)], o = st.pts[1 - TEAM(p.seat)]; const pt = a >= 3 && o >= 3 ? (a === o ? '40' : a > o ? 'AV' : '40') : T[Math.min(3, a)]; return st.games[TEAM(p.seat)] + ' · ' + pt; }
       return String(st.pts[TEAM(p.seat)]);
     },
-    hit(st, p, rvx, rvy, power) {
+    hit(st, p, rvx, rvy, power, ef0) {
       const b = st.ball, team = TEAM(p.seat), dir = team === 0 ? -1 : 1;
-      const fwd = Math.max(0, rvy * dir), P = power !== undefined ? power : clamp(0.3 + fwd / 1700, 0.15, 1.3);
+      const fwd = Math.max(0, rvy * dir), back = Math.max(0, -rvy * dir);
+      let P = power !== undefined ? power : clamp(0.3 + fwd / 1700, 0.15, 1.3);
+      // nature du coup, d'après le geste (ou choisie par le robot)
+      let ef = ef0 || '';
+      if (!ef && kind !== 'volley') {
+        if (fwd > 1900 && b.z > 38) ef = 'smash';
+        else if (back > 260) ef = 'back';
+        else if (Math.abs(rvx) > 900 && Math.abs(rvx) > fwd * 0.8) ef = 'side';
+        else if (fwd > 1000) ef = 'top';
+      }
+      if (ef === 'back') P = Math.min(P, 0.55) * 0.9 + 0.15;
       if (kind === 'volley') {
         st.touch = st.lastTeam === team && !st.crossed ? st.touch + 1 : 1; st.crossed = false;
         if (st.touch > 3) { this.point(st, 1 - team, '4 touches !'); return; }
@@ -71,17 +85,27 @@ function makeRacket(cfg) {
         st.lastTeam = team; st.last = p.seat; const T = 1.1; b.vz = C.g * T / 2 - b.z / T; b.vx = (500 - b.x) * 0.25 + rvx * 0.1; b.vy = ((team === 0 ? 640 : 360) - b.y) / T; b.s = 0; fx('pop'); p.cd = 0.3; st.bc = 0; return;
       }
       st.rally = Math.min(1.5, st.rally + 0.04);
-      const depth = lerp(C.depth[0], C.depth[1], clamp(P, 0, 1)) + Math.max(0, P - 1) * 600;
+      const gf = ef === 'top' ? 1.45 : ef === 'back' ? 0.72 : 1;
+      let depth = lerp(C.depth[0], C.depth[1], clamp(P, 0, 1)) + Math.max(0, P - 1) * 600;
+      if (ef === 'smash') depth = rnd(C.depth[1] * 0.55, C.depth[1] * 0.92);
+      if (ef === 'top') depth = Math.min(depth + 30, C.depth[1] - 20);
       const yt = 500 + dir * depth;
       const xt = clamp(b.x + rvx * 0.22 + (b.x - p.rx) * 1.6, C.court[0] - 140, C.court[2] + 140);
-      const vy = dir * lerp(C.spd[0], C.spd[1], clamp(P, 0, 1.2)) * st.rally, T = Math.abs(yt - b.y) / Math.abs(vy);
-      b.vy = vy; b.s = clamp(rvx, -1500, 1500) * 0.55; b.vx = (xt - b.x) / T - b.s * T / 2; b.vz = C.g * T / 2 - b.z / T;
+      const spd = ef === 'smash' ? C.spd[1] * 1.55 : lerp(C.spd[0], C.spd[1], clamp(P, 0, 1.2)) * (ef === 'back' ? 0.85 : 1);
+      const vy = dir * spd * (ef === 'smash' ? Math.max(1, st.rally) : st.rally), T = Math.abs(yt - b.y) / Math.abs(vy);
+      b.vy = vy; b.s = clamp(rvx, -1500, 1500) * (ef === 'side' ? 0.9 : 0.55); b.vx = (xt - b.x) / T - b.s * T / 2; b.vz = C.g * gf * T / 2 - b.z / T;
+      b.gf = gf; b.ef = ef;
+      if (ef) { st.efx = { t: 1.1, ef, x: b.x, y: b.y }; }
+      if (ef === 'smash') { st.shk = 0.35; fx('shot'); fx('cheer'); try { navigator.vibrate && navigator.vibrate(40); } catch (e) {} }
       st.last = p.seat; st.lastTeam = team; st.bc = 0; st.bs = -1; if (kind !== 'volley') st.touch = 0; p.cd = 0.25;
-      st.fl = { x: b.x, y: b.y, t: 0.25, p: P }; fx(kind === 'volley' ? 'knock' : 'pp'); if (P > 0.95) fx('swish');
+      st.fl = { x: b.x, y: b.y, t: ef === 'smash' ? 0.4 : 0.25, p: P, ef }; fx(kind === 'volley' ? 'knock' : 'pp'); if (P > 0.95 || ef === 'smash') fx('swish');
     },
     update(st, dt, pr, held, taps, sticks, flicks, touch) {
       const b = st.ball;
       if (st.fl) { st.fl.t -= dt; if (st.fl.t <= 0) st.fl = null; }
+      if (st.efx) { st.efx.t -= dt; if (st.efx.t <= 0) st.efx = null; }
+      if (st.shk > 0) st.shk -= dt;
+      if (st.ball) st.ball.rot = (st.ball.rot || 0) + dt * (st.ball.ef === 'back' ? -14 : st.ball.ef ? 16 : 6);
       // raquettes
       for (const p of st.players) {
         const team = TEAM(p.seat), ox = p.rx, oy = p.ry; p.cd = Math.max(0, p.cd - dt);
@@ -92,7 +116,7 @@ function makeRacket(cfg) {
           [tx, ty] = p._t; mx = [0, 650, 900, 1200][p.bot];
           const dd = dist(b.x, b.y, p.rx, p.ry);
           if (st.state === 'play' && dd < 110 && b.z < C.reach) { ty += team === 0 ? -60 : 60; }
-        } else if (touch[p.seat].on) { tx = touch[p.seat].x; ty = touch[p.seat].y; }
+        } else if (touch[p.seat].on) { tx = touch[p.seat].x; ty = touch[p.seat].y + (team === 0 ? -RK_OFF : RK_OFF); }
         const d = dist(tx, ty, p.rx, p.ry), k = d > mx * dt ? mx * dt / d : 1;
         p.rx += (tx - p.rx) * k; p.ry += (ty - p.ry) * k;
         p.rx = clamp(p.rx, -60, 1060); p.ry = team === 0 ? clamp(p.ry, kind === 'volley' ? 520 : 470, 1060) : clamp(p.ry, -60, kind === 'volley' ? 480 : 530);
@@ -114,7 +138,7 @@ function makeRacket(cfg) {
       const nsub = 3, h = dt / nsub;
       for (let k = 0; k < nsub; k++) {
         const py = b.y;
-        b.vx += b.s * h; b.x += b.vx * h; b.y += b.vy * h; b.z += b.vz * h; b.vz -= C.g * h;
+        b.vx += b.s * h; b.x += b.vx * h; b.y += b.vy * h; b.z += b.vz * h; b.vz -= C.g * (b.gf || 1) * h;
         if ((py - 500) * (b.y - 500) < 0) {
           if (b.z < C.netH && b.z > -1) { b.vy = -b.vy * 0.15; b.vx *= 0.3; b.y = py; fx('knock'); st.net = true; } // filet
           else { st.crossed = true; st.touch = 0; }
@@ -131,7 +155,8 @@ function makeRacket(cfg) {
           if (!inC) { if (st.bc === 0) this.point(st, 1 - ht, st.net ? 'Filet !' : 'Dehors !'); else this.point(st, ht, 'Point !'); fx('bounce'); return; }
           if (side === ht) { this.point(st, 1 - ht, st.net ? 'Filet !' : 'Faute !'); return; }
           if (st.bc >= 1) { this.point(st, ht, 'Double rebond !'); return; }
-          st.bc = 1; st.bs = side; b.vz = -b.vz * C.bounce; b.vx += b.s * 0.25; fx(kind === 'pingpong' ? 'pp' : 'bounce');
+          st.bc = 1; st.bs = side; b.vz = -b.vz * C.bounce; b.vx += b.s * (b.ef === 'side' ? 0.45 : 0.25); fx(kind === 'pingpong' ? 'pp' : 'bounce');
+          if (b.ef === 'top') { b.vy *= 1.12; b.vz *= 0.8; } else if (b.ef === 'back') { b.vy *= 0.62; b.vz *= 0.7; } else if (b.ef === 'smash') { b.vz *= 1.1; }
           if (kind === 'tennis' && Math.abs(b.vz) < 120) b.vz = 200;
         }
         if (b.x < -200 || b.x > 1200 || b.y < -250 || b.y > 1250) { this.point(st, st.bc ? st.lastTeam : 1 - st.lastTeam, st.bc ? 'Point !' : 'Dehors !'); return; }
@@ -146,27 +171,48 @@ function makeRacket(cfg) {
         if (kind === 'volley' && (b.vz > 0 && b.z > 60)) continue;
         const d = dist(b.x, b.y, p.rx, p.ry);
         if (d < C.rr + C.br + (p.bot ? 25 : 10)) {
-          if (p.bot) { const lv = p.bot, team2 = team; let pw = rnd([0, 0.35, 0.5, 0.65][lv], [0, 0.85, 0.95, 1.03][lv]); if (kind === 'volley') { const nt = st.lastTeam === team2 && !st.crossed ? st.touch + 1 : 1; pw = nt <= 2 && Math.random() < (nt === 1 ? 0.8 : 0.6) ? 0.3 : rnd(0.6, [0, 0.9, 1, 1.05][lv]); } this.hit(st, p, rnd(-600, 600) * (lv / 3), (team2 === 0 ? -1 : 1) * 900, pw); }
+          if (p.bot) { const lv = p.bot, team2 = team; let pw = rnd([0, 0.35, 0.5, 0.65][lv], [0, 0.85, 0.95, 1.03][lv]); if (kind === 'volley') { const nt = st.lastTeam === team2 && !st.crossed ? st.touch + 1 : 1; pw = nt <= 2 && Math.random() < (nt === 1 ? 0.8 : 0.6) ? 0.3 : rnd(0.6, [0, 0.9, 1, 1.05][lv]); } let bef = ''; if (kind !== 'volley') { const r = Math.random(); if (b.z > 60 && lv >= 2 && r < [0, 0, 0.35, 0.6][lv]) bef = 'smash'; else if (r < [0, 0.1, 0.25, 0.4][lv]) bef = ['top', 'back', 'side'][Math.floor(Math.random() * 3)]; }
+          this.hit(st, p, (bef === 'side' ? Math.sign(rnd(-1, 1)) * 950 : rnd(-600, 600)) * (lv / 3), (team2 === 0 ? -1 : 1) * 900, pw, bef); }
           else this.hit(st, p, p.vx, p.vy);
           break;
         }
       }
     },
     draw(c, st) {
-      cfg.drawCourt(c, st, C);
-      if (!st.ball) return;
+      const SY = E.SY || 1, Y = (y) => y * SY;
+      c.save();
+      if (st.shk > 0) c.translate(rnd(-1, 1) * st.shk * 40, rnd(-1, 1) * st.shk * 40);
+      cfg.drawCourt(c, st, C, Y);
+      if (!st.ball) { c.restore(); return; }
       const b = st.ball, sh = Math.max(0.3, 1 - b.z / 600);
-      c.fillStyle = 'rgba(0,0,0,' + (0.35 * sh) + ')'; c.beginPath(); c.ellipse(b.x + b.z * 0.25, b.y + b.z * 0.12, C.br * 1.1, C.br * 0.75, 0, 0, TAU); c.fill();
+      c.fillStyle = 'rgba(0,0,0,' + (0.35 * sh) + ')'; c.beginPath(); c.ellipse(b.x + b.z * 0.25, Y(b.y) + b.z * 0.12, C.br * 1.1, C.br * 0.75, 0, 0, TAU); c.fill();
       for (const p of st.players) {
         if (p.rx === undefined) continue;
-        cfg.drawRacket(c, p, TEAM(p.seat), C);
+        cfg.drawRacket(c, Object.assign({}, p, { ry: Y(p.ry) }), TEAM(p.seat), C);
       }
-      const by = b.y - b.z * 0.55, br = C.br * (1 + b.z / 500);
+      const by = Y(b.y) - b.z * 0.55, br = C.br * (1 + b.z / 500);
+      // traînée colorée selon l'effet
+      if (b.ef && st.state === 'play') {
+        const col = RK_FX[b.ef][1]; c.strokeStyle = col; c.globalAlpha = 0.45; c.lineCap = 'round'; c.lineWidth = br * (b.ef === 'smash' ? 1.6 : 1.1);
+        c.beginPath(); c.moveTo(b.x, by); c.lineTo(b.x - b.vx * 0.05, by - b.vy * SY * 0.05 + b.vz * 0.03); c.stroke(); c.globalAlpha = 1;
+      }
       cfg.drawBall(c, b.x, by, br, b);
-      if (st.fl) { c.strokeStyle = 'rgba(255,255,255,' + st.fl.t * 3 + ')'; c.lineWidth = 6; c.beginPath(); c.arc(st.fl.x, st.fl.y - b.z * 0.5, 40 + (0.25 - st.fl.t) * 200, 0, TAU); c.stroke(); }
+      if (b.ef && b.ef !== 'smash') { // rotation visible de la balle
+        c.save(); c.translate(b.x, by); c.rotate(b.rot || 0); c.strokeStyle = RK_FX[b.ef][1]; c.lineWidth = 3;
+        c.beginPath(); c.arc(0, 0, br * 0.62, 0, 2.2); c.stroke(); c.restore();
+      }
+      if (st.fl) { const smash = st.fl.ef === 'smash'; c.strokeStyle = smash ? 'rgba(255,240,120,' + st.fl.t * 2.5 + ')' : 'rgba(255,255,255,' + st.fl.t * 3 + ')'; c.lineWidth = smash ? 12 : 6; c.beginPath(); c.arc(st.fl.x, Y(st.fl.y) - b.z * 0.5, (smash ? 60 : 40) + ((smash ? 0.4 : 0.25) - st.fl.t) * (smash ? 420 : 200), 0, TAU); c.stroke(); }
+      if (st.efx && st.phase === 'play') {
+        const [txt, col] = RK_FX[st.efx.ef], a = Math.min(1, st.efx.t * 2), big = st.efx.ef === 'smash';
+        c.save(); c.globalAlpha = a; c.font = `900 ${big ? 64 : 40}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.translate(clamp(st.efx.x, 160, 840), Y(st.efx.y) - 70 - (1.1 - st.efx.t) * 60);
+        if (E.V && E.V.rot) c.rotate(-E.V.rot);
+        c.lineWidth = 8; c.strokeStyle = 'rgba(0,0,0,.6)'; c.strokeText(txt, 0, 0); c.fillStyle = col; c.fillText(txt, 0, 0); c.restore();
+      }
+      c.restore();
       if (st.state === 'dead' && st.why && st.phase === 'play') say(c, st.why, 0, 50, '#ffd84a', { box: 'rgba(0,0,0,.55)' });
       if (st.state === 'serve' && st.phase === 'play') { const sv = st.players[st.server]; if (!sv.bot) say(c, 'Service : glisse le doigt vers le filet', TEAM(sv.seat) === 0 ? 320 : -320, 30, '#fff', { single: true, box: 'rgba(0,0,0,.4)' }); }
-      if (st.pts) { const t = kind === 'tennis' ? st.games[0] + '-' + st.games[1] + '  (' + this.scoreText(st, st.players[0]) + ')' : st.pts[0] + ' - ' + st.pts[1]; c.save(); c.translate(36, 500); c.rotate(-Math.PI / 2); c.font = `900 40px ${FONT}`; c.textAlign = 'center'; c.fillStyle = 'rgba(255,255,255,.85)'; c.fillText(t, 0, 0); c.restore(); }
+      if (st.pts) { const t = kind === 'tennis' ? st.games[0] + '-' + st.games[1] + '  (' + this.scoreText(st, st.players[0]) + ')' : st.pts[0] + ' - ' + st.pts[1]; c.save(); c.translate(36, Y(500)); c.rotate(-Math.PI / 2); c.font = `900 40px ${FONT}`; c.textAlign = 'center'; c.fillStyle = 'rgba(255,255,255,.85)'; c.fillText(t, 0, 0); c.restore(); }
     },
   }, cfg));
 }
@@ -175,17 +221,18 @@ function makeRacket(cfg) {
 makeRacket({
   id: 'pingpong', kind: 'pingpong', name: 'Ping-pong', icon: '🏓', grad: ['#2e86de', '#0b3d75'],
   tag: 'Raquette au doigt, effets et smashs',
-  how: 'Ta raquette suit ton doigt. Glisse vers le filet au moment de frapper : plus le geste est rapide, plus la balle part fort (attention à la sortie !). Un geste de côté donne de l’effet. À 2 contre 2, chacun son côté de table. 11 points, 2 d’écart.',
-  drawCourt(c, st, C) {
-    c.fillStyle = '#1d2333'; c.fillRect(0, 0, 1000, 1000);
-    c.fillStyle = 'rgba(255,255,255,.04)'; for (let i = 0; i < 1000; i += 60) c.fillRect(0, i, 1000, 30);
-    const [x0, y0, x1, y1] = C.court;
+  how: 'Ta raquette suit ton doigt, juste devant lui. Glisse vers le filet au moment de frapper : geste rapide = balle liftée qui plonge ; très rapide sur une balle haute = SMASH. Recule la raquette en frappant pour un coupé qui freine au rebond, glisse de côté pour un effet latéral. À 2 contre 2, chacun son côté de table. 11 points, 2 d’écart.',
+  drawCourt(c, st, C, Y) {
+    const H = Y(1000);
+    c.fillStyle = '#1d2333'; c.fillRect(-60, -60, 1120, H + 120);
+    c.fillStyle = 'rgba(255,255,255,.04)'; for (let i = 0; i < H; i += 60) c.fillRect(-60, i, 1120, 30);
+    const [x0, a0, x1, a1] = C.court, y0 = Y(a0), y1 = Y(a1), ym = Y(500);
     c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(x0 + 14, y0 + 18, x1 - x0, y1 - y0);
     c.fillStyle = '#1a6fb5'; c.fillRect(x0, y0, x1 - x0, y1 - y0);
     c.strokeStyle = '#fff'; c.lineWidth = 6; c.strokeRect(x0, y0, x1 - x0, y1 - y0);
     c.lineWidth = 3; c.beginPath(); c.moveTo(500, y0); c.lineTo(500, y1); c.stroke();
-    c.fillStyle = 'rgba(0,0,0,.3)'; c.fillRect(x0 - 30, 503, x1 - x0 + 60, 10);
-    c.fillStyle = '#eee'; c.fillRect(x0 - 30, 492, x1 - x0 + 60, 12); c.fillStyle = '#333'; c.fillRect(x0 - 40, 486, 14, 24); c.fillRect(x1 + 26, 486, 14, 24);
+    c.fillStyle = 'rgba(0,0,0,.3)'; c.fillRect(x0 - 30, ym + 3, x1 - x0 + 60, 10);
+    c.fillStyle = '#eee'; c.fillRect(x0 - 30, ym - 8, x1 - x0 + 60, 12); c.fillStyle = '#333'; c.fillRect(x0 - 40, ym - 14, 14, 24); c.fillRect(x1 + 26, ym - 14, 14, 24);
   },
   drawRacket(c, p, team) {
     const a = team === 0 ? Math.PI / 2 : -Math.PI / 2, x = p.rx, y = p.ry;
@@ -204,15 +251,15 @@ makeRacket({
   id: 'tennis', kind: 'tennis', name: 'Tennis', icon: '🎾', grad: ['#d9773a', '#2f8f4a'],
   tag: 'Simple ou double',
   how: 'Ta raquette suit ton doigt : vas-y à la rencontre de la balle et glisse vers le filet pour frapper. Volée autorisée, un seul rebond. Geste rapide = coup puissant, geste de côté = balle liftée qui tourne. Jeux en 15-30-40, le premier à 3 jeux gagne.',
-  drawCourt(c, st, C) {
-    c.fillStyle = '#c96b3c'; c.fillRect(0, 0, 1000, 1000);
-    const [x0, y0, x1, y1] = C.courtD, [s0, , s1] = C.court;
+  drawCourt(c, st, C, Y) {
+    c.fillStyle = '#c96b3c'; c.fillRect(-60, -60, 1120, Y(1000) + 120);
+    const [x0, a0, x1, a1] = C.courtD, [s0, , s1] = C.court, y0 = Y(a0), y1 = Y(a1), ym = Y(500);
     c.fillStyle = '#d97d48'; c.fillRect(x0, y0, x1 - x0, y1 - y0);
     c.strokeStyle = '#fff'; c.lineWidth = 6; c.strokeRect(x0, y0, x1 - x0, y1 - y0);
-    c.beginPath(); c.moveTo(s0, y0); c.lineTo(s0, y1); c.moveTo(s1, y0); c.lineTo(s1, y1); c.moveTo(s0, 285); c.lineTo(s1, 285); c.moveTo(s0, 715); c.lineTo(s1, 715); c.moveTo(500, 285); c.lineTo(500, 715); c.stroke();
-    c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(x0 - 40, 504, x1 - x0 + 80, 12);
-    c.fillStyle = '#f4f4f4'; c.fillRect(x0 - 40, 494, x1 - x0 + 80, 10);
-    c.strokeStyle = 'rgba(30,30,30,.5)'; c.lineWidth = 2; for (let x = x0 - 40; x < x1 + 40; x += 12) { c.beginPath(); c.moveTo(x, 494); c.lineTo(x, 504); c.stroke(); }
+    c.beginPath(); c.moveTo(s0, y0); c.lineTo(s0, y1); c.moveTo(s1, y0); c.lineTo(s1, y1); c.moveTo(s0, Y(285)); c.lineTo(s1, Y(285)); c.moveTo(s0, Y(715)); c.lineTo(s1, Y(715)); c.moveTo(500, Y(285)); c.lineTo(500, Y(715)); c.stroke();
+    c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(x0 - 40, ym + 4, x1 - x0 + 80, 12);
+    c.fillStyle = '#f4f4f4'; c.fillRect(x0 - 40, ym - 6, x1 - x0 + 80, 10);
+    c.strokeStyle = 'rgba(30,30,30,.5)'; c.lineWidth = 2; for (let x = x0 - 40; x < x1 + 40; x += 12) { c.beginPath(); c.moveTo(x, ym - 6); c.lineTo(x, ym + 4); c.stroke(); }
   },
   drawRacket(c, p, team) {
     const a = team === 0 ? Math.PI / 2 : -Math.PI / 2, x = p.rx, y = p.ry;

@@ -121,6 +121,7 @@ defGame({
 const AH_A = [-Math.PI / 2, Math.PI / 2, 0, Math.PI], AH_GR = 215, AH_ZONE = 470, AH_MR = 52, AH_PR = 34, AH_GW = 170;
 defGame({
   id: 'hockey', name: 'Air hockey', icon: '🏒', cat: 'agilite', min: 2, max: 4, target: 7, input: 'touch',
+  stretch: (st) => st.players.length === 2, seatRot(s) { return E.st && E.st.players.length === 2 ? (s === 0 ? 0 : Math.PI) : CORNER_ROT[s]; },
   ctrlPos(st, s) { const p = st.players[s]; return [p.mx, p.my]; },
   touchSeat(st, x, y) { if (st.duo) { const s = y > 500 ? 0 : 1; return st.players[s] && !st.players[s].bot ? s : -1; } let best = -1, bd = 1e9; for (const p of st.players) { if (p.bot || !p.alive) continue; const d = dist(x, y, BC[p.seat][0], BC[p.seat][1]); if (d < bd) { bd = d; best = p.seat; } } return best; },
   grad: ['#7fd3ff', '#2a6fb8'],
@@ -226,14 +227,15 @@ defGame({
   draw(c, st) {
     bgGrad(c, '#f4fbff', '#cfe8f7');
     c.lineWidth = 8;
+    const Y = (y) => (st.duo ? y * (E.SY || 1) : y);
     if (st.duo) {
-      c.strokeStyle = 'rgba(220,40,60,.45)'; c.beginPath(); c.moveTo(0, 500); c.lineTo(1000, 500); c.stroke();
-      c.beginPath(); c.arc(500, 500, 110, 0, TAU); c.stroke();
+      c.strokeStyle = 'rgba(220,40,60,.45)'; c.beginPath(); c.moveTo(0, Y(500)); c.lineTo(1000, Y(500)); c.stroke();
+      c.beginPath(); c.arc(500, Y(500), 110, 0, TAU); c.stroke();
       for (const s of [0, 1]) {
-        const y = s === 0 ? 1000 : 0, col = SEATS[st.players[s].seat];
+        const y = s === 0 ? Y(1000) : 0, col = SEATS[st.players[s].seat];
         c.fillStyle = col.c + '33'; c.beginPath(); c.arc(500, y, 200, 0, TAU); c.fill();
         c.strokeStyle = col.c; c.lineWidth = 6; c.beginPath(); c.arc(500, y, 200, 0, TAU); c.stroke();
-        c.fillStyle = st.flash > 0 && st.fs !== s ? '#ffd84a' : '#1b1b2a'; c.fillRect(500 - AH_GW, s === 0 ? 986 : 0, AH_GW * 2, 14);
+        c.fillStyle = st.flash > 0 && st.fs !== s ? '#ffd84a' : '#1b1b2a'; c.fillRect(500 - AH_GW, s === 0 ? Y(1000) - 14 : 0, AH_GW * 2, 14);
       }
     } else {
       c.strokeStyle = 'rgba(220,40,60,.35)'; c.beginPath(); c.arc(500, 500, 120, 0, TAU); c.stroke();
@@ -247,12 +249,13 @@ defGame({
     }
     for (const p of st.players) {
       if (!p.alive || p.mx === undefined) continue;
-      c.fillStyle = 'rgba(0,0,0,.2)'; c.beginPath(); c.arc(p.mx + 5, p.my + 8, AH_MR, 0, TAU); c.fill();
-      c.fillStyle = SEATS[p.seat].c; c.beginPath(); c.arc(p.mx, p.my, AH_MR, 0, TAU); c.fill();
-      c.fillStyle = SEATS[p.seat].d; c.beginPath(); c.arc(p.mx, p.my, 28, 0, TAU); c.fill();
-      emoji(c, p.bot ? '🤖' : p.emo, p.mx, p.my, 34);
+      const my = Y(p.my);
+      c.fillStyle = 'rgba(0,0,0,.2)'; c.beginPath(); c.arc(p.mx + 5, my + 8, AH_MR, 0, TAU); c.fill();
+      c.fillStyle = SEATS[p.seat].c; c.beginPath(); c.arc(p.mx, my, AH_MR, 0, TAU); c.fill();
+      c.fillStyle = SEATS[p.seat].d; c.beginPath(); c.arc(p.mx, my, 28, 0, TAU); c.fill();
+      emoji(c, p.bot ? '🤖' : p.emo, p.mx, my, 34);
     }
-    if (st.px !== undefined) { c.fillStyle = '#1b1b2a'; c.shadowColor = '#0006'; c.shadowBlur = 10; c.beginPath(); c.arc(st.px, st.py, AH_PR, 0, TAU); c.fill(); c.shadowBlur = 0; c.strokeStyle = '#ffd84a'; c.lineWidth = 5; c.beginPath(); c.arc(st.px, st.py, 20, 0, TAU); c.stroke(); }
+    if (st.px !== undefined) { const py = Y(st.py); c.fillStyle = '#1b1b2a'; c.shadowColor = '#0006'; c.shadowBlur = 10; c.beginPath(); c.arc(st.px, py, AH_PR, 0, TAU); c.fill(); c.shadowBlur = 0; c.strokeStyle = '#ffd84a'; c.lineWidth = 5; c.beginPath(); c.arc(st.px, py, 20, 0, TAU); c.stroke(); }
   },
 });
 

@@ -207,6 +207,16 @@ defGame({
         return;
       }
     }
+    // les billes se cognent : on peut pousser celle de l'adversaire
+    const act = st.players.filter((p) => !p.done && !(p.fall > 0));
+    for (let a = 0; a < act.length; a++) for (let b = a + 1; b < act.length; b++) {
+      const P = act[a], Q = act[b], dx = Q.x - P.x, dy = Q.y - P.y, d = Math.hypot(dx, dy), m = LB_R * 2;
+      if (d >= m || d === 0) continue;
+      const nx = dx / d, ny = dy / d, ov = (m - d) / 2;
+      P.x -= nx * ov; P.y -= ny * ov; Q.x += nx * ov; Q.y += ny * ov;
+      const rv = (Q.vx - P.vx) * nx + (Q.vy - P.vy) * ny;
+      if (rv < 0) { const j2 = -(1 + 0.85) * rv / 2; P.vx -= j2 * nx; P.vy -= j2 * ny; Q.vx += j2 * nx; Q.vy += j2 * ny; if (rv < -120) fx('marble'); }
+    }
   },
   draw(c, st) {
     const L = LAB_LEVELS[st.lv || 0];

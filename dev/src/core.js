@@ -113,10 +113,10 @@ function startEngine(g, st, mode, opts) {
   if (mode === 'local') {
     E.V = { rot: 0, mirror: st ? st.players.some((p) => (p.seat === 1 || p.seat === 2) && !p.bot) : false };
   } else {
-    E.V = { rot: g.fixedView ? 0 : CORNER_ROT[E.mySeat], mirror: false };
+    E.V = { rot: g.fixedView ? 0 : g.seatRot ? g.seatRot(E.mySeat) : CORNER_ROT[E.mySeat], mirror: false };
   }
   document.body.classList.add('playing');
-  try { if (g.orient === 'landscape' && screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); } catch (e) {}
+  lockOrient(g);
   try { AU.duck = 0.75; musicPlay(musicFor(g)); auVolumes(); } catch (e) {}
   resize();
   E.lastT = performance.now();
@@ -124,7 +124,17 @@ function startEngine(g, st, mode, opts) {
   const run = (now) => { if (!E.running || E.loopId !== id) return; requestAnimationFrame(run); loop(now); };
   requestAnimationFrame(run);
 }
-function stopEngine() { try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {} E.running = false; document.body.classList.remove('playing'); try { AU.duck = 1; musicPlay('menu'); auVolumes(); } catch (e) {} }
+/* Pendant une partie, l'écran ne tourne plus (jeux à inclinaison, téléphone posé à plat…) */
+function lockOrient(g) {
+  const so = screen.orientation; if (!so || !so.lock) return;
+  const want = g.orient === 'landscape' ? 'landscape' : (so.type || '').startsWith('landscape') ? 'landscape' : 'portrait';
+  const go = () => so.lock(so.type && so.type.startsWith(want) ? so.type : want).catch(() => {});
+  const standalone = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
+  if (!standalone && !document.fullscreenElement && document.documentElement.requestFullscreen && matchMedia('(pointer: coarse)').matches) {
+    E.ownFs = true; document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(go, go);
+  } else go();
+}
+function stopEngine() { try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {} try { if (E.ownFs && document.fullscreenElement) document.exitFullscreen(); } catch (e) {} E.ownFs = false; E.running = false; document.body.classList.remove('playing'); try { AU.duck = 1; musicPlay('menu'); auVolumes(); } catch (e) {} }
 
 function tick(dt) {
   const st = E.st, g = E.g;
@@ -191,12 +201,15 @@ function resize() {
   const land = g && g.orient === 'landscape';
   E.rot90 = !!(land && rh > rw * 1.05);
   const W = E.rot90 ? rh : rw, H = E.rot90 ? rw : rh;
-  const [BW, BH] = (g && g.board) || [1000, 1000]; E.BW = BW; E.BH = BH;
+  let [BW, BH] = (g && g.board) || [1000, 1000];
+  E.SY = 1;
+  if (g && (typeof g.stretch === 'function' ? E.st && g.stretch(E.st) : g.stretch) && H > W * 1.08) { E.SY = clamp((H - 20) / (W - 12), 1, 1.95); BH = Math.round(1000 * E.SY); }
+  E.BW = BW; E.BH = BH;
   cv.width = Math.round(rw * dpr); cv.height = Math.round(rh * dpr);
   cv.style.width = rw + 'px'; cv.style.height = rh + 'px';
   const m = Math.min(W, H), full = g && g.layout === 'full';
   let k;
-  if (full) k = Math.min((W - 12) / BW, (H - 12) / BH);
+  if (full || (g && g.stretch)) k = Math.min((W - 12) / BW, (H - 12) / BH);
   else if (BW === BH) k = (m - 16) / BW;
   else k = Math.min((W - 16) / BW, (H - 16) / BH);
   const bw = BW * k, bh = BH * k, marg = (Math.max(W, H) - (W >= H ? bw : bh)) / 2;
@@ -342,7 +355,7 @@ function toBoard(x, y) {
   const L = E.L, k = L.k;
   let dx = (x - (L.bx + L.bw / 2)) / k, dy = (y - (L.by + L.bh / 2)) / k;
   const r = -E.V.rot, cs = Math.cos(r), sn = Math.sin(r);
-  return [dx * cs - dy * sn + E.BW / 2, dx * sn + dy * cs + E.BH / 2];
+  return [dx * cs - dy * sn + E.BW / 2, (dx * sn + dy * cs + E.BH / 2) / (E.SY || 1)];
 }
 function seatAt(x, y) {
   const st = E.st, L = E.L; let best = -1, bd = 1e9;
@@ -355,7 +368,7 @@ function seatAt(x, y) {
   // zone généreuse : le quart d'écran du joueur
   return bd < Math.max(L.R * 2.2, Math.min(L.W, L.H) * 0.42) ? best : -1;
 }
-function inBoard(x, y) { const [bx, by] = toBoard(x, y); return bx >= 0 && bx <= E.BW && by >= 0 && by <= E.BH; }
+function inBoard(x, y) { const [bx, by] = toBoard(x, y); return bx >= 0 && bx <= E.BW && by >= 0 && by <= E.BH / (E.SY || 1); }
 
 function pDown(x, y, id) {
   au();

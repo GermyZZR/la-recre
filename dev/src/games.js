@@ -2,7 +2,7 @@
 /* ===== Les mini-jeux ===== */
 function bgGrad(c, a, b) {
   const g = c.createRadialGradient(500, 420, 80, 500, 500, 760);
-  g.addColorStop(0, a); g.addColorStop(1, b); c.fillStyle = g; c.fillRect(0, 0, 1000, 1000);
+  g.addColorStop(0, a); g.addColorStop(1, b); c.fillStyle = g; c.fillRect(0, 0, Math.max(1000, E.BW || 1000), Math.max(1000, E.BH || 1000));
 }
 function emoji(c, e, x, y, size, rot) {
   c.save(); c.translate(x, y); c.rotate(rot === undefined ? -E.V.rot : rot);
