@@ -14,7 +14,7 @@ function shade(hex) { const n = parseInt(hex.slice(1), 16); const f = (v) => Mat
 
 /* ---------- MIXEUR DE BILLES ---------- */
 const q0 = (v) => 120 - v * 13;
-const MX_DEC = 420, MX_R = 26;
+const MX_DEC = 420, MX_R = 26, MX_PUSH = 150; // zone où l'on peut tenir sa bille
 const MX_MODES = [
   { k: 'cible', n: 'Plateau Cible', d: 'Chacun a 5 billes. Vise les zones à points (5, 3, 1) autour du trou, sans tomber dedans. Tu peux dégommer les billes des autres !' },
   { k: 'espace', n: 'Plateau Galaxie', d: 'Billes illimitées pendant 40 s ! Une bille qui s’arrête sur une planète marque ses points. Gare aux trous noirs.' },
@@ -24,9 +24,14 @@ defGame({
   id: 'mixeur', name: 'Mixeur de billes', icon: '🔮', cat: 'billes', min: 1, max: 4, target: 2, input: 'flick',
   grad: ['#7b5cff', '#ff6b9a'],
   tag: 'Pichenette sur 3 plateaux',
-  how: 'Chacun lance ses billes depuis son coin d’une pichenette : pose le doigt sur ta bille et glisse vite vers la table. Plus le geste est rapide, plus la bille va loin. 3 plateaux qui changent à chaque manche : Cible, Galaxie et Monstre.',
+  how: 'Chacun lance ses billes depuis son coin : pose le doigt sur ta bille, pousse-la et lâche-la d’un geste vif vers la table. Plus le geste est rapide, plus la bille va loin. 3 plateaux qui changent à chaque manche : Cible, Galaxie et Monstre.',
   // plein écran en portrait : la table occupe tout l'écran, chaque bille part juste au-dessus de la pastille de son joueur
+  noCorners: true, // pas de pastilles : on pousse directement sa bille
   init(st) { st.target = st.players.length === 1 ? 3 : 2; const H = stretchH(24, 2.2); if (H > 1000) st.H = H; },
+  // le joueur qui touche : celui dont la bille de départ est la plus proche du doigt
+  flickSeat(st, x, y) { let best = -1, bd = 1e9; for (const p of st.players) { if (p.bot) continue; const [lx, ly] = this.launchPt(p.seat, st), d = dist(x, y, lx, ly); if (d < bd) { bd = d; best = p.seat; } } return bd < 420 ? best : -1; },
+  // position de la bille tenue au doigt (limitée à sa zone de départ)
+  held(st, s, x, y) { const [lx, ly] = this.launchPt(s, st), d = dist(x, y, lx, ly), k = d > MX_PUSH ? MX_PUSH / d : 1; return [clamp(lx + (x - lx) * k, MX_R, 1000 - MX_R), clamp(ly + (y - ly) * k, MX_R, (st.H || 1000) - MX_R)]; },
   cy(st) { return (st.H || 1000) / 2; },
   round(st) {
     const m = MX_MODES[st.round % 3]; st.mode = m.k; st.mname = m.n; st.mdesc = m.d;
@@ -42,12 +47,13 @@ defGame({
   launchPt(seat, st) {
     st = st || E.st; const H = st && st.H;
     if (!H) return anchor(seat, 0.115);
-    const right = seat === 1 || seat === 3, bottom = seat === 0 || seat === 3, m = 410; // juste au-dessus de la pastille du joueur
+    const right = seat === 1 || seat === 3, bottom = seat === 0 || seat === 3, m = 230; // dans le coin du joueur
     return [right ? 845 : 155, bottom ? H - m : m];
   },
-  launch(st, s, vx, vy) {
+  launch(st, s, vx, vy, px, py) {
     const p = st.players[s]; if (p.left <= 0 || p.cd > 0) return;
-    const [lx, ly] = this.launchPt(s, st), ix = 500 - lx, iy = this.cy(st) - ly;
+    let [lx, ly] = this.launchPt(s, st); const ix = 500 - lx, iy = this.cy(st) - ly;
+    if (isFinite(px) && isFinite(py)) [lx, ly] = this.held(st, s, px, py);
     if (vx * ix + vy * iy <= 0) return;
     st.ms.push({ x: lx, y: ly, vx, vy, o: s, age: 0, rest: 0 }); p.left--; p.cd = st.mode === 'cible' ? 0.6 : 0.45; fx('hit');
   },
@@ -68,7 +74,7 @@ defGame({
       p.cd = Math.max(0, p.cd - dt);
       if (p.bot && p.left > 0 && p.cd <= 0) { p._bt -= dt; if (p._bt <= 0) { const [vx, vy] = this.botAim(st, p); this.launch(st, p.seat, vx, vy); p._bt = st.mode === 'cible' ? rnd(1.2, 2.4) : rnd(0.7, 1.4); } }
     }
-    for (const f of flicks) this.launch(st, f.seat, f.vx, f.vy);
+    for (const f of flicks) this.launch(st, f.seat, f.vx, f.vy, f.px, f.py);
     // monstre
     const mo = st.mo; mo.a += dt * 0.9; mo.ot += dt; if (mo.ot > (mo.open ? 1.6 : 1.1)) { mo.open = 1 - mo.open; mo.ot = 0; }
     const cy = this.cy(st), H = st.H || 1000, mx = 500 + Math.cos(mo.a) * 160, my = cy + Math.sin(mo.a) * 160;
@@ -146,10 +152,14 @@ defGame({
     for (const p of st.players) {
       const [lx, ly] = this.launchPt(p.seat, st);
       c.fillStyle = 'rgba(0,0,0,.2)'; c.beginPath(); c.arc(lx, ly, 48, 0, TAU); c.fill(); c.strokeStyle = MB_COL[p.seat]; c.lineWidth = 6; c.stroke();
-      if (p.left > 0 && p.cd <= 0) drawMarble(c, lx, ly, MX_R, MB_COL[p.seat]);
-      const [tx, ty] = st.H ? [lx + (lx < 500 ? 1 : -1) * 60, ly + (ly > cy ? -95 : 95)] : anchor(p.seat, 0.19);
+      if (p.left > 0 && p.cd <= 0) {
+        const d = E.drag && E.drag[p.seat];
+        if (d && (E.mode === 'local' || p.seat === E.mySeat)) { const [hx, hy] = this.held(st, p.seat, ...toBoard(d.x, d.y)); c.strokeStyle = MB_COL[p.seat]; c.lineWidth = 4; c.setLineDash([8, 8]); c.beginPath(); c.arc(lx, ly, MX_PUSH, 0, TAU); c.stroke(); c.setLineDash([]); drawMarble(c, hx, hy, MX_R * 1.12, MB_COL[p.seat]); }
+        else { drawMarble(c, lx, ly, MX_R, MB_COL[p.seat]); }
+      }
+      const [tx, ty] = st.H ? [lx + (lx < 500 ? 1 : -1) * 60, ly + (ly > cy ? 100 : -100)] : anchor(p.seat, 0.19); // vers le bord, hors du chemin de la bille
       c.save(); c.translate(tx, ty); c.rotate(viewRot(p.seat)); c.font = `900 32px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 6; c.strokeStyle = 'rgba(0,0,0,.5)'; c.fillStyle = '#fff';
-      const t = p.pts + ' pts' + (st.mode === 'cible' ? ' · ' + '●'.repeat(Math.max(0, p.left)) : ''); c.strokeText(t, 0, 0); c.fillText(t, 0, 0); c.restore();
+      const t = (p.bot ? '🤖' : p.emo) + ' ' + p.pts + ' pts' + (st.mode === 'cible' ? ' · ' + '●'.repeat(Math.max(0, p.left)) : ''); c.strokeText(t, 0, 0); c.fillText(t, 0, 0); c.restore();
     }
     for (const m of st.ms) drawMarble(c, m.x, m.y, MX_R, MB_COL[m.o]);
     for (const f of st.fx) { c.globalAlpha = Math.min(1, f.t * 2); if (f.c) { c.font = `900 44px ${FONT}`; c.textAlign = 'center'; c.fillStyle = f.c; c.strokeStyle = '#000a'; c.lineWidth = 6; c.strokeText(f.e, f.x, f.y - (0.8 - f.t) * 60); c.fillText(f.e, f.x, f.y - (0.8 - f.t) * 60); } else emoji(c, f.e, f.x, f.y, 70); c.globalAlpha = 1; }
