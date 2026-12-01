@@ -123,16 +123,21 @@ defGame({
         if (p._bk) {
           const att = st.players.find((q) => bvTeam(q.seat) !== t && q.y < BV.G - 40 && Math.abs(q.x - BV.NX) < 330);
           if (att && p.y >= BV.G - 1 && Math.abs(p.x - BV.NX) < 150 && Math.random() < 0.25) p.jr = 1;
-          p.mv = clamp((BV.NX - d * 75 - p.x) / 40, -1, 1); continue;
+          p.mv = Math.abs(BV.NX - d * 75 - p.x) < 14 ? 0 : clamp((BV.NX - d * 75 - p.x) / 40, -1, 1); continue;
         }
       } else p._bk = undefined;
       if (mine) {
         const [px] = bvPredict(st, BV.G - 150), mates = st.players.filter((q) => bvTeam(q.seat) === t);
-        const goer = mates.slice().sort((a, c) => Math.abs(a.x - px) - Math.abs(c.x - px))[0];
+        // qui y va : décidé une fois par trajectoire, pas recalculé à chaque image
+        const gk = t + ':' + (st.hitT || 0) + ':' + (st.blocked ? 1 : 0);
+        if (!st._gw) st._gw = {};
+        if (st._gw[t] === undefined || st._gwk !== undefined && st._gwk[t] !== gk) { st._gwk = st._gwk || {}; st._gwk[t] = gk; st._gw[t] = mates.slice().sort((a, c) => Math.abs(a.x - px) - Math.abs(c.x - px))[0].seat; }
+        const goer = st.players[st._gw[t]];
         const nt = st.lastT === t && !st.crossed ? st.touch + 1 : 1;
         const mateLast = st.lastT === t && !st.crossed && st.touch > 0;
         const me = mateLast ? st.lastP !== p.seat : goer === p;
-        if (me && !waking) tx = px - d * 22 + rnd(-1, 1) * [0, 30, 15, 5][lv]; else if (me) tx = p.x;
+        if (p._off === undefined || p._oh !== st.hitT) { p._oh = st.hitT; p._off = rnd(-1, 1) * [0, 30, 15, 5][lv]; }
+        if (me && !waking) tx = px - d * 22 + p._off; else if (me) tx = p.x;
         if (st.smash && p._dig === undefined) p._dig = Math.random() < [0, 0.3, 0.45, 0.6][lv];
         // smash : sauter près du filet quand la passe arrive
         if (me && nt === 3 && Math.abs(p.x - BV.NX) < 330 && p.y >= BV.G - 1 && b.vy > -250 && Math.abs(b.x - p.x) < 140 && b.y < BV.NET + 10 && Math.random() < [0, 0.4, 0.75, 0.95][lv]) p.jr = 1;
@@ -141,20 +146,24 @@ defGame({
       }
       if (!st.smash) p._dig = undefined;
 
-      p.mv = clamp((tx - p.x) / 40, -1, 1) * [0, 0.75, 0.9, 1][lv];
+      // cible lissée + hystérésis : pas de piétinement ni d'allers-retours
+      p._tx = p._tx === undefined ? tx : p._tx + (tx - p._tx) * Math.min(1, dt * 8);
+      const gap = p._tx - p.x, going = Math.abs(p.mv || 0) > 0;
+      if (Math.abs(gap) < (going ? 8 : 26) || (going && Math.sign(gap) !== Math.sign(p.mv) && Math.abs(gap) < 40)) p.mv = 0;
+      else p.mv = clamp(gap / 40, -1, 1) * [0, 0.75, 0.9, 1][lv];
     }
     // joueurs
     for (const p of st.players) {
       const t = bvTeam(p.seat);
       p.hcd = Math.max(0, p.hcd - dt); p.arm = Math.max(0, p.arm - dt); p.act = Math.max(0, p.act - dt); p.press = Math.max(0, (p.press || 0) - dt);
       if (st.state === 'serve' && st.server === p.seat) { p.vx = 0; }
-      else p.vx = p.mv * BV.SPD;
+      else p.vx = Math.abs(p.mv) < 0.15 ? 0 : p.mv * BV.SPD;
       if (p.jr && p.y >= BV.G - 1 && st.state !== 'serve') { p.vy = -BV.JUMP; fx('swish'); }
       p.jr = 0;
       const ox = p.x; p.vy += BV.GP * dt; p.x += p.vx * dt; p.y += p.vy * dt;
       if (p.y >= BV.G) { p.y = BV.G; p.vy = 0; }
       p.x = t === 0 ? clamp(p.x, BV.L, BV.NX - 36) : clamp(p.x, BV.NX + 36, BV.R);
-      p.rv = dt > 0 ? (p.x - ox) / dt : 0; p.jp = Math.max(0, (p.jp || 0) - dt);
+      const v = dt > 0 ? (p.x - ox) / dt : 0; p.rv = (p.rv || 0) * 0.75 + v * 0.25; if (p.y >= BV.G - 1) p.stp = ((p.stp || 0) + Math.abs(p.x - ox)) % 1000; p.jp = Math.max(0, (p.jp || 0) - dt);
     }
     // états
     if (st.state === 'dead') { st.dt -= dt; if (st.dt <= 0 && !st.over && st.phase === 'play') { this.round(st); } return; }
@@ -246,7 +255,7 @@ defGame({
     const t = bvTeam(p.seat), d = bvDir(t), x = p.x, y = p.y, col = SEATS[p.seat], T = st.time || 0;
     const skin = ['#f1c39c', '#c78b5f', '#e9b78d', '#8e5b3c'][p.seat], skinB = ['#d9a57d', '#a9714a', '#cf9a72', '#734630'][p.seat];
     const hair = ['#3b2616', '#141414', '#e3b24c', '#5b2d12'][p.seat];
-    const air = y < BV.G - 5, moving = !air && Math.abs(p.rv || 0) > 30, ph = T * 15 + p.seat;
+    const air = y < BV.G - 5, spd = Math.abs(p.rv || 0), moving = !air && spd > 60, ph = (p.stp || 0) / 26 + p.seat, amp = clamp(spd / 300, 0.35, 1);
     const serving = st.state === 'serve' && st.server === p.seat;
     const ready = !air && !moving && st.state === 'play';
     const k = p.arm > 0 ? p.hk || 'Réception' : '', u = 1 - p.arm / 0.3; // u : avancement du geste 0 → 1
@@ -258,7 +267,7 @@ defGame({
     const headX = shX + d * 4, headY = shY - 30;
     let fB, fF; // pieds arrière / avant
     if (air) { fB = [hipX - d * 22, hipY + 70]; fF = [hipX + d * 14, hipY + 78]; }
-    else if (moving) { const sw = Math.sin(ph) * 30; fB = [x - sw, y - Math.max(0, -Math.cos(ph)) * 14]; fF = [x + sw, y - Math.max(0, Math.cos(ph)) * 14]; }
+    else if (moving) { const sw = Math.sin(ph) * 30 * amp; fB = [x - sw, y - Math.max(0, -Math.cos(ph)) * 14 * amp]; fF = [x + sw, y - Math.max(0, Math.cos(ph)) * 14 * amp]; }
     else { fB = [x - d * 20, y]; fF = [x + d * 22, y]; }
     // mains selon le geste
     let hB, hF;
@@ -270,7 +279,7 @@ defGame({
     else if (k === 'Réception') { hF = fwd(70, 0.55 - u * 0.5); hB = fwd(68, 0.6 - u * 0.5); }
     else if (air && Math.abs(x - BV.NX) < 150) { hF = [shX + d * 22, shY - 74]; hB = [shX + d * 10, shY - 76]; }
     else if (air) { hF = fwd(70, -1.6); hB = fwd(70, -1.9); }
-    else if (moving) { const sw = Math.sin(ph); hF = fwd(58, 1.2 - sw * 0.9); hB = fwd(58, 1.2 + sw * 0.9); }
+    else if (moving) { const sw = Math.sin(ph) * amp; hF = fwd(58, 1.2 - sw * 0.9); hB = fwd(58, 1.2 + sw * 0.9); }
     else if (ready) { hF = fwd(62, 0.95); hB = fwd(60, 1.0); }
     else { hF = fwd(62, 1.35); hB = fwd(62, 1.5); }
     // membre à deux segments
