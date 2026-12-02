@@ -417,7 +417,7 @@ defGame({
   id: 'baseball', name: 'Baseball', icon: '⚾', cat: 'duel', min: 2, max: 4, target: 2,
   grad: ['#5fbf5f', '#1f5f2f'],
   tag: 'Chacun son tour à la batte',
-  how: 'Chacun son tour à la batte : 3 lancers par joueur et par manche. Le lanceur prend son élan, puis la balle arrive, rapide, lente ou piégeuse. Appuie pour frapper pile quand elle passe sur le marbre. Simple = 1 point, double = 2, triple = 3, coup de circuit = 4 ! Le meilleur total gagne la manche.',
+  how: 'Chacun son tour à la batte : 3 lancers par joueur et par manche. Le lanceur prend son élan, puis la balle arrive, rapide, lente ou piégeuse. Un cercle se resserre sur la zone de frappe : appuie quand il touche le rond jaune (il devient vert). Simple = 1 point, double = 2, triple = 3, coup de circuit = 4 ! Le meilleur total gagne la manche.',
   round(st) {
     st.order = st.players.map((p) => p.seat); st.ti = 0; st.k = 0; st.per = 3;
     st.players.forEach((p) => { p.pts = 0; p.last = ''; });
@@ -426,9 +426,9 @@ defGame({
   bat(st) { return st.players[st.order[st.ti]]; },
   pitch(st) {
     const ty = pick(['rapide', 'lente', 'piège']); st.ty = ty;
-    st.T = ty === 'rapide' ? rnd(0.5, 0.62) : ty === 'lente' ? rnd(0.95, 1.15) : rnd(0.8, 0.95);
+    st.T = ty === 'rapide' ? rnd(0.78, 0.88) : ty === 'lente' ? rnd(1.2, 1.4) : rnd(1.0, 1.15);
     st.wind = rnd(1.1, 1.6); st.bt = -st.wind; st.sw = -1; st.res = null; st.hit = null; st.done = 0;
-    const b = this.bat(st); if (b.bot) b._at = Math.random() < [0, 0.15, 0.07, 0.03][b.bot] ? 99 : st.T + rnd(-1, 1) * [0, 0.12, 0.07, 0.035][b.bot];
+    const b = this.bat(st); if (b.bot) b._at = Math.random() < [0, 0.15, 0.07, 0.03][b.bot] ? 99 : st.T + rnd(-1, 1) * [0, 0.2, 0.12, 0.06][b.bot];
   },
   prog(st, t) { const k = clamp(t / st.T, 0, 1.4); return st.ty === 'piège' ? (k < 0.5 ? k * 1.4 : 0.7 + (k - 0.5) * 0.6) : k; },
   update(st, dt, pr) {
@@ -440,9 +440,9 @@ defGame({
     for (const s of pr) {
       if (s !== b.seat || st.sw >= 0) continue;
       st.sw = st.bt; fx('swish');
-      if (st.bt < 0) { b.last = 'Trop tôt'; st.res = 'Trop tôt !'; st.done = 1.3; fx('bad'); return; }
+      if (st.bt < st.T * 0.35) { st.sw = -1; continue; } // appui pendant l'élan ou tout au début : ignoré, on peut réessayer
       const e = st.bt - st.T, ae = Math.abs(e);
-      const pts = ae < 0.035 ? 4 : ae < 0.07 ? 3 : ae < 0.11 ? 2 : ae < 0.17 ? 1 : 0;
+      const pts = ae < 0.06 ? 4 : ae < 0.1 ? 3 : ae < 0.15 ? 2 : ae < 0.24 ? 1 : 0;
       if (pts) {
         b.pts += pts; b.last = ['', 'Simple', 'Double', 'Triple', 'CIRCUIT !'][pts]; st.res = b.last;
         // trajectoire : en avance = tirée à gauche, en retard = à droite ; plus c'est juste, plus c'est loin
@@ -452,7 +452,7 @@ defGame({
       } else { b.last = 'Raté'; st.res = 'Strike !'; st.done = 1.5; }
       return;
     }
-    if (st.sw < 0 && st.bt > st.T + 0.35) { b.last = 'Strike'; st.res = 'Strike !'; st.done = 1.3; fx('knock'); }
+    if (st.sw < 0 && st.bt > st.T + 0.4) { b.last = 'Strike'; st.res = 'Strike !'; st.done = 1.3; fx('knock'); }
   },
   after(st) {
     st.k++;
@@ -488,9 +488,15 @@ defGame({
     bbPerson(c, BB_MOUND[0], BB_MOUND[1] + 30, 0.62, P, 0);
     // balle
     if (st.bt >= 0 && !st.hit && st.bt < st.T + 0.4) {
-      const k = this.prog(st, st.bt), y = BB_MOUND[1] - 40 + k * (BB_PLATE[1] - 30 - (BB_MOUND[1] - 40)), r = 7 + k * 13;
+      const k = this.prog(st, st.bt), y = BB_MOUND[1] - 40 + k * (BB_PLATE[1] - 30 - (BB_MOUND[1] - 40)), r = 10 + k * 16;
       c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.ellipse(500, BB_MOUND[1] + 30 + k * 420, r, r * 0.4, 0, 0, TAU); c.fill();
       c.fillStyle = '#fff'; c.beginPath(); c.arc(500 + Math.sin(k * 9) * (st.ty === 'piège' ? 10 : 0), y, r, 0, TAU); c.fill(); c.strokeStyle = '#d33'; c.lineWidth = 2; c.beginPath(); c.arc(500, y, r * 0.7, -0.6, 0.6); c.stroke();
+    }
+    // repère : un cercle se resserre sur la zone de frappe ; il devient vert quand c'est le moment
+    if (st.bt >= 0 && !st.hit && st.sw < 0 && st.bt < st.T + 0.3) {
+      const rem = st.T - st.bt, zx = 500, zy = BB_PLATE[1] - 30, rr2 = 32 + Math.max(0, rem) * 200, good = Math.abs(rem) < 0.1;
+      c.strokeStyle = good ? '#3fe07f' : 'rgba(255,255,255,.85)'; c.lineWidth = good ? 10 : 6; c.beginPath(); c.arc(zx, zy, rr2, 0, TAU); c.stroke();
+      c.strokeStyle = 'rgba(255,216,74,.9)'; c.lineWidth = 4; c.setLineDash([10, 8]); c.beginPath(); c.arc(zx, zy, 32, 0, TAU); c.stroke(); c.setLineDash([]);
     }
     // balle frappée : s'envole vers le champ
     if (st.hit) {
@@ -500,8 +506,8 @@ defGame({
       if (h.pts >= 4 && h.t > 1) for (let i = 0; i < 14; i++) { const a = i / 14 * TAU, rr2 = (h.t - 1) * 260; c.fillStyle = ['#ffd84a', '#ff5a5a', '#5ab0ff', '#fff'][i % 4]; c.beginPath(); c.arc(500 + Math.cos(a) * rr2, 160 + Math.sin(a) * rr2 * 0.6, 9, 0, TAU); c.fill(); }
     }
     // receveur accroupi
-    bbPerson(c, 560, 905, 0.95, { hip: [-6, -48], sh: [-14, -110], hB: [-40, -70], hF: [-50, -100], fB: [-30, 0], fF: [26, 0], kB: 1, kF: -1, jersey: '#444c5a', pants: '#2b313b', cap: '#20242c', skin: '#c78b5f' }, -1);
-    c.fillStyle = '#7a4a24'; c.beginPath(); c.arc(560 - 50 * 0.95, 905 - 100 * 0.95, 16, 0, TAU); c.fill();
+    bbPerson(c, 610, 960, 0.85, { hip: [-6, -48], sh: [-14, -110], hB: [-40, -70], hF: [-50, -100], fB: [-30, 0], fF: [26, 0], kB: 1, kF: -1, jersey: '#444c5a', pants: '#2b313b', cap: '#20242c', skin: '#c78b5f' }, -1);
+    c.fillStyle = '#7a4a24'; c.beginPath(); c.arc(610 - 50 * 0.85, 960 - 100 * 0.85, 15, 0, TAU); c.fill();
     // batteur (de profil, face au marbre) : garde, élan, frappe, accompagnement
     const col = SEATS[b.seat], sk = BB_SKIN[b.seat];
     let sw = st.sw >= 0 ? clamp((st.bt - st.sw) / 0.22, 0, 1) : 0;
