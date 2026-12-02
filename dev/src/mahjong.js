@@ -84,12 +84,11 @@ defGame({
       const solo = st.players.length === 1, best = Math.max(...st.players.map((q) => q.score)), ws = st.players.filter((q) => q.score === best).map((q) => q.seat);
       st.over = true; win(st, ws, solo ? 'Plateau vidé en ' + Math.round(st.t) + ' s !' : ws.map((s) => pname(st, s)).join(' & ') + ' : ' + best + ' paires !', 3, false); fx('big'); return;
     }
-    if (!mjPairs(st.tiles)) {
-      st.msg = 'Plus de paires : on mélange !'; st.mt = 1.5;
-      for (let i = 0; i < 6 && !mjPairs(st.tiles); i++) mjShuffle(st);
-      if (!mjPairs(st.tiles)) { // tuiles empilées : on les étale à plat
-        st.tiles.filter((t) => !t.gone).forEach((t, i) => { t.z = 0; t.x = (i % 5) * 4; t.y = Math.floor(i / 5) * 2; });
-      }
+    if (!mjPairs(st.tiles)) { // bloqué : plus aucune paire libre, la partie s'arrête
+      const solo = st.players.length === 1, left = st.tiles.filter((t) => !t.gone).length;
+      const best = Math.max(...st.players.map((q) => q.score)), ws = st.players.filter((q) => q.score === best).map((q) => q.seat);
+      st.over = true; st.stuck = true; fx('bad');
+      win(st, solo ? [] : ws, solo ? 'Bloqué ! Plus aucune paire libre · ' + left + ' tuiles restantes' : 'Plus aucune paire libre : ' + ws.map((q) => pname(st, q)).join(' & ') + ' gagne' + (ws.length > 1 ? 'nt' : '') + ' avec ' + best + ' paire' + (best > 1 ? 's' : ''), 3.5, false);
     }
   },
   update(st, dt, pr, held, taps) {

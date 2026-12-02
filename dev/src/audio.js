@@ -143,6 +143,7 @@ const STYLES = {
   },
 };
 function musicPlay(style) {
+  if (style === 'none') { musicStop(); AU.style = 'none'; return; } // le jeu joue sa propre musique
   if (!auInit()) { AU.want = style; return; }
   if (AU.style === style && AU.timer) return;
   musicStop(); AU.style = style; AU.step = 0; AU.bar = 0; AU.next = AU.ctx.currentTime + 0.15;
