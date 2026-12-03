@@ -159,7 +159,7 @@ function musicPlay(style) {
   }, 60);
 }
 function musicStop() { if (AU.timer) clearInterval(AU.timer); AU.timer = null; AU.style = null; }
-const CAT_MUSIC = { reflexes: 'tension', agilite: 'arcade', sports: 'sport', strategie: 'calm', cartes: 'calm', modernes: 'arcade', duel: 'quirky', billes: 'dreamy' };
+const CAT_MUSIC = { plateau: 'calm', adresse: 'western', physique: 'arcade', reflexes: 'tension', agilite: 'arcade', sports: 'sport', strategie: 'calm', cartes: 'calm', modernes: 'arcade', duel: 'quirky', billes: 'dreamy' };
 function musicFor(g) { return g.music || CAT_MUSIC[g.cat] || 'arcade'; }
 
 /* ---------- Bruitages ---------- */
