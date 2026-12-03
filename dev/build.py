@@ -2,7 +2,7 @@ import pathlib
 R = pathlib.Path(__file__).parent
 css = (R / 'src/style.css').read_text()
 qr = (R / 'src/qrcode.min.js').read_text()
-js = '\n'.join((R / f'src/{f}.js').read_text() for f in ['core', 'games', 'games2', 'games3', 'games4', 'levels.gen', 'billes', 'sports', 'beach', 'cards', 'mahjong', 'echecs', 'plateau', 'fete', 'audio', 'net', 'ui'])
+js = '\n'.join((R / f'src/{f}.js').read_text() for f in ['core', 'games', 'games2', 'games3', 'games4', 'levels.gen', 'billes', 'sports', 'beach', 'cards', 'mahjong', 'echecs', 'plateau', 'fete', 'adresse', 'audio', 'net', 'ui'])
 html = f'''<!DOCTYPE html>
 <html lang="fr">
 <head>

@@ -289,7 +289,7 @@ function render() {
   c.lineWidth = 6; c.strokeStyle = 'rgba(255,255,255,.12)'; rr(c, 0, 0, BW, BH, 46); c.stroke();
   c.restore();
   if (g.layout !== 'full' && !g.noCorners) drawCorners(c, st, g);
-  if (g.input === 'flick' && !g.flickSeat) for (let i = 0; i < 4; i++) { const d = E.drag[i]; if (!d) continue; c.save(); c.strokeStyle = SEATS[i].c; c.lineWidth = 6; c.lineCap = 'round'; c.setLineDash([10, 10]); c.beginPath(); c.moveTo(d.sx, d.sy); c.lineTo(d.x, d.y); c.stroke(); c.setLineDash([]); c.fillStyle = SEATS[i].c; c.beginPath(); c.arc(d.x, d.y, 14, 0, TAU); c.fill(); c.restore(); }
+  if (g.input === 'flick' && !g.flickSeat && !g.sling) for (let i = 0; i < 4; i++) { const d = E.drag[i]; if (!d) continue; c.save(); c.strokeStyle = SEATS[i].c; c.lineWidth = 6; c.lineCap = 'round'; c.setLineDash([10, 10]); c.beginPath(); c.moveTo(d.sx, d.sy); c.lineTo(d.x, d.y); c.stroke(); c.setLineDash([]); c.fillStyle = SEATS[i].c; c.beginPath(); c.arc(d.x, d.y, 14, 0, TAU); c.fill(); c.restore(); }
   // bouton pause
   const pb = pauseBtn();
   c.save(); c.shadowColor = 'rgba(0,0,0,.5)'; c.shadowBlur = 10;
@@ -447,11 +447,12 @@ function endFlick(s) {
   const a = pts.length >= 2 ? pts[0] : [d.sx, d.sy, now - 200];
   const dt = Math.max(0.016, (now - a[2]) / 1000), k = E.L.k;
   let vx = (d.x - a[0]) / dt / k, vy = (d.y - a[1]) / dt / k;
-  const sp = Math.hypot(vx, vy); if (sp < 120 || Math.hypot(d.x - d.sx, d.y - d.sy) < 12) return;
+  const sp = Math.hypot(vx, vy) || 1, far = Math.hypot(d.x - d.sx, d.y - d.sy);
+  if (E.g.sling ? far < 14 : (sp < 120 || far < 12)) return; // « fronde » : on tire en relâchant, même sans élan
   const ns = clamp(sp * 0.33, 180, 1500); vx *= ns / sp; vy *= ns / sp;
   const r = -E.V.rot, c0 = Math.cos(r), s0 = Math.sin(r), bx = vx * c0 - vy * s0, by = vx * s0 + vy * c0;
-  const [px, py] = toBoard(d.x, d.y); // où le doigt a lâché la bille
-  if (E.mode === 'guest') netSend({ t: 'in', k: 'f', x: bx, y: by, px, py }); else E.flicks.push({ seat: s, vx: bx, vy: by, px, py });
+  const [px, py] = toBoard(d.x, d.y), [sx, sy] = toBoard(d.sx, d.sy); // où le doigt a commencé et lâché
+  if (E.mode === 'guest') netSend({ t: 'in', k: 'f', x: bx, y: by, px, py, sx, sy }); else E.flicks.push({ seat: s, vx: bx, vy: by, px, py, sx, sy });
 }
 function pUp(id) {
   const s = E.ptr[id]; if (s === undefined) return; delete E.ptr[id];
@@ -470,7 +471,7 @@ function hostInput(seat, d) {
   else if (d.k === 't') E.taps.push({ seat, x: +d.x, y: +d.y });
   else if (d.k === 'r') { const ty = String(d.ty); E.raw.push({ seat, ty, id: ty[0] === 'k' ? String(d.id) : 'n' + d.id, x: +d.x || 0, y: +d.y || 0 }); }
   else if (d.k === 'p') E.touch[seat] = { x: clamp(+d.x || 0, -500, 1500), y: clamp(+d.y || 0, -500, 1500), on: d.on ? 1 : 0 };
-  else if (d.k === 'f') E.flicks.push({ seat, vx: clamp(+d.x || 0, -1500, 1500), vy: clamp(+d.y || 0, -1500, 1500), px: +d.px, py: +d.py });
+  else if (d.k === 'f') E.flicks.push({ seat, vx: clamp(+d.x || 0, -1500, 1500), vy: clamp(+d.y || 0, -1500, 1500), px: +d.px, py: +d.py, sx: +d.sx, sy: +d.sy });
   else if (d.k === 's') { const x = clamp(+d.x || 0, -1, 1), y = clamp(+d.y || 0, -1, 1); E.stick[seat] = { x, y, m: Math.min(1, Math.hypot(x, y)) }; }
 }
 function tiltStart() {
