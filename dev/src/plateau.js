@@ -68,7 +68,7 @@ defGame({
   id: 'chevaux', name: 'Petits chevaux', icon: '🐴', cat: 'plateau', min: 2, max: 4, target: 1, input: 'tap', fixedView: true,
   grad: ['#ffb347', '#d6573a'],
   tag: 'Course de chevaux au dé',
-  how: 'Chacun son tour, touche le dé. Il faut un 6 pour sortir un cheval de l’écurie, et un 6 fait rejouer. Touche ensuite le cheval à avancer. Tomber sur un adversaire le renvoie à l’écurie ! Fais le tour du plateau puis monte l’escalier de ta couleur, au point près. Le premier à rentrer ses 2 chevaux gagne.',
+  how: 'Chacun son tour, touche le dé. Il faut un 1 ou un 6 pour sortir un cheval de l’écurie, et un 6 fait rejouer. Touche ensuite le cheval à avancer. Tomber sur un adversaire le renvoie à l’écurie ! Fais le tour du plateau puis monte l’escalier de ta couleur, au point près. Le premier à rentrer ses 2 chevaux gagne.',
   round(st) {
     st.turn = plOrder(st)[0]; st.need = 'roll'; st.roll = 0; st.wait = 0; st.die = 0; st._bt = 0.8; st.msg = '';
     st.players.forEach((p) => { p.h = Array(PC_N).fill(-1); }); // -1 écurie, 0..55 parcours (50 = dernière case, 51..55 escalier, 56 arrivé)
@@ -76,7 +76,7 @@ defGame({
   cell(seat, k) { if (k <= 50) return PC_PATH[(PC_START[seat] + k) % 52]; if (k <= 55) return PC_HOME[seat](k - 51); return [7, 7]; },
   moves(st, p) {
     const d = st.die, out = [];
-    p.h.forEach((k, i) => { if (k < 0) { if (d === 6) out.push(i); } else if (k < 56 && k + d <= 56) out.push(i); });
+    p.h.forEach((k, i) => { if (k < 0) { if (d === 6 || d === 1) out.push(i); } else if (k < 56 && k + d <= 56) out.push(i); });
     return out;
   },
   move(st, p, i) {
@@ -90,7 +90,7 @@ defGame({
     if (p.h.every((v) => v === 56)) { win(st, [p.seat], pname(st, p.seat) + ' gagne la course !', 3); return; }
     this.endTurn(st);
   },
-  endTurn(st) { if (st.die !== 6) plNext(st); else { st.msg = (st.msg || '') + (st.msg ? ' · ' : '') + '6 : on rejoue !'; st.mt = 1.4; } st.need = 'roll'; st._bt = rnd(0.6, 1); st.wait = 0.35; },
+  endTurn(st) { if (st.die !== 6) plNext(st); else { st.msg = (st.msg || '') + (st.msg ? ' · ' : '') + '6 : on rejoue !'; st.mt = 1.4; } st.need = 'roll'; st._bt = rnd(0.35, 0.6); st.wait = 0.25; },
   update(st, dt, pr, held, taps) {
     if (!st.players[0].h) return;
     st.mt = Math.max(0, (st.mt || 0) - dt);
