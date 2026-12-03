@@ -5148,7 +5148,7 @@ function drawPawn(c, x, y, r, col, emo) {
 // gestion commune du dé (lancer au toucher, robots, animation)
 function plDiceUpdate(st, dt, taps, onRolled) {
   const cur = plCur(st);
-  if (st.roll > 0) { st.roll -= dt; if (st.roll <= 0) { st.die = ri(1, 7); fx('tap'); onRolled(); } return true; }
+  if (st.roll > 0) { st.roll -= dt; if (st.roll <= 0) { st.die = ri(1, 6); fx('tap'); onRolled(); } return true; }
   if (st.wait > 0) { st.wait -= dt; return true; }
   if (st.need === 'roll') {
     let go = false;
@@ -5329,7 +5329,7 @@ defGame({
     if (st.players[0].pos === undefined) return;
     st.mt = Math.max(0, (st.mt || 0) - dt);
     if (raceStep(st, dt, (p) => { st.lastDir = st.dir; this.land(st, p); })) return;
-    plDiceUpdate(st, dt, taps, () => { st.die2 = ri(1, 7); const p = plCur(st), tot = st.die + st.die2; this.go(st, p, tot); });
+    plDiceUpdate(st, dt, taps, () => { st.die2 = ri(1, 6); const p = plCur(st), tot = st.die + st.die2; this.go(st, p, tot); });
   },
   draw(c, st) {
     bgGrad(c, '#fff2c9', '#f0c97a');
@@ -5559,7 +5559,7 @@ function qeFaces() {
   const nf = shuffle(QE_NAMES_F.slice()), nh = shuffle(QE_NAMES_H.slice()); const seen = new Set();
   while (out.length < 24) {
     const f = out.length % 2 === 0;
-    const o = { f, hair: f ? pick(['blond', 'brun', 'roux', 'gris']) : pick(['blond', 'brun', 'roux', 'gris', 'chauve']), eyes: pick(['bleus', 'marron', 'verts']), glasses: Math.random() < 0.3, hat: Math.random() < 0.25, beard: !f && Math.random() < 0.35, mous: !f && Math.random() < 0.35, ear: f && Math.random() < 0.45, long: f ? Math.random() < 0.6 : Math.random() < 0.12, skin: ri(0, 4) };
+    const o = { f, hair: f ? pick(['blond', 'brun', 'roux', 'gris']) : pick(['blond', 'brun', 'roux', 'gris', 'chauve']), eyes: pick(['bleus', 'marron', 'verts']), glasses: Math.random() < 0.3, hat: Math.random() < 0.25, beard: !f && Math.random() < 0.35, mous: !f && Math.random() < 0.35, ear: f && Math.random() < 0.45, long: f ? Math.random() < 0.6 : Math.random() < 0.12, skin: ri(0, 3) };
     if (o.hair === 'chauve') o.long = false;
     if (seen.has(key(o))) continue; seen.add(key(o)); o.name = f ? nf.pop() : nh.pop(); out.push(o);
   }
@@ -5592,7 +5592,7 @@ defGame({
   tag: 'Devine le personnage secret',
   how: 'Chacun a un personnage secret. À ton tour, pose UNE question (touche-la à droite) : le jeu répond oui ou non et retourne les visages qui ne collent plus sur ton plateau. Quand tu penses savoir, touche un visage puis « C’est lui / elle ! ». Bonne réponse : tu gagnes. Mauvaise : tu perds la manche !',
   round(st) {
-    st.faces = qeFaces(); st.sec = st.players.map(() => ri(0, 24)); st.down = st.players.map(() => Array(24).fill(0));
+    st.faces = qeFaces(); st.sec = st.players.map(() => ri(0, 23)); st.down = st.players.map(() => Array(24).fill(0));
     st.turn = st.round % 2; st.rv = false; st.sel = -1; st.msg = ''; st.mt = 0; st._bt = 1.2; st.asked = st.players.map(() => []);
   },
   viewSeat(st) { return cViewSeat(st); },
@@ -5795,7 +5795,7 @@ defGame({
   cardPos(st, s) { const [x, y] = anchor(s, 0.34); return [x, y, 150]; },
   score(st, p) {
     p.pts++; p.ok = 0.6; fx('good'); st.fl = { s: p.seat, sym: dbCommon(p.card, st.mid), t: 0.6 };
-    const old = p.card; st.mid = old; p.card = st.deck.length ? st.deck.pop() : ri(0, 57);
+    const old = p.card; st.mid = old; p.card = st.deck.length ? st.deck.pop() : ri(0, 56);
     if (p.pts >= st.need) { win(st, [p.seat], pname(st, p.seat) + ' a l’œil le plus rapide !', 2.4); return; }
     for (const q of st.players) this.botT(q);
   },
@@ -6009,7 +6009,7 @@ defGame({
   update(st, dt, pr) {
     if (st.t === undefined || st.phase !== 'play') return;
     st.t -= dt; st.spawn -= dt;
-    if (st.spawn <= 0) { const row = ri(0, 3), dir = row % 2 ? -1 : 1, [e, v] = pick(ST_T); st.tg.push({ x: dir > 0 ? -60 : 1060, y: 320 + row * 180, vx: dir * rnd(140, 260) * (1 + st.round * 0.15), e, v }); st.spawn = rnd(0.35, 0.7); }
+    if (st.spawn <= 0) { const row = ri(0, 2), dir = row % 2 ? -1 : 1, [e, v] = pick(ST_T); st.tg.push({ x: dir > 0 ? -60 : 1060, y: 320 + row * 180, vx: dir * rnd(140, 260) * (1 + st.round * 0.15), e, v }); st.spawn = rnd(0.35, 0.7); }
     for (const t of st.tg) t.x += t.vx * dt; st.tg = st.tg.filter((t) => t.x > -100 && t.x < 1100 && !t.dead);
     st.fx = st.fx.filter((f) => (f.t -= dt) > 0);
     for (const p of st.players) {

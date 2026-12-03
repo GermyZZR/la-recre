@@ -132,7 +132,7 @@ defGame({
   update(st, dt, pr) {
     if (st.t === undefined || st.phase !== 'play') return;
     st.t -= dt; st.spawn -= dt;
-    if (st.spawn <= 0) { const row = ri(0, 3), dir = row % 2 ? -1 : 1, [e, v] = pick(ST_T); st.tg.push({ x: dir > 0 ? -60 : 1060, y: 320 + row * 180, vx: dir * rnd(140, 260) * (1 + st.round * 0.15), e, v }); st.spawn = rnd(0.35, 0.7); }
+    if (st.spawn <= 0) { const row = ri(0, 2), dir = row % 2 ? -1 : 1, [e, v] = pick(ST_T); st.tg.push({ x: dir > 0 ? -60 : 1060, y: 320 + row * 180, vx: dir * rnd(140, 260) * (1 + st.round * 0.15), e, v }); st.spawn = rnd(0.35, 0.7); }
     for (const t of st.tg) t.x += t.vx * dt; st.tg = st.tg.filter((t) => t.x > -100 && t.x < 1100 && !t.dead);
     st.fx = st.fx.filter((f) => (f.t -= dt) > 0);
     for (const p of st.players) {

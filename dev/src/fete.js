@@ -28,7 +28,7 @@ function qeFaces() {
   const nf = shuffle(QE_NAMES_F.slice()), nh = shuffle(QE_NAMES_H.slice()); const seen = new Set();
   while (out.length < 24) {
     const f = out.length % 2 === 0;
-    const o = { f, hair: f ? pick(['blond', 'brun', 'roux', 'gris']) : pick(['blond', 'brun', 'roux', 'gris', 'chauve']), eyes: pick(['bleus', 'marron', 'verts']), glasses: Math.random() < 0.3, hat: Math.random() < 0.25, beard: !f && Math.random() < 0.35, mous: !f && Math.random() < 0.35, ear: f && Math.random() < 0.45, long: f ? Math.random() < 0.6 : Math.random() < 0.12, skin: ri(0, 4) };
+    const o = { f, hair: f ? pick(['blond', 'brun', 'roux', 'gris']) : pick(['blond', 'brun', 'roux', 'gris', 'chauve']), eyes: pick(['bleus', 'marron', 'verts']), glasses: Math.random() < 0.3, hat: Math.random() < 0.25, beard: !f && Math.random() < 0.35, mous: !f && Math.random() < 0.35, ear: f && Math.random() < 0.45, long: f ? Math.random() < 0.6 : Math.random() < 0.12, skin: ri(0, 3) };
     if (o.hair === 'chauve') o.long = false;
     if (seen.has(key(o))) continue; seen.add(key(o)); o.name = f ? nf.pop() : nh.pop(); out.push(o);
   }
@@ -61,7 +61,7 @@ defGame({
   tag: 'Devine le personnage secret',
   how: 'Chacun a un personnage secret. À ton tour, pose UNE question (touche-la à droite) : le jeu répond oui ou non et retourne les visages qui ne collent plus sur ton plateau. Quand tu penses savoir, touche un visage puis « C’est lui / elle ! ». Bonne réponse : tu gagnes. Mauvaise : tu perds la manche !',
   round(st) {
-    st.faces = qeFaces(); st.sec = st.players.map(() => ri(0, 24)); st.down = st.players.map(() => Array(24).fill(0));
+    st.faces = qeFaces(); st.sec = st.players.map(() => ri(0, 23)); st.down = st.players.map(() => Array(24).fill(0));
     st.turn = st.round % 2; st.rv = false; st.sel = -1; st.msg = ''; st.mt = 0; st._bt = 1.2; st.asked = st.players.map(() => []);
   },
   viewSeat(st) { return cViewSeat(st); },
@@ -264,7 +264,7 @@ defGame({
   cardPos(st, s) { const [x, y] = anchor(s, 0.34); return [x, y, 150]; },
   score(st, p) {
     p.pts++; p.ok = 0.6; fx('good'); st.fl = { s: p.seat, sym: dbCommon(p.card, st.mid), t: 0.6 };
-    const old = p.card; st.mid = old; p.card = st.deck.length ? st.deck.pop() : ri(0, 57);
+    const old = p.card; st.mid = old; p.card = st.deck.length ? st.deck.pop() : ri(0, 56);
     if (p.pts >= st.need) { win(st, [p.seat], pname(st, p.seat) + ' a l’œil le plus rapide !', 2.4); return; }
     for (const q of st.players) this.botT(q);
   },

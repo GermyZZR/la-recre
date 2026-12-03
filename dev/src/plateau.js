@@ -24,7 +24,7 @@ function drawPawn(c, x, y, r, col, emo) {
 // gestion commune du dé (lancer au toucher, robots, animation)
 function plDiceUpdate(st, dt, taps, onRolled) {
   const cur = plCur(st);
-  if (st.roll > 0) { st.roll -= dt; if (st.roll <= 0) { st.die = ri(1, 7); fx('tap'); onRolled(); } return true; }
+  if (st.roll > 0) { st.roll -= dt; if (st.roll <= 0) { st.die = ri(1, 6); fx('tap'); onRolled(); } return true; }
   if (st.wait > 0) { st.wait -= dt; return true; }
   if (st.need === 'roll') {
     let go = false;
@@ -205,7 +205,7 @@ defGame({
     if (st.players[0].pos === undefined) return;
     st.mt = Math.max(0, (st.mt || 0) - dt);
     if (raceStep(st, dt, (p) => { st.lastDir = st.dir; this.land(st, p); })) return;
-    plDiceUpdate(st, dt, taps, () => { st.die2 = ri(1, 7); const p = plCur(st), tot = st.die + st.die2; this.go(st, p, tot); });
+    plDiceUpdate(st, dt, taps, () => { st.die2 = ri(1, 6); const p = plCur(st), tot = st.die + st.die2; this.go(st, p, tot); });
   },
   draw(c, st) {
     bgGrad(c, '#fff2c9', '#f0c97a');
