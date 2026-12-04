@@ -36,7 +36,7 @@ defGame({
     if (p.bot) { const tgt = st.stg === 'h' ? 500 : 500 - 0.78 * 380; st._bt -= dt; if (st._bt <= 0 && (Math.abs(g - tgt) < [0, 70, 35, 14][p.bot] || st._bt < -3)) fire = true; }
     if (!fire) return;
     if (st.stg === 'h') { st.stg = 'v'; st.gt = rnd(0, 3); fx('tick'); st._bt = rnd(0.3, 0.7); return; }
-    st.stg = 'h'; st.gt = rnd(0, 3); const w = rnd(0, 10), wa = rnd(0, TAU); st.aim = [st.gx + Math.cos(wa) * w, st.gy + Math.sin(wa) * w];
+    st.stg = 'h'; st.gt = rnd(0, 3); const w = rnd(0, 10) + (p.bot ? rnd(0, [0, 40, 24, 14][p.bot]) : 0), wa = rnd(0, TAU); st.aim = [st.gx + Math.cos(wa) * w, st.gy + Math.sin(wa) * w];
     const [x, y] = st.aim, [v, lab] = dartScore(x, y); p.pts += v; st.darts.push({ x, y, s: p.seat }); st.fb = { lab: lab + (v ? ' : +' + v : ''), t: 1 }; fx(v >= 50 ? 'goal' : v ? 'hit' : 'bad');
     st.dart++; st._bt = rnd(0.6, 1.4);
     if (st.dart >= 3) st.pause = 1.1;
@@ -66,11 +66,11 @@ defGame({
       c.fillStyle = col; c.beginPath(); c.arc(x, 943, 22, 0, TAU); c.fill(); if (st.stg === 'v') { c.beginPath(); c.arc(957, y, 22, 0, TAU); c.fill(); }
       c.strokeStyle = col; c.lineWidth = 5; c.setLineDash(st.stg === 'h' ? [14, 10] : []); c.beginPath(); c.moveTo(x, 80); c.lineTo(x, 920); c.stroke(); c.setLineDash([]);
       if (st.stg === 'v') { c.setLineDash([14, 10]); c.beginPath(); c.moveTo(80, y); c.lineTo(930, y); c.stroke(); c.setLineDash([]); c.lineWidth = 6; c.beginPath(); c.arc(x, y, 22, 0, TAU); c.stroke(); }
-      say(c, st.stg === 'h' ? '① Appuie pour bloquer la ligne verticale' : '② Appuie pour lancer !', 440, 28, '#fff', { single: true, box: 'rgba(0,0,0,.5)' });
+      say(c, st.stg === 'h' ? '① Appuie pour bloquer la ligne verticale' : '② Appuie pour lancer !', -425, 28, '#fff', { single: true, box: 'rgba(0,0,0,.5)' });
     }
     scoreLine(c, st, 1000 + Math.min(90, Math.max(0, (E.OY || 0) - 20)), (p) => p.pts);
     const cur = st.players[st.turn];
-    say(c, (cur.bot ? '🤖 ' : cur.emo + ' ') + cur.name + ' · fléchette ' + Math.min(3, st.dart + 1) + '/3 · tour ' + (st.end + 1) + '/3', -465, 28, '#fff', { single: true });
+    say(c, (cur.bot ? '🤖 ' : cur.emo + ' ') + cur.name + ' · fléchette ' + Math.min(3, st.dart + 1) + '/3 · tour ' + (st.end + 1) + '/3', -472, 28, '#fff', { single: true });
     if (st.fb) say(c, st.fb.lab, -300, 46, '#ffd84a', { single: true, box: 'rgba(0,0,0,.55)' });
   },
 });
