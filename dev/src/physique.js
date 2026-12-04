@@ -183,62 +183,107 @@ defGame({
 
 /* ---------- CHAMBOULE-TOUT ---------- */
 defGame({
-  id: 'chamboule', name: 'Chamboule-tout', icon: '🥫', cat: 'physique', min: 1, max: 4, target: 1, input: 'flick', fixedView: true, sling: true, orient: 'landscape', board: [1600, 900], layout: 'full',
-  grad: ['#f7971e', '#c94b4b'],
-  tag: 'Fais tomber toutes les boîtes',
-  how: 'Chacun son tour, 3 balles pour faire tomber la pyramide de boîtes. Pose le doigt, tire vers l’arrière comme une fronde (la ligne montre la trajectoire), puis lâche. Chaque boîte tombée de la table rapporte 1 point, tout faire tomber rapporte 5 points de bonus. 2 tours chacun.',
-  round(st) { st.order = plOrder(st); st.ti = 0; st.end = 0; st.turn = st.order[0]; st.players.forEach((p) => (p.pts = 0)); this.setup(st); },
+  id: 'chamboule', name: 'Smash démolition', icon: '🏰', cat: 'physique', min: 1, max: 4, target: 1, input: 'flick', fixedView: true, sling: true, orient: 'landscape', board: [1600, 900], layout: 'full',
+  grad: ['#f7971e', '#6b2a8a'],
+  tag: 'Vise, tire, regarde tout s’écrouler',
+  how: 'Chacun son tour, le même château apparaît avec des rois 👑 cachés dedans. Pose le doigt, tire vers l’arrière pour viser au canon (les points montrent la trajectoire) et lâche. 2 boulets puis une BOMBE qui explose. Bois, pierre et verre cassent plus ou moins facilement. Roi éliminé (touché fort ou tombé par terre) = 100 points, bloc cassé = 10. 2 tours chacun, le meilleur total gagne.',
+  round(st) { st.order = plOrder(st); st.ti = 0; st.end = 0; st.turn = st.order[0]; st.players.forEach((p) => (p.pts = 0)); st.seed = ri(1, 1e6); this.setup(st); },
+  rng(st) { st._rs = (st._rs * 16807) % 2147483647; return st._rs / 2147483647; },
   setup(st) {
-    const e = mtWorld(1); st._w = e; st.n = 0; st.wt = 0; st.fb = null; st._bt = rnd(1, 1.8);
-    const table = MT.Bodies.rectangle(1230, 640, 380, 30, { isStatic: true, friction: 0.6 }), floor = MT.Bodies.rectangle(800, 960, 2400, 100, { isStatic: true }); st._cans = [];
-    const rows = [4, 3, 2, 1]; rows.forEach((n, r) => { for (let i = 0; i < n; i++) { const b = MT.Bodies.rectangle(1230 + (i - (n - 1) / 2) * 66, 625 - 45 - r * 92, 58, 88, { density: 0.0011, friction: 0.5, restitution: 0.1, chamfer: { radius: 6 } }); st._cans.push(b); } });
-    MT.Composite.add(e.world, [table, floor, ...st._cans]); st._ball = null; st.cans = []; st.ball = null;
+    const e = mtWorld(1); st._w = e; st.n = 0; st.wt = 0; st.fb = null; st._bt = rnd(1.2, 2); st.fx = []; st.tp = 0; st.shooting = false; st._rs = st.seed + st.end * 7919;
+    const ground = MT.Bodies.rectangle(800, 870, 2600, 100, { isStatic: true, friction: 0.8 }), hill = MT.Bodies.rectangle(170, 760, 300, 140, { isStatic: true });
+    st._bl = []; st._k = [];
+    const MAT = { b: [0.0012, 60, 0.6], p: [0.004, 140, 0.8], v: [0.0009, 22, 0.3] }; // bois, pierre, verre : densité, solidité, friction
+    const blk = (x, y, w, h, m) => { const [d, hp, fr] = MAT[m], b = MT.Bodies.rectangle(x, y, w, h, { density: d, friction: fr, restitution: 0.05 }); b.plugin = { m, hp, hp0: hp, w, h }; st._bl.push(b); return b; };
+    const king = (x, y) => { const b = MT.Bodies.circle(x, y, 24, { density: 0.0012, friction: 0.6 }); b.plugin = { king: 1, hp: 40 }; st._k.push(b); };
+    // château : 2 ou 3 tours côte à côte, de 2 à 4 étages
+    const R = () => this.rng(st), towers = 2 + (R() < 0.5 ? 1 : 0), x0 = 1020, span = towers === 3 ? 170 : 230;
+    for (let t = 0; t < towers; t++) {
+      const cx = x0 + t * span, floors = 2 + Math.floor(R() * 3); let y = 820;
+      for (let f = 0; f < floors; f++) {
+        const m = f === 0 ? 'p' : R() < 0.35 ? 'v' : R() < 0.5 ? 'p' : 'b', ph = 110 + Math.floor(R() * 3) * 10;
+        blk(cx - 60, y - ph / 2, 24, ph, m); blk(cx + 60, y - ph / 2, 24, ph, m); y -= ph;
+        blk(cx, y - 11, 170, 22, f % 2 ? 'b' : 'p'); y -= 22;
+        if (R() < 0.6 || f === floors - 1) king(cx, y + 22 + ph / 2 + (f === floors - 1 ? -ph / 2 - 50 : 0));
+      }
+      if (R() < 0.6) { blk(cx - 40, y - 30, 30, 60, 'v'); blk(cx + 40, y - 30, 30, 60, 'v'); }
+    }
+    if (towers === 2 && R() < 0.7) { blk(x0 + span / 2, 600, 120, 22, 'b'); king(x0 + span / 2, 560); }
+    MT.Composite.add(e.world, [ground, hill, ...st._bl, ...st._k]); st._ball = null; st.ball = null;
+    MT.Events.on(e, 'collisionStart', (ev) => { for (const pr2 of ev.pairs) { const a = pr2.bodyA, b = pr2.bodyB, v = Math.hypot(a.velocity.x - b.velocity.x, a.velocity.y - b.velocity.y), m = (a.mass + b.mass) || 1, imp = v * Math.min(8, (a.isStatic || b.isStatic ? Math.max(a.mass || 0, b.mass || 0) : Math.min(a.mass, b.mass)) * 2) * (a.plugin.ball || b.plugin.ball ? 3 : 1); void m; for (const x of [a, b]) if (x.plugin && x.plugin.hp !== undefined && imp > 2) x.plugin.hp -= imp; } });
+    this.snap(st);
   },
+  snap(st) { st.bl = st._bl.map((b) => [...mtSnap(b), b.plugin.w, b.plugin.h, b.plugin.m, Math.round(b.plugin.hp / b.plugin.hp0 * 10) / 10]); st.kg = st._k.map(mtSnap); st.ball = st._ball ? [...mtSnap(st._ball), st._ball.plugin.bomb ? 1 : 0] : null; },
   flickSeat(st) { return turnSeat(st); },
   launch(st, ax, ay) {
-    const L = Math.hypot(ax, ay) || 1, pw = clamp(L / 420, 0.1, 1.25);
-    const b = MT.Bodies.circle(220, 560, 26, { density: 0.012, restitution: 0.3, friction: 0.4 }); MT.Composite.add(st._w.world, b); MT.Body.setVelocity(b, { x: ax / L * pw * 34, y: ay / L * pw * 34 });
-    st._ball = b; st.n++; st.wt = 0; fx('swish');
+    const L = Math.hypot(ax, ay) || 1, pw = clamp(L / 420, 0.1, 1.25), bomb = st.n === 2;
+    const b = MT.Bodies.circle(240, 640, bomb ? 30 : 24, { density: bomb ? 0.01 : 0.02, restitution: 0.25, friction: 0.4 }); b.plugin = { ball: 1, bomb }; MT.Composite.add(st._w.world, b); MT.Body.setVelocity(b, { x: ax / L * pw * 38, y: ay / L * pw * 38 });
+    st._ball = b; st.n++; st.wt = 0; st.shooting = true; st.boomT = bomb ? -1 : null; fx(bomb ? 'swish' : 'shot');
   },
-  down(st) { return st._cans.filter((b) => b.position.y > 680 || Math.abs(b.position.x - 1230) > 200).length; },
+  explode(st, x, y) {
+    for (const b of st._bl.concat(st._k)) { const dx = b.position.x - x, dy = b.position.y - y, d = Math.hypot(dx, dy); if (d < 210) { const f = (1 - d / 210); MT.Body.applyForce(b, b.position, { x: dx / (d || 1) * f * 0.06 * b.mass * 24, y: (dy / (d || 1) - 0.5) * f * 0.06 * b.mass * 24 }); b.plugin.hp -= f * 70; } }
+    st.fx.push({ x, y, t: 0.6, big: 1 }); fx('boom'); MT.Composite.remove(st._w.world, st._ball); st._ball = null;
+  },
+  score(st) { // blocs cassés et rois éliminés
+    let pts = 0;
+    for (const b of st._bl.slice()) if (b.plugin.hp <= 0 || b.position.y > 950) { st.fx.push({ x: b.position.x, y: b.position.y, t: 0.4, m: b.plugin.m }); MT.Composite.remove(st._w.world, b); st._bl.splice(st._bl.indexOf(b), 1); pts += 10; fx(b.plugin.m === 'v' ? 'pop' : 'knock'); }
+    for (const k of st._k.slice()) if (k.plugin.hp <= 0 || k.position.y > 790 || k.position.x > 1650) { st.fx.push({ x: k.position.x, y: k.position.y, t: 0.8, king: 1 }); MT.Composite.remove(st._w.world, k); st._k.splice(st._k.indexOf(k), 1); pts += 100; fx('goal'); }
+    return pts;
+  },
+  botShot(st) { // essaie des tirs dans un monde vide pour viser un roi
+    const lv = st.players[st.turn].bot, tg = st._k.length ? pick(st._k).position : { x: 1150, y: 600 }; let best = null;
+    const e = mtWorld(1);
+    for (let a = -1.25; a <= -0.05; a += 0.1) for (let pw = 0.45; pw <= 1.25; pw += 0.1) {
+      const b = MT.Bodies.circle(240, 640, 24, { density: 0.02 }); MT.Composite.add(e.world, b); MT.Body.setVelocity(b, { x: Math.cos(a) * pw * 38, y: Math.sin(a) * pw * 38 });
+      let dmin = 1e9; for (let i = 0; i < 90; i++) { mtStep(e, 1 / 30); const d = Math.hypot(b.position.x - tg.x, b.position.y - tg.y); if (d < dmin) dmin = d; if (b.position.y > 900) break; }
+      MT.Composite.remove(e.world, b); if (!best || dmin < best.d) best = { a, pw, d: dmin };
+    }
+    const er = [0, 0.09, 0.045, 0.02][lv], a = best.a + rnd(-er, er), pw = best.pw * (1 + rnd(-er, er)); return [Math.cos(a) * pw * 420, Math.sin(a) * pw * 420];
+  },
   update(st, dt, pr, held, taps, sticks, flicks) {
     if (!st._w) return;
-    mtStep(st._w, Math.min(dt, 1 / 30));
-    st.cans = st._cans.map(mtSnap); st.ball = st._ball ? mtSnap(st._ball) : null;
-    if (st.phase !== 'play') return;
+    mtStep(st._w, Math.min(dt, 1 / 30)); for (const f of st.fx) f.t -= dt; st.fx = st.fx.filter((f) => f.t > 0);
+    if (st.phase !== 'play') { this.snap(st); return; }
     if (st.fb) { st.fb.t -= dt; if (st.fb.t <= 0) st.fb = null; }
-    const p = st.players[st.turn];
-    if (st._ball) {
-      st.wt += dt; const still = st._cans.every((b) => b.speed < 0.3) && (st._ball.speed < 0.5 || st._ball.position.x > 1700 || st._ball.position.y > 900);
-      if (!((still && st.wt > 1.5) || st.wt > 5)) return;
-      MT.Composite.remove(st._w.world, st._ball); st._ball = null;
-      const d = this.down(st);
-      if (st.n >= 3 || d === st._cans.length) {
-        const bonus = d === st._cans.length ? 5 : 0; p.pts += d + bonus; st.fb = { lab: p.name + ' : ' + d + ' boîte' + (d > 1 ? 's' : '') + (bonus ? ' + 5 de bonus !' : ''), t: 2 }; fx(bonus ? 'goal' : 'pop');
+    const p = st.players[st.turn]; const got = this.score(st); if (got) { st.tp += got; p.pts += got; st.fb = { lab: '+' + got, t: 0.8 }; }
+    if (st._ball && st._ball.plugin.bomb) { const b = st._ball; if (st.boomT < 0 && (b.speed < 18 && st.wt > 0.25 && (b.position.x > 900 || b.position.y > 780))) st.boomT = 0.35; if (st.boomT > 0) { st.boomT -= dt; if (st.boomT <= 0) this.explode(st, b.position.x, b.position.y); } }
+    this.snap(st);
+    if (st.shooting) {
+      st.wt += dt; const ballDone = !st._ball || st._ball.speed < 0.6 || st._ball.position.x > 1700 || st._ball.position.y > 900, still = st._bl.every((b) => b.speed < 0.4) && st._k.every((b) => b.speed < 0.4);
+      if (!(ballDone && still && st.wt > 1.2) && st.wt < 6) return;
+      if (st._ball && st._ball.plugin.bomb) { this.explode(st, st._ball.position.x, st._ball.position.y); st.wt = 0; return; }
+      if (st._ball) { MT.Composite.remove(st._w.world, st._ball); st._ball = null; }
+      st.shooting = false;
+      if (st.n >= 3 || !st._k.length) {
+        if (!st._k.length && st.n < 3) { const bonus = (3 - st.n) * 50; p.pts += bonus; st.tp += bonus; }
+        st.fb = { lab: p.name + ' : ' + st.tp + ' points' + (!st._k.length ? ' · tous les rois !' : ''), t: 2.2 }; fx(st._k.length ? 'pop' : 'win');
         st.ti++; if (st.ti >= st.order.length) { st.ti = 0; st.end++; }
         if (st.end >= 2) { const best = Math.max(...st.players.map((q) => q.pts)), ws = st.players.filter((q) => q.pts === best).map((q) => q.seat); win(st, ws, ws.length === 1 ? pname(st, ws[0]) + ' : ' + best + ' points !' : 'Égalité !', 2.6); return; }
         st.turn = st.order[st.ti]; const keep = st.fb; this.setup(st); st.fb = keep;
       }
       return;
     }
-    if (p.bot) { st._bt -= dt; if (st._bt > 0) return; const er = [0, 0.12, 0.06, 0.03][p.bot], a = -0.32 + rnd(-er, er), pw = (0.82 + rnd(-er, er)) * 420; this.launch(st, Math.cos(a) * pw, Math.sin(a) * pw); st._bt = rnd(1, 1.6); return; }
+    if (p.bot) { st._bt -= dt; if (st._bt > 0) return; const [ax, ay] = this.botShot(st); this.launch(st, ax, ay); st._bt = rnd(1, 1.6); return; }
     for (const f of flicks) { if (f.seat !== st.turn || !isFinite(f.sx)) continue; this.launch(st, f.sx - f.px, f.sy - f.py); return; }
   },
   draw(c, st) {
-    const g = c.createLinearGradient(0, 0, 0, 900); g.addColorStop(0, '#2b1b3a'); g.addColorStop(1, '#5a2a4a'); c.fillStyle = g; c.fillRect(0, 0, 1600, 900);
-    for (let i = 0; i < 16; i++) { c.fillStyle = i % 2 ? '#e74c3c' : '#fff'; c.beginPath(); c.moveTo(i * 100, 0); c.lineTo(i * 100 + 100, 0); c.lineTo(i * 100 + 50, 70); c.fill(); }
-    c.fillStyle = '#3a2a1a'; c.fillRect(0, 910, 1600, 100);
-    c.fillStyle = '#c8955a'; c.fillRect(1040, 625, 380, 30); c.fillStyle = '#8a5a2b'; c.fillRect(1060, 655, 24, 260); c.fillRect(1376, 655, 24, 260);
-    for (const [x, y, a] of st.cans || []) { c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = '#d4d9de'; rr(c, -29, -44, 58, 88, 8); c.fill(); c.fillStyle = '#e8413c'; c.fillRect(-29, -20, 58, 40); c.fillStyle = '#fff'; c.font = `900 22px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('☆', 0, 1); c.restore(); }
-    if (st.ball) { c.fillStyle = '#f5f5f5'; c.beginPath(); c.arc(st.ball[0], st.ball[1], 26, 0, TAU); c.fill(); c.strokeStyle = '#e74c3c'; c.lineWidth = 3; c.beginPath(); c.arc(st.ball[0], st.ball[1], 18, st.ball[2], st.ball[2] + 2); c.stroke(); }
-    if (st.order) {
-      const p = st.players[st.turn], d = myDrag(st);
-      if (!st.ball) { c.fillStyle = '#f5f5f5'; c.beginPath(); c.arc(220, 560, 26, 0, TAU); c.fill(); }
-      if (d && !st.ball) { const ax = d.sx - d.x, ay = d.sy - d.y, L = Math.hypot(ax, ay) || 1, pw = clamp(L / 420, 0.1, 1.25), vx = ax / L * pw * 34 * 60, vy = ay / L * pw * 34 * 60; c.fillStyle = 'rgba(255,255,255,.7)'; for (let t = 0.05; t < 0.9; t += 0.05) { const x = 220 + vx * t, y = 560 + vy * t + 0.5 * 1800 * t * t * 0.5; if (x > 1600 || y > 900) break; c.beginPath(); c.arc(x, y, 6, 0, TAU); c.fill(); } }
-      for (let i = 0; i < 3 - st.n; i++) { c.fillStyle = SEATS[p.seat].c; c.beginPath(); c.arc(140 + i * 60, 820, 22, 0, TAU); c.fill(); }
-      const n = st.players.length; st.players.forEach((q, i) => { const x = 800 - (n - 1) * 130 + i * 260, act = i === st.turn; c.fillStyle = act ? SEATS[q.seat].c : 'rgba(0,0,0,.4)'; rr(c, x - 115, 90, 230, 60, 30); c.fill(); emoji(c, q.bot ? '🤖' : q.emo, x - 80, 120, 34, 0); c.font = `900 28px ${FONT}`; c.fillStyle = '#fff'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(q.pts + ' pts', x - 50, 121); });
-      if (st.fb) say(c, st.fb.lab, -150, 44, '#ffd84a', { single: true, box: 'rgba(0,0,0,.55)' });
-    }
+    const g = c.createLinearGradient(0, 0, 0, 900); g.addColorStop(0, '#6ec6ff'); g.addColorStop(1, '#d9f1ff'); c.fillStyle = g; c.fillRect(0, 0, 1600, 900);
+    c.fillStyle = 'rgba(255,255,255,.8)'; for (let i = 0; i < 5; i++) { const x = 150 + i * 330, y = 110 + (i % 2) * 60; c.beginPath(); c.arc(x, y, 38, 0, TAU); c.arc(x + 42, y - 14, 46, 0, TAU); c.arc(x + 88, y, 36, 0, TAU); c.fill(); }
+    c.fillStyle = '#6aa84f'; c.fillRect(0, 820, 1600, 80); c.fillStyle = '#7d5a3c'; c.fillRect(0, 845, 1600, 60); c.fillStyle = '#6aa84f'; rr(c, 20, 690, 300, 150, 30); c.fill();
+    const COL = { b: ['#c98b4f', '#8a5a2b'], p: ['#9aa3ad', '#5e6670'], v: ['rgba(170,225,255,.7)', '#5aa9d6'] };
+    for (const [x, y, a, w, h, m, hp] of st.bl || []) { c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = COL[m][0]; c.fillRect(-w / 2, -h / 2, w, h); c.strokeStyle = COL[m][1]; c.lineWidth = 3; c.strokeRect(-w / 2, -h / 2, w, h); if (m === 'b') { c.strokeStyle = 'rgba(0,0,0,.15)'; c.lineWidth = 2; for (let k = -h / 2 + 12; k < h / 2; k += 16) { c.beginPath(); c.moveTo(-w / 2, k); c.lineTo(w / 2, k); c.stroke(); } } if (hp < 0.55) { c.strokeStyle = 'rgba(0,0,0,.5)'; c.lineWidth = 2; c.beginPath(); c.moveTo(-w * 0.3, -h * 0.3); c.lineTo(0, 0); c.lineTo(w * 0.2, h * 0.35); c.moveTo(0, 0); c.lineTo(w * 0.35, -h * 0.1); c.stroke(); } c.restore(); }
+    for (const [x, y, a] of st.kg || []) { c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = '#f6d3b3'; c.beginPath(); c.arc(0, 0, 24, 0, TAU); c.fill(); c.strokeStyle = '#7a4a24'; c.lineWidth = 3; c.stroke(); c.fillStyle = '#222'; c.beginPath(); c.arc(-8, -2, 3.5, 0, TAU); c.arc(8, -2, 3.5, 0, TAU); c.fill(); c.strokeStyle = '#222'; c.lineWidth = 2; c.beginPath(); c.arc(0, 8, 7, 0.2, Math.PI - 0.2); c.stroke(); c.restore(); emoji(c, '👑', x, y - 30, 30, 0); }
+    for (const f of st.fx) { const k = f.t; if (f.big) { c.fillStyle = `rgba(255,${150 + 100 * k | 0},40,${k})`; c.beginPath(); c.arc(f.x, f.y, 60 + (1 - k / 0.6) * 200, 0, TAU); c.fill(); emoji(c, '💥', f.x, f.y, 160, 0); } else if (f.king) emoji(c, '⭐', f.x, f.y - (0.8 - k) * 120, 50, 0); else { c.fillStyle = f.m === 'v' ? 'rgba(170,225,255,.8)' : f.m === 'p' ? '#888' : '#a0703f'; for (let i = 0; i < 6; i++) { const a = i * 1.05; c.fillRect(f.x + Math.cos(a) * (0.4 - k) * 160, f.y + Math.sin(a) * (0.4 - k) * 160, 12, 12); } } }
+    if (st.ball) { const [x, y, , bomb] = st.ball; if (bomb) { emoji(c, '💣', x, y, 70, 0); } else { c.fillStyle = '#2b2b2b'; c.beginPath(); c.arc(x, y, 24, 0, TAU); c.fill(); c.fillStyle = 'rgba(255,255,255,.3)'; c.beginPath(); c.arc(x - 7, y - 7, 7, 0, TAU); c.fill(); } }
+    if (!st.order) return;
+    const p = st.players[st.turn], d = myDrag(st); let ang = -0.5;
+    if (d && !st.ball) { const ax = d.sx - d.x, ay = d.sy - d.y, L = Math.hypot(ax, ay) || 1, pw = clamp(L / 420, 0.1, 1.25); ang = Math.atan2(ay, ax); let x = 240, y = 640, vx = ax / L * pw * 38, vy = ay / L * pw * 38; c.fillStyle = 'rgba(255,255,255,.85)'; for (let i = 0; i < 26; i++) { for (let k = 0; k < 2; k++) { x += vx; y += vy; vy += 0.55; } c.beginPath(); c.arc(x, y, 7 - i * 0.2, 0, TAU); c.fill(); } }
+    c.save(); c.translate(240, 640); c.rotate(ang); c.fillStyle = '#333'; rr(c, -10, -26, 110, 52, 20); c.fill(); c.fillStyle = '#555'; rr(c, 80, -30, 30, 60, 10); c.fill(); c.restore();
+    c.fillStyle = '#6b3f1d'; c.beginPath(); c.arc(240, 668, 42, Math.PI, TAU); c.fill(); c.fillStyle = SEATS[p.seat].c; c.beginPath(); c.arc(215, 690, 24, 0, TAU); c.arc(265, 690, 24, 0, TAU); c.fill();
+    for (let i = st.n; i < 3; i++) emoji(c, i === 2 ? '💣' : '⚫', 60 + (i - st.n) * 60, 790, 40, 0);
+    const n = st.players.length; st.players.forEach((q, i) => { const x = 800 - (n - 1) * 130 + i * 260, act = i === st.turn; c.fillStyle = act ? SEATS[q.seat].c : 'rgba(0,0,0,.4)'; rr(c, x - 115, 20, 230, 60, 30); c.fill(); emoji(c, q.bot ? '🤖' : q.emo, x - 80, 50, 34, 0); c.font = `900 28px ${FONT}`; c.fillStyle = '#fff'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(q.pts, x - 50, 52); });
+    say(c, 'Tour ' + (st.end + 1) + '/2 · ' + (st.n === 2 ? 'BOMBE !' : 'boulet ' + (st.n + 1) + '/2') + ' · rois restants : ' + (st.kg || []).length, -330, 28, '#203040', { single: true, noStroke: true });
+    if (st.fb) say(c, st.fb.lab, -170, 46, '#ffd84a', { single: true, box: 'rgba(0,0,0,.55)' });
   },
 });
 
