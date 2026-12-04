@@ -8767,6 +8767,1116 @@ defGame({
 });
 
 'use strict';
+/* ===== Yams, Président, 6 qui prend, Perudo, Dominos, Uno Flip ===== */
+
+/* ---------- YAMS ---------- */
+const YM_CAT = [['1', 'As'], ['2', 'Deux'], ['3', 'Trois'], ['4', 'Quatre'], ['5', 'Cinq'], ['6', 'Six'], ['br', 'Brelan'], ['ca', 'Carré'], ['fu', 'Full'], ['ps', 'Petite suite'], ['gs', 'Grande suite'], ['ya', 'Yams'], ['ch', 'Chance']];
+function ymScore(k, d) {
+  const c = [0, 0, 0, 0, 0, 0, 0]; for (const v of d) c[v]++; const sum = d.reduce((a, b) => a + b, 0), mx = Math.max(...c);
+  if (/^[1-6]$/.test(k)) return c[+k] * +k;
+  if (k === 'br') return mx >= 3 ? sum : 0; if (k === 'ca') return mx >= 4 ? sum : 0; if (k === 'fu') return c.includes(3) && c.includes(2) || mx === 5 ? 25 : 0;
+  const has = (a) => a.every((v) => c[v]); if (k === 'ps') return has([1, 2, 3, 4]) || has([2, 3, 4, 5]) || has([3, 4, 5, 6]) ? 30 : 0; if (k === 'gs') return has([1, 2, 3, 4, 5]) || has([2, 3, 4, 5, 6]) ? 40 : 0;
+  if (k === 'ya') return mx === 5 ? 50 : 0; return sum;
+}
+function ymUp(sc) { return ['1', '2', '3', '4', '5', '6'].reduce((a, k) => a + (sc[k] || 0), 0); }
+function ymTot(sc) { const up = ymUp(sc); return up + (up >= 63 ? 35 : 0) + YM_CAT.slice(6).reduce((a, [k]) => a + (sc[k] || 0), 0); }
+defGame({
+  id: 'yams', name: 'Yams', icon: '🎲', cat: 'plateau', min: 1, max: 4, target: 1e9, input: 'tap', fixedView: true, noCorners: true,
+  grad: ['#1e88e5', '#0b2e5a'],
+  tag: '5 dés, 3 lancers, 13 cases',
+  how: 'À ton tour, lance les 5 dés jusqu’à 3 fois : entre deux lancers, touche les dés que tu veux garder. Puis inscris ton résultat dans une case libre de ta colonne (la feuille montre en gris ce que chaque case rapporterait). As à Six : total des dés de cette valeur (bonus de 35 si tu atteins 63). Brelan / Carré : total des 5 dés. Full 25, Petite suite (4 qui se suivent) 30, Grande suite 40, Yams (5 identiques) 50, Chance : total. Après 13 tours, le plus gros total gagne.',
+  init(st) { st.H = stretchH(40, 2); },
+  round(st) { st.order = plOrder(st); st.players.forEach((p) => { p.sc = {}; p.score = 0; }); st.turn = st.order[0]; this.newTurn(st); },
+  newTurn(st) { st.dice = [1, 2, 3, 4, 5].map(() => ({ v: ri(1, 6), hold: 0 })); st.left = 3; st.stage = 'roll0'; st._bt = rnd(0.6, 1); st.rt = 0; },
+  roll(st) { for (const d of st.dice) if (!d.hold) d.v = ri(1, 6); st.left--; st.rt = 0.6; fx('roll'); st.stage = 'roll'; },
+  vals(st) { return st.dice.map((d) => d.v); },
+  write(st, k) {
+    const p = st.players[st.turn]; p.sc[k] = ymScore(k, this.vals(st)); p.score = ymTot(p.sc); fx(p.sc[k] ? 'good' : 'tap');
+    st.msg = pname(st, p.seat) + ' : ' + YM_CAT.find((c) => c[0] === k)[1] + ' +' + p.sc[k];
+    if (st.players.every((q) => Object.keys(q.sc).length === 13)) { const best = Math.max(...st.players.map((q) => q.score)), ws = st.players.filter((q) => q.score === best).map((q) => q.seat); st.over = true; win(st, ws, st.players.length === 1 ? best + ' points !' : pname(st, ws[0]) + ' gagne avec ' + best + ' !', 4, false); return; }
+    st.turn = st.order[(st.order.indexOf(st.turn) + 1) % st.order.length]; this.newTurn(st);
+  },
+  botHold(st, p) {
+    const d = this.vals(st), c = [0, 0, 0, 0, 0, 0, 0]; for (const v of d) c[v]++; const free = (k) => p.sc[k] === undefined;
+    const seq = [[1, 2, 3, 4, 5], [2, 3, 4, 5, 6], [3, 4, 5, 6], [2, 3, 4, 5], [1, 2, 3, 4]].find((s) => s.filter((v) => c[v]).length >= s.length - 1 && (free('gs') || free('ps')));
+    let face = 6; for (let f = 6; f >= 1; f--) if (c[f] > c[face]) face = f;
+    st.dice.forEach((x) => (x.hold = 0));
+    if (seq && c[face] < 3) { const used = {}; st.dice.forEach((x) => { if (seq.includes(x.v) && !used[x.v]) { x.hold = 1; used[x.v] = 1; } }); return; }
+    if (c[face] >= 2 || p.bot === 1) st.dice.forEach((x) => { if (x.v === face) x.hold = 1; });
+    else st.dice.forEach((x) => { if (x.v >= 5) x.hold = 1; });
+  },
+  botPick(st, p) {
+    const d = this.vals(st); let best = null, bv = -1e9;
+    for (const [k] of YM_CAT) {
+      if (p.sc[k] !== undefined) continue; const s = ymScore(k, d);
+      let v = s; if (/^[1-6]$/.test(k)) v = s - +k * 3 + (s >= +k * 3 ? 6 : 0); else if (k === 'ch') v = s - 22; else if (k === 'ya' && !s) v = -12; else if (!s) v = -8 - (k === 'gs' ? 6 : k === 'fu' ? 3 : 0); else if (k === 'br' || k === 'ca') v = s - 15;
+      v += rnd(-3, 3) * (4 - p.bot);
+      if (v > bv) { bv = v; best = k; }
+    }
+    return best;
+  },
+  geo(st) { const H = st.H || 1000, n = st.players.length, top = 120, sheetY = 520, rowH = Math.min(64, (H - sheetY - 40) / 16); return { top, sheetY, rowH, colW: Math.min(200, 640 / n), x0: 340 }; },
+  update(st, dt, pr, held, taps) {
+    if (!st.order || st.phase !== 'play') return;
+    if (st.stage === 'roll') { st.rt -= dt; if (st.rt <= 0) st.stage = 'pick'; return; }
+    const p = st.players[st.turn], G = this.geo(st);
+    if (p.bot) {
+      st._bt -= dt; if (st._bt > 0) return; st._bt = rnd(0.7, 1.1);
+      if (st.stage === 'roll0') { this.roll(st); return; }
+      const k = this.botPick(st, p), s = ymScore(k, this.vals(st));
+      if (st.left > 0 && (s < (k === 'ya' ? 50 : k === 'gs' ? 40 : k === 'fu' ? 25 : 30) || /^[1-6]$/.test(k) && s < +k * 4)) { this.botHold(st, p); this.roll(st); return; }
+      this.write(st, k); return;
+    }
+    for (const t of taps) {
+      if (t.seat >= 0 && t.seat !== p.seat) continue;
+      if (st.stage === 'pick') st.dice.forEach((d, i) => { if (Math.abs(t.x - (120 + i * 190)) < 85 && Math.abs(t.y - (G.top + 110)) < 85) { d.hold = d.hold ? 0 : 1; fx('tap'); } });
+      if (st.left > 0 && t.x > 260 && t.x < 740 && t.y > G.top + 230 && t.y < G.top + 330) { this.roll(st); return; }
+      if (st.stage === 'pick') { const col = st.order.indexOf(st.turn), cx = G.x0 + col * G.colW; YM_CAT.forEach(([k], r) => { const y = G.sheetY + (r + (r >= 6 ? 1 : 0)) * G.rowH; if (p.sc[k] === undefined && t.x > cx && t.x < cx + G.colW && t.y > y && t.y < y + G.rowH) this.write(st, k); }); if (st.stage !== 'pick') return; }
+    }
+  },
+  draw(c, st) {
+    const H = st.H || 1000; bgGrad(c, '#15457f', '#061a33'); if (!st.order) return;
+    const G = this.geo(st), p = st.players[st.turn], my = !p.bot && st.phase === 'play';
+    c.fillStyle = '#fff'; c.font = `900 38px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText((p.bot ? '🤖 ' : p.emo + ' ') + p.name + ' · lancers restants : ' + st.left, 500, 70);
+    st.dice.forEach((d, i) => { const rolling = st.stage === 'roll' && !d.hold; drawDie5(c, 120 + i * 190, G.top + 110 + (d.hold ? 18 : 0), 150, rolling ? ri(1, 6) : d.v, { lock: d.hold, sel: d.hold, a: rolling ? rnd(-0.4, 0.4) : 0 }); });
+    if (st.stage === 'roll0' || (st.left > 0 && st.stage === 'pick')) cBtn(c, { x: 260, y: G.top + 230, w: 480, h: 100, label: st.stage === 'roll0' ? '🎲 Lancer' : '🎲 Relancer (' + st.left + ')', on: my, fs: 38 });
+    // feuille de score
+    c.font = `800 ${G.rowH * 0.42}px ${FONT}`;
+    st.order.forEach((s, i) => { const q = st.players[s], x = G.x0 + i * G.colW; c.fillStyle = s === st.turn ? SEATS[s].c : 'rgba(0,0,0,.3)'; rr(c, x + 4, G.sheetY - 70, G.colW - 8, 62, 16); c.fill(); emoji(c, q.bot ? '🤖' : q.emo, x + G.colW / 2, G.sheetY - 40, 40, 0); });
+    const rows = YM_CAT.slice(0, 6).concat([['bonus', 'Bonus (63)']]).concat(YM_CAT.slice(6)).concat([['tot', 'TOTAL']]);
+    rows.forEach(([k, lab], r) => {
+      const y = G.sheetY + r * G.rowH; c.fillStyle = r % 2 ? 'rgba(255,255,255,.06)' : 'rgba(255,255,255,.12)'; c.fillRect(20, y, G.x0 - 20 + st.order.length * G.colW, G.rowH);
+      c.fillStyle = k === 'tot' ? '#ffe08a' : '#fff'; c.textAlign = 'left'; c.fillText(lab, 36, y + G.rowH / 2);
+      st.order.forEach((s, i) => {
+        const q = st.players[s], x = G.x0 + i * G.colW + G.colW / 2; c.textAlign = 'center'; let txt = '', col = '#fff';
+        if (k === 'bonus') { const u = ymUp(q.sc); txt = u >= 63 ? '35' : u + '/63'; col = u >= 63 ? '#7CFFB2' : 'rgba(255,255,255,.5)'; }
+        else if (k === 'tot') txt = ymTot(q.sc);
+        else if (q.sc[k] !== undefined) txt = q.sc[k];
+        else if (s === st.turn && st.stage === 'pick') { txt = ymScore(k, this.vals(st)); col = my ? 'rgba(124,255,178,.75)' : 'rgba(255,255,255,.35)'; }
+        c.fillStyle = col; c.fillText(txt, x, y + G.rowH / 2);
+      });
+    });
+    if (my && st.stage === 'pick') { c.fillStyle = '#cfe'; c.font = `800 26px ${FONT}`; c.textAlign = 'center'; c.fillText('Touche des dés pour les garder, puis une case pour noter', 500, G.sheetY - 100); }
+  },
+});
+
+/* ---------- PRÉSIDENT ---------- */
+const PR_LAB = { 3: '3', 4: '4', 5: '5', 6: '6', 7: '7', 8: '8', 9: '9', 10: '10', 11: 'V', 12: 'D', 13: 'R', 14: 'A', 15: '2' }, PR_TIT = ['👑 Président', '🎩 Vice-président', '😐 Vice-trou', '🕳️ Trou'];
+defGame({
+  id: 'president', name: 'Président', icon: '👑', cat: 'cartes', min: 3, max: 4, target: 1e9, input: 'tap', fixedView: true, music: 'calm', ...CARDS_LAND,
+  grad: ['#c9a227', '#3a2a05'],
+  tag: 'Deviens Président, évite d’être Trou',
+  how: 'Débarrasse-toi de tes cartes le plus vite possible. Le premier joueur pose une carte, une paire, un brelan ou un carré ; les suivants doivent poser le même nombre de cartes, de valeur plus forte, ou passer. Ordre : 3 (le plus faible) … Roi, As, 2 (le plus fort). Un 2 ferme le pli. Quand tout le monde passe, le dernier à avoir joué recommence. Le premier qui n’a plus de cartes est Président (+2 points), le second Vice-président (+1). À la manche suivante, le Trou donne ses 2 meilleures cartes au Président, qui lui rend ses 2 plus mauvaises. Le premier à 10 points gagne.',
+  init(st) { st.rank = null; },
+  round(st) {
+    const o = cOrder(st), deck = []; for (let s = 0; s < 4; s++) for (let r = 3; r <= 15; r++) deck.push({ s, r }); shuffle(deck);
+    st.hands = [[], [], [], []]; deck.forEach((cd, i) => st.hands[o[i % o.length]].push(cd)); this.sortAll(st);
+    st.done = []; st.msg = '';
+    if (st.rank) { const P = st.rank[0], T = st.rank[st.rank.length - 1], hp = st.hands[P], ht = st.hands[T]; const best = ht.splice(ht.length - 2, 2), worst = hp.splice(0, 2); hp.push(...best); ht.push(...worst); this.sortAll(st); st.msg = 'Échange : ' + st.players[T].name + ' donne ses 2 meilleures cartes à ' + st.players[P].name; }
+    st.turn = st.rank ? st.rank[st.rank.length - 1] : o.find((s) => st.hands[s].some((c) => c.r === 3 && c.s === 1)) ?? o[0];
+    st.pile = null; st.lastBy = -1; st.passes = new Set(); st.sel = []; st.rv = false; st._bt = 1.4; st.played = null;
+  },
+  sortAll(st) { for (const h of st.hands) h.sort((a, b) => a.r - b.r || a.s - b.s); },
+  groups(h) { const g = {}; h.forEach((c, i) => (g[c.r] = g[c.r] || []).push(i)); return g; },
+  legal(st, s, idx) { // idx : indices choisis
+    if (!idx.length) return false; const h = st.hands[s], r = h[idx[0]].r; if (!idx.every((i) => h[i].r === r)) return false;
+    if (!st.pile) return idx.length <= 4; return idx.length === st.pile.n && r > st.pile.r;
+  },
+  play(st, s, idx) {
+    const h = st.hands[s], cards = idx.map((i) => h[i]); idx.sort((a, b) => b - a).forEach((i) => h.splice(i, 1));
+    st.pile = { r: cards[0].r, n: cards.length, cards, by: s }; st.lastBy = s; st.passes = new Set(); st.sel = []; fx('flip');
+    st.players[s].last = cards.length === 1 ? '' : ['', '', 'Paire', 'Brelan', 'Carré'][cards.length];
+    if (!h.length) { st.done.push(s); st.msg = pname(st, s) + ' : ' + PR_TIT[Math.min(st.done.length - 1, 1)].slice(2) + ' !'; fx('good'); if (this.checkEnd(st)) return; }
+    if (cards[0].r === 15) { st.tt = 1; st.lead = h.length ? s : this.nxt(st, s); return; } // un 2 ferme le pli
+    st.turn = this.nxt(st, s); st.rv = false; st._bt = rnd(0.8, 1.2);
+  },
+  nxt(st, s) { const o = cOrder(st); for (let i = 1; i <= o.length; i++) { const q = o[(o.indexOf(s) + i) % o.length]; if (st.hands[q].length) return q; } return s; },
+  pass(st, s) {
+    st.passes.add(s); st.players[s].last = 'passe'; fx('tap');
+    const act = cOrder(st).filter((q) => st.hands[q].length && q !== st.lastBy);
+    if (act.every((q) => st.passes.has(q))) { st.tt = 0.9; st.lead = st.hands[st.lastBy].length ? st.lastBy : this.nxt(st, st.lastBy); return; }
+    st.turn = this.nxt(st, s); st.rv = false; st._bt = rnd(0.7, 1.1);
+  },
+  checkEnd(st) {
+    const o = cOrder(st), left = o.filter((s) => st.hands[s].length);
+    if (left.length > 1) return false;
+    st.rank = st.done.concat(left); const pts = st.rank.length === 3 ? [2, 0, -1] : [2, 1, 0, -1];
+    st.rank.forEach((s, i) => { st.players[s].score = Math.max(0, (st.players[s].score || 0) + pts[i]); st.players[s].title = PR_TIT[st.rank.length === 3 && i === 2 ? 3 : i]; });
+    const best = Math.max(...st.players.map((p) => p.score));
+    if (best >= 10) { const ws = st.players.filter((p) => p.score === best).map((p) => p.seat); st.over = true; win(st, ws, pname(st, ws[0]) + ' gagne la partie !', 4, false); return true; }
+    win(st, [st.rank[0]], pname(st, st.rank[0]) + ' est Président !', 3.2, false); return true;
+  },
+  bot(st, s) {
+    const h = st.hands[s], g = this.groups(h), lv = st.players[s].bot, opts = [];
+    for (const r in g) { const idx = g[r]; if (!st.pile) opts.push(idx); else if (idx.length >= st.pile.n && +r > st.pile.r) opts.push(idx.slice(0, st.pile.n)); }
+    if (!opts.length) return null;
+    opts.sort((a, b) => h[a[0]].r - h[b[0]].r || b.length - a.length);
+    const few = h.length <= 4, o = opts.filter((x) => h[x[0]].r < 15 || few || lv === 1); if (!o.length) return Math.random() < 0.5 ? opts[0] : null;
+    if (st.pile && lv >= 2 && st.pile.r >= 13 && !few && Math.random() < 0.5) return null;
+    return o[0];
+  },
+  btns(st) { return [{ x: 1120, y: 560, w: 200, h: 84, act: 'play', label: 'Jouer', col: '#7CFFB2', on: this.legal(st, st.turn, st.sel) }, { x: 1340, y: 560, w: 200, h: 84, act: 'pass', label: 'Passer', col: '#cfd6e0', on: !!st.pile }]; },
+  update(st, dt, pr, held, taps) {
+    if (!st.hands || st.phase !== 'play') return;
+    if (st.tt > 0) { st.tt -= dt; if (st.tt <= 0) { st.pile = null; st.passes = new Set(); st.turn = st.lead; st.rv = false; st._bt = 1; for (const p of st.players) p.last = ''; } return; }
+    const cur = st.players[st.turn];
+    if (!st.hands[st.turn].length) { st.turn = this.nxt(st, st.turn); return; }
+    if (cur.bot) { st._bt -= dt; if (st._bt > 0) return; const m = this.bot(st, st.turn); if (m) this.play(st, st.turn, m); else this.pass(st, st.turn); return; }
+    for (const t of taps) {
+      if (t.seat >= 0 && t.seat !== cur.seat) continue; if (cNeedReveal(st) && !st.rv) { st.rv = true; return; }
+      const b = cBtnHit(this.btns(st), t); if (b) { if (b.act === 'play') this.play(st, st.turn, st.sel.slice()); else this.pass(st, st.turn); return; }
+      const R = cHandRects(st.hands[st.turn].length, 13), i = hitRect(R, t); if (i < 0) continue;
+      const h = st.hands[st.turn]; if (st.sel.includes(i)) st.sel = st.sel.filter((x) => x !== i); else { st.sel = st.sel.filter((x) => h[x].r === h[i].r); st.sel.push(i); if (st.pile && st.sel.length < st.pile.n) { const g = this.groups(h)[h[i].r]; st.sel = g.slice(0, st.pile.n); } } fx('tap'); return;
+    }
+  },
+  draw(c, st) {
+    cTable(c, '#6b5310'); if (!st.hands) return;
+    cChips(c, st, { line: (s) => { const p = st.players[s]; return '🂠 ' + st.hands[s].length + ' · ' + (p.score || 0) + ' pts' + (p.last ? ' · ' + p.last : '') + (p.title && !st.hands[s].length ? '' : ''); } });
+    if (st.msg) say(c, st.msg, -360, 26, '#ffe08a', { single: true, noStroke: true });
+    if (st.pile) st.pile.cards.forEach((cd, i) => drawCardGen(c, 800 - st.pile.n * 70 + i * 140 - 0, 230, 128, 178, PR_LAB[cd.r], SUITS[cd.s], isRed(cd.s), { hi: 1 }));
+    else { c.fillStyle = 'rgba(255,255,255,.6)'; c.font = `800 30px ${FONT}`; c.textAlign = 'center'; c.fillText('Pli libre', 800, 320); }
+    st.done.forEach((s, i) => { c.fillStyle = '#fff'; c.font = `800 24px ${FONT}`; c.textAlign = 'left'; c.fillText(PR_TIT[i] + ' : ' + st.players[s].name, 40, 160 + i * 34); });
+    const vs = cViewSeat(st);
+    if (vs >= 0 && st.hands[vs]) {
+      const h = st.hands[vs], R = cHandRects(h.length, 13); R.forEach(([x, y, w, hh], i) => drawCardGen(c, x, st.sel.includes(i) && vs === st.turn ? y - 30 : y, w, hh, PR_LAB[h[i].r], SUITS[h[i].s], isRed(h[i].s), { sel: st.sel.includes(i) && vs === st.turn }));
+      if (vs === st.turn && st.phase === 'play' && !st.tt) this.btns(st).forEach((b) => cBtn(c, b));
+    } else if (st.phase === 'play' && !st.players[st.turn].bot) cPassScreen(c, st);
+    if (st.players[st.turn].bot && st.phase === 'play') say(c, '🤖 ' + st.players[st.turn].name + ' joue…', 40, 28, '#fff', { single: true });
+  },
+});
+
+/* ---------- 6 QUI PREND ---------- */
+const sqBull = (n) => (n === 55 ? 7 : n % 11 === 0 ? 5 : n % 10 === 0 ? 3 : n % 5 === 0 ? 2 : 1);
+function sqCard(c, x, y, w, h, n, o) {
+  o = o || {}; const b = sqBull(n), col = ['#fff', '#fff', '#a8e0ff', '#ffe08a', '#ffb3b3', '#ffb3b3', '#ffb3b3', '#d9a3ff'][b];
+  c.save(); c.globalAlpha = o.dim ? 0.4 : 1; c.fillStyle = 'rgba(0,0,0,.25)'; rr(c, x + 3, y + 5, w, h, 12); c.fill(); c.fillStyle = col; rr(c, x, y, w, h, 12); c.fill();
+  if (o.sel) { c.strokeStyle = '#ff6b6b'; c.lineWidth = 7; c.stroke(); }
+  c.fillStyle = '#5a2a8a'; c.font = `900 ${w * 0.4}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(n, x + w / 2, y + h / 2 + 4);
+  c.font = `${w * 0.15}px ${FONT}`; c.fillText('🐮'.repeat(b), x + w / 2, y + h * 0.15); c.restore();
+}
+defGame({
+  id: 'sixqp', name: '6 qui prend', icon: '🐮', cat: 'cartes', min: 2, max: 4, target: 1e9, input: 'tap', fixedView: true, music: 'calm', ...CARDS_LAND,
+  grad: ['#9b59b6', '#2c0f3d'],
+  tag: 'Évite les têtes de bœuf',
+  how: 'Tout le monde choisit une carte en secret, puis on les révèle. De la plus petite à la plus grande, chaque carte va au bout de la rangée qui se termine par le nombre le plus proche en dessous. Celui qui pose la 6ᵉ carte d’une rangée ramasse les 5 premières (et leurs têtes de bœuf 🐮) ! Si ta carte est plus petite que toutes les fins de rangées, tu choisis une rangée à ramasser. Quand quelqu’un atteint 66 têtes de bœuf, celui qui en a le moins gagne.',
+  init(st) { st.players.forEach((p) => { p.bulls = 0; p.score = 0; }); },
+  round(st) {
+    const deck = shuffle([...Array(104)].map((_, i) => i + 1)), o = cOrder(st);
+    st.hands = [[], [], [], []]; for (const s of o) st.hands[s] = deck.splice(0, 10).sort((a, b) => a - b);
+    st.rows = [0, 1, 2, 3].map(() => [deck.pop()]); st.rows.sort((a, b) => a[0] - b[0]);
+    st.pick = {}; st.stage = 'pick'; st.turn = o.find((s) => !st.players[s].bot) ?? o[0]; st.rv = false; st.rev = null; st.msg = ''; st._bt = 0.8; st.chooseRow = null;
+  },
+  bots(st) { for (const s of cOrder(st)) { const p = st.players[s]; if (!p.bot || st.pick[s] !== undefined) continue; const h = st.hands[s]; let best = h[0], bv = 1e9; for (const n of h) { const ends = st.rows.map((r) => r[r.length - 1]), below = ends.filter((e) => e < n); let v; if (!below.length) v = 4 + Math.min(...st.rows.map((r) => r.reduce((a, x) => a + sqBull(x), 0))); else { const ri0 = ends.indexOf(Math.max(...below)), len = st.rows[ri0].length; v = len >= 5 ? st.rows[ri0].reduce((a, x) => a + sqBull(x), 0) * 2 : (n - ends[ri0]) * 0.05 + len * 0.3; } v += rnd(0, [0, 3, 1, 0.2][p.bot]); if (v < bv) { bv = v; best = n; } } st.pick[s] = best; } },
+  nextHuman(st) { const hs = cOrder(st).filter((s) => !st.players[s].bot && st.pick[s] === undefined); if (hs.length) { st.turn = hs[0]; st.rv = false; return; } this.reveal(st); },
+  reveal(st) { st.rev = cOrder(st).map((s) => ({ s, n: st.pick[s] })).sort((a, b) => a.n - b.n); for (const { s, n } of st.rev) st.hands[s] = st.hands[s].filter((x) => x !== n); st.stage = 'place'; st.k = 0; st._bt = 1.2; fx('flip'); },
+  take(st, s, ri0, n) { const got = st.rows[ri0].reduce((a, x) => a + sqBull(x), 0); st.players[s].bulls += got; st.players[s].score = st.players[s].bulls; st.rows[ri0] = [n]; st.msg = pname(st, s) + ' ramasse ' + got + ' 🐮'; fx('bad'); },
+  placeOne(st) {
+    const { s, n } = st.rev[st.k], ends = st.rows.map((r) => r[r.length - 1]), below = ends.map((e, i) => [e, i]).filter(([e]) => e < n);
+    if (!below.length) {
+      if (st.players[s].bot) { const sums = st.rows.map((r) => r.reduce((a, x) => a + sqBull(x), 0)); this.take(st, s, sums.indexOf(Math.min(...sums)), n); }
+      else { st.chooseRow = { s, n }; st.turn = s; st.rv = true; return false; }
+    } else { const ri0 = below.sort((a, b) => b[0] - a[0])[0][1]; if (st.rows[ri0].length >= 5) this.take(st, s, ri0, n); else { st.rows[ri0].push(n); fx('pop'); } }
+    st.k++; st._bt = 0.9; return true;
+  },
+  rowRect(i) { return [120, 150 + i * 150, 1360, 140]; },
+  update(st, dt, pr, held, taps) {
+    if (!st.hands || st.phase !== 'play') return;
+    if (st.stage === 'pick') {
+      this.bots(st); const cur = st.players[st.turn];
+      if (cur.bot || st.pick[st.turn] !== undefined) { this.nextHuman(st); return; }
+      for (const t of taps) { if (t.seat >= 0 && t.seat !== cur.seat) continue; if (cNeedReveal(st) && !st.rv) { st.rv = true; return; } const R = cHandRects(st.hands[st.turn].length, 10), i = hitRect(R, t); if (i >= 0) { st.pick[st.turn] = st.hands[st.turn][i]; fx('tap'); this.nextHuman(st); return; } }
+      return;
+    }
+    if (st.chooseRow) {
+      for (const t of taps) { if (t.seat >= 0 && t.seat !== st.chooseRow.s) continue; for (let i = 0; i < 4; i++) { const [x, y, w, h] = this.rowRect(i); if (t.x > x && t.x < x + w && t.y > y && t.y < y + h) { this.take(st, st.chooseRow.s, i, st.chooseRow.n); st.chooseRow = null; st.k++; st._bt = 0.8; return; } } }
+      return;
+    }
+    st._bt -= dt; if (st._bt > 0) return;
+    if (st.k < st.rev.length) { this.placeOne(st); return; }
+    // fin du tour
+    if (st.players.some((p) => p.bulls >= 66) || st.hands.every((h) => !h || !h.length)) {
+      if (st.players.some((p) => p.bulls >= 66)) { const low = Math.min(...st.players.map((p) => p.bulls)), ws = st.players.filter((p) => p.bulls === low).map((p) => p.seat); st.over = true; win(st, ws, pname(st, ws[0]) + ' gagne avec ' + low + ' 🐮', 4, false); return; }
+      win(st, [], 'Fin de la manche : on redistribue', 2.6, false); return;
+    }
+    st.pick = {}; st.rev = null; st.stage = 'pick'; st.turn = cOrder(st).find((s) => !st.players[s].bot) ?? 0; st.rv = false;
+  },
+  draw(c, st) {
+    cTable(c, '#4a2468'); if (!st.hands) return;
+    cChips(c, st, { line: (s) => '🐮 ' + st.players[s].bulls + (st.stage === 'pick' ? (st.pick[s] !== undefined ? ' · ✓ choisi' : ' · choisit…') : st.rev ? ' · ' + (st.rev.find((r) => r.s === s) || {}).n : '') });
+    st.rows.forEach((r, i) => { const [x, y, w, h] = this.rowRect(i); c.fillStyle = st.chooseRow ? 'rgba(255,107,107,.25)' : 'rgba(0,0,0,.2)'; rr(c, x - 10, y - 6, w, h, 18); c.fill(); r.forEach((n, j) => sqCard(c, x + j * 150, y, 120, 128, n)); c.strokeStyle = 'rgba(255,255,255,.25)'; c.setLineDash([10, 8]); c.lineWidth = 3; rr(c, x + 5 * 150, y, 120, 128, 12); c.stroke(); c.setLineDash([]); c.fillStyle = '#fff'; c.font = `800 24px ${FONT}`; c.textAlign = 'right'; c.fillText(r.reduce((a, x) => a + sqBull(x), 0) + ' 🐮', x + w - 20, y + h / 2); });
+    if (st.rev) st.rev.forEach((r, i) => { if (i < st.k) return; const x = 1500, y = 150 + (i - st.k) * 100; sqCard(c, x - 40, y, 90, 92, r.n); emoji(c, st.players[r.s].bot ? '🤖' : st.players[r.s].emo, x - 70, y + 46, 34, 0); });
+    if (st.msg) say(c, st.msg, 300, 28, '#ffe08a', { single: true, box: 'rgba(0,0,0,.5)' });
+    if (st.chooseRow) { say(c, st.players[st.chooseRow.s].name + ' : ta carte ' + st.chooseRow.n + ' est trop petite, touche une rangée à ramasser', -380, 28, '#fff', { single: true, box: 'rgba(0,0,0,.6)' }); return; }
+    if (st.stage === 'pick') { const vs = cViewSeat(st); if (vs >= 0 && st.hands[vs] && st.pick[vs] === undefined && vs === st.turn) { cHandRects(st.hands[vs].length, 10).forEach(([x, y, w, h], i) => sqCard(c, x, y + 30, w, h - 30, st.hands[vs][i])); say(c, 'Choisis ta carte en secret', 280, 30, '#fff', { single: true }); } else if (!st.players[st.turn].bot && st.phase === 'play') cPassScreen(c, st); }
+  },
+});
+
+/* ---------- PERUDO ---------- */
+defGame({
+  id: 'perudo', name: 'Perudo', icon: '🥤', cat: 'plateau', min: 2, max: 4, target: 1e9, input: 'tap', fixedView: true, music: 'calm', ...CARDS_LAND,
+  grad: ['#d35400', '#3d1400'],
+  tag: 'Le bluff aux dés cachés',
+  how: 'Chacun a 5 dés cachés sous son gobelet. À ton tour, annonce combien de dés d’une valeur il y a sur TOUTE la table (ex. « cinq 3 »), en tenant compte que les 1 (Pacos) sont des jokers. Le suivant doit surenchérir (plus de dés, ou une valeur plus haute) ou crier « Dudo ! » s’il pense que c’est faux. On soulève les gobelets : celui qui s’est trompé perd un dé. Annoncer des Pacos : il suffit de la moitié de la quantité. Le dernier à avoir des dés gagne.',
+  init(st) { st.players.forEach((p) => { p.nd = 5; p.score = 5; }); st.start = cOrder(st)[0]; },
+  round(st) {
+    for (const p of st.players) p.d = p.nd > 0 ? [...Array(p.nd)].map(() => ri(1, 6)).sort() : [];
+    st.bid = null; st.turn = st.players[st.start].nd > 0 ? st.start : this.nxt(st, st.start); st.sel = { q: 1, f: 2 }; st.rv = false; st._bt = 1.2; st.res = null; st.hist = [];
+  },
+  nxt(st, s) { const o = cOrder(st); for (let i = 1; i <= o.length; i++) { const q = o[(o.indexOf(s) + i) % o.length]; if (st.players[q].nd > 0) return q; } return s; },
+  total(st) { return st.players.reduce((a, p) => a + p.nd, 0); },
+  ok(st, q, f) {
+    const b = st.bid; if (q < 1 || q > this.total(st)) return false; if (!b) return f !== 1 || true;
+    if (f === 1 && b.f !== 1) return q >= Math.ceil(b.q / 2); if (f !== 1 && b.f === 1) return q >= b.q * 2 + 1;
+    return q > b.q || (q === b.q && f > b.f);
+  },
+  minBid(st, f) { for (let q = 1; q <= this.total(st); q++) if (this.ok(st, q, f)) return q; return 99; },
+  bidAct(st, s, q, f) { st.bid = { q, f, by: s }; st.hist.push(st.players[s].name + ' : ' + q + ' × ' + (f === 1 ? 'Paco' : f)); fx('tap'); st.turn = this.nxt(st, s); st.rv = false; st._bt = rnd(1, 1.5); st.sel = { q: this.minBid(st, st.sel.f > 1 ? st.sel.f : 2), f: st.sel.f }; },
+  dudo(st, s) {
+    const b = st.bid, cnt = st.players.reduce((a, p) => a + p.d.filter((v) => v === b.f || (b.f !== 1 && v === 1)).length, 0), loser = cnt >= b.q ? s : b.by;
+    st.res = { s, cnt, loser, t: 4 }; st.players[loser].nd--; st.players[loser].score = st.players[loser].nd; st.start = st.players[loser].nd > 0 ? loser : this.nxt(st, loser); fx('boom');
+    st.hist.push(st.players[s].name + ' : DUDO ! Il y en a ' + cnt + ' → ' + st.players[loser].name + ' perd un dé');
+  },
+  bot(st, s) {
+    const p = st.players[s], b = st.bid, unk = this.total(st) - p.nd, mine = (f) => p.d.filter((v) => v === f || (f !== 1 && v === 1)).length, exp = (f) => mine(f) + unk * (f === 1 ? 1 / 6 : 1 / 3);
+    if (b) { const e = exp(b.f), m = [0, 1.6, 1.1, 0.7][p.bot]; if (b.q > e + m + rnd(-0.3, 0.3)) return { dudo: 1 }; }
+    let best = null, bv = -99; for (let f = 1; f <= 6; f++) { const q = this.minBid(st, f); if (q > this.total(st)) continue; const v = exp(f) - q + (f === 1 ? -0.3 : 0) + rnd(-0.4, 0.4); if (v > bv) { bv = v; best = { q, f }; } }
+    if (!best || (b && bv < -1.8)) return b ? { dudo: 1 } : { q: 1, f: 2 };
+    return best;
+  },
+  btns(st) {
+    const sel = st.sel, bs = [{ x: 330, y: 600, w: 90, h: 90, label: '−', act: 'dec', col: '#cfd6e0', fs: 50 }, { x: 430, y: 600, w: 140, h: 90, label: String(sel.q), act: 'none', col: '#fffdf7', fs: 46 }, { x: 580, y: 600, w: 90, h: 90, label: '+', act: 'inc', col: '#cfd6e0', fs: 50 }];
+    for (let f = 1; f <= 6; f++) bs.push({ x: 700 + (f - 1) * 100, y: 600, w: 90, h: 90, label: f === 1 ? 'P' : String(f), act: 'f' + f, col: sel.f === f ? '#ffd84a' : '#fffdf7', fs: 40 });
+    bs.push({ x: 430, y: 710, w: 420, h: 90, label: 'Annoncer ' + sel.q + ' × ' + (sel.f === 1 ? 'Paco' : sel.f), act: 'bid', col: '#7CFFB2', on: this.ok(st, sel.q, sel.f), fs: 32 });
+    if (st.bid) bs.push({ x: 880, y: 710, w: 300, h: 90, label: 'Dudo !', act: 'dudo', col: '#ff6b6b', tc: '#fff', fs: 36 });
+    return bs;
+  },
+  update(st, dt, pr, held, taps) {
+    if (!st.order && !st.players[0].d) return; if (st.phase !== 'play') return;
+    if (st.res) { st.res.t -= dt; if (st.res.t <= 0) { const al = st.players.filter((p) => p.nd > 0); if (al.length <= 1) { st.over = true; win(st, al.map((p) => p.seat), pname(st, al[0].seat) + ' gagne le Perudo !', 4, false); return; } win(st, [], 'Nouvelle manche', 1.2, false); } return; }
+    const cur = st.players[st.turn];
+    if (cur.bot) { st._bt -= dt; if (st._bt > 0) return; const a = this.bot(st, st.turn); if (a.dudo) this.dudo(st, st.turn); else this.bidAct(st, st.turn, a.q, a.f); return; }
+    for (const t of taps) {
+      if (t.seat >= 0 && t.seat !== cur.seat) continue; if (cNeedReveal(st) && !st.rv) { st.rv = true; return; }
+      const b = cBtnHit(this.btns(st), t); if (!b) continue; fx('tap');
+      if (b.act === 'inc') st.sel.q = Math.min(this.total(st), st.sel.q + 1); else if (b.act === 'dec') st.sel.q = Math.max(1, st.sel.q - 1);
+      else if (b.act[0] === 'f') { st.sel.f = +b.act[1]; st.sel.q = Math.max(st.sel.q, this.minBid(st, st.sel.f)); if (!this.ok(st, st.sel.q, st.sel.f)) st.sel.q = this.minBid(st, st.sel.f); }
+      else if (b.act === 'bid') this.bidAct(st, st.turn, st.sel.q, st.sel.f); else if (b.act === 'dudo') this.dudo(st, st.turn);
+      return;
+    }
+  },
+  draw(c, st) {
+    cTable(c, '#7a3a10'); if (!st.players[0].d) return;
+    cChips(c, st, { line: (s) => '🎲 ' + st.players[s].nd + ' dé' + (st.players[s].nd > 1 ? 's' : '') + (st.bid && st.bid.by === s ? ' · ' + st.bid.q + '×' + (st.bid.f === 1 ? 'P' : st.bid.f) : '') });
+    c.fillStyle = 'rgba(0,0,0,.3)'; rr(c, 380, 130, 840, 200, 26); c.fill(); c.fillStyle = '#fff'; c.font = `800 25px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    st.hist.slice(-4).forEach((h, i) => c.fillText(h, 800, 165 + i * 40)); if (!st.hist.length) c.fillText('Nouvelle manche : ' + st.players[st.turn].name + ' annonce en premier', 800, 230);
+    c.fillStyle = '#ffe08a'; c.font = `900 40px ${FONT}`; c.fillText(st.bid ? 'Enchère : ' + st.bid.q + ' × ' + (st.bid.f === 1 ? 'Paco' : st.bid.f) : 'Total en jeu : ' + this.total(st) + ' dés', 800, 380);
+    if (st.res) { // tout le monde montre ses dés
+      const o = cOrder(st); o.forEach((s, i) => { const p = st.players[s], y = 450 + i * 120; emoji(c, p.bot ? '🤖' : p.emo, 420, y, 44, 0); p.d.forEach((v, j) => drawDie5(c, 520 + j * 105, y, 90, v, { sel: v === st.bid.f || (st.bid.f !== 1 && v === 1) })); });
+      return;
+    }
+    const vs = cViewSeat(st);
+    if (vs >= 0 && st.players[vs].d.length) { const p = st.players[vs]; c.fillStyle = '#fff'; c.font = `800 26px ${FONT}`; c.fillText('Tes dés (cachés aux autres)', 800, 455); p.d.forEach((v, j) => drawDie5(c, 800 - (p.d.length - 1) * 60 + j * 120, 520, 100, v)); if (vs === st.turn && st.phase === 'play') this.btns(st).forEach((b) => cBtn(c, b)); }
+    else if (st.phase === 'play' && !st.players[st.turn].bot) cPassScreen(c, st);
+    if (st.players[st.turn].bot && st.phase === 'play') say(c, '🤖 ' + st.players[st.turn].name + ' réfléchit…', 300, 28, '#fff', { single: true });
+  },
+});
+
+/* ---------- DOMINOS ---------- */
+function dmTile(c, x, y, s, a, b, o) { // tuile horizontale 2s × s
+  o = o || {}; c.save(); c.globalAlpha = o.dim ? 0.45 : 1; c.fillStyle = 'rgba(0,0,0,.3)'; rr(c, x + 3, y + 5, 2 * s, s, s * 0.18); c.fill();
+  c.fillStyle = o.back ? '#2b2b3a' : '#fbf7ea'; rr(c, x, y, 2 * s, s, s * 0.18); c.fill(); if (o.sel) { c.strokeStyle = '#ffcf3d'; c.lineWidth = 6; c.stroke(); }
+  if (!o.back) {
+    c.strokeStyle = '#999'; c.lineWidth = 2; c.beginPath(); c.moveTo(x + s, y + s * 0.15); c.lineTo(x + s, y + s * 0.85); c.stroke();
+    const P = { 0: [], 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]] };
+    c.fillStyle = '#222'; [[a, x + s / 2], [b, x + 1.5 * s]].forEach(([v, cx]) => P[v].forEach(([i, j]) => { c.beginPath(); c.arc(cx + i * s * 0.25, y + s / 2 + j * s * 0.25, s * 0.08, 0, TAU); c.fill(); }));
+  }
+  c.restore();
+}
+defGame({
+  id: 'dominos', name: 'Dominos', icon: '🁫', cat: 'plateau', min: 2, max: 4, target: 1e9, input: 'tap', fixedView: true, music: 'calm', ...CARDS_LAND,
+  grad: ['#3e2723', '#0d0806'],
+  tag: 'Le double-six classique',
+  how: 'Chacun reçoit des dominos (7 à deux, 5 à trois ou quatre). À ton tour, pose un domino dont un côté correspond à l’un des deux bouts de la chaîne. Touche ton domino ; s’il peut aller des deux côtés, touche ensuite le bout voulu. Pas de domino possible ? Pioche (ou passe si la pioche est vide). Le premier qui pose tous ses dominos marque les points restant dans la main des autres. Si plus personne ne peut jouer, celui qui a le moins de points gagne la manche. Le premier à 100 gagne.',
+  init(st) { st.players.forEach((p) => (p.score = 0)); st.lead = cOrder(st)[0]; },
+  round(st) {
+    const all = []; for (let a = 0; a <= 6; a++) for (let b = a; b <= 6; b++) all.push({ a, b }); shuffle(all);
+    const o = cOrder(st), n = o.length === 2 ? 7 : 5; st.hands = [[], [], [], []]; for (const s of o) st.hands[s] = all.splice(0, n);
+    st.pioche = all; st.chain = []; st.turn = st.lead; st.rv = false; st._bt = 1; st.sel = -1; st.passes = 0; st.msg = '';
+  },
+  ends(st) { return st.chain.length ? [st.chain[0].a, st.chain[st.chain.length - 1].b] : null; },
+  fits(st, t) { const e = this.ends(st); if (!e) return ['L']; const o = []; if (t.a === e[0] || t.b === e[0]) o.push('L'); if (t.a === e[1] || t.b === e[1]) o.push('R'); return o; },
+  put(st, s, i, side) {
+    const t = st.hands[s].splice(i, 1)[0], e = this.ends(st);
+    if (!e) st.chain.push({ a: t.a, b: t.b }); else if (side === 'L') st.chain.unshift(t.b === e[0] ? { a: t.a, b: t.b } : { a: t.b, b: t.a }); else st.chain.push(t.a === e[1] ? { a: t.a, b: t.b } : { a: t.b, b: t.a });
+    st.passes = 0; st.sel = -1; fx('pop');
+    if (!st.hands[s].length) { this.endRound(st, s); return; }
+    this.next(st);
+  },
+  pips(h) { return h.reduce((a, t) => a + t.a + t.b, 0); },
+  next(st) { st.turn = cNext(st, st.turn); st.rv = false; st._bt = rnd(0.8, 1.2); },
+  endRound(st, w) {
+    const o = cOrder(st); if (w < 0) { let best = 1e9; for (const s of o) { const v = this.pips(st.hands[s]); if (v < best) { best = v; w = s; } } }
+    const gain = o.filter((s) => s !== w).reduce((a, s) => a + this.pips(st.hands[s]), 0); st.players[w].score += gain; st.lead = w;
+    if (st.players[w].score >= 100) { st.over = true; win(st, [w], pname(st, w) + ' atteint ' + st.players[w].score + ' points !', 4, false); return; }
+    win(st, [w], pname(st, w) + ' gagne la manche : +' + gain, 3, false);
+  },
+  noMove(st, s) {
+    if (st.pioche.length) { st.hands[s].push(st.pioche.pop()); st.msg = st.players[s].name + ' pioche'; fx('tap'); return; }
+    st.passes++; st.msg = st.players[s].name + ' passe'; if (st.passes >= cOrder(st).length) { this.endRound(st, -1); return; } this.next(st);
+  },
+  update(st, dt, pr, held, taps) {
+    if (!st.hands || st.phase !== 'play') return;
+    const s = st.turn, cur = st.players[s], h = st.hands[s], can = h.map((t, i) => i).filter((i) => this.fits(st, h[i]).length);
+    if (cur.bot) {
+      st._bt -= dt; if (st._bt > 0) return; st._bt = 0.6;
+      if (!can.length) { this.noMove(st, s); return; }
+      const i = can.sort((x, y) => (h[y].a + h[y].b + (h[y].a === h[y].b ? 4 : 0) + rnd(0, [0, 8, 3, 0][cur.bot])) - (h[x].a + h[x].b + (h[x].a === h[x].b ? 4 : 0) + rnd(0, [0, 8, 3, 0][cur.bot])))[0];
+      this.put(st, s, i, this.fits(st, h[i])[0]); return;
+    }
+    for (const t of taps) {
+      if (t.seat >= 0 && t.seat !== cur.seat) continue; if (cNeedReveal(st) && !st.rv) { st.rv = true; return; }
+      if (st.sel >= 0) { const L = this.chainPos(st); for (const [side, x, y] of [['L', L.lx, L.ly], ['R', L.rx, L.ry]]) if (dist(t.x, t.y, x, y) < 70) { this.put(st, s, st.sel, side); return; } }
+      if (!can.length && t.x > 1300 && t.y > 580 && t.y < 680) { this.noMove(st, s); return; }
+      const R = this.handRects(h.length), i = hitRect(R, t); if (i < 0) continue;
+      const f = this.fits(st, h[i]); if (!f.length) { fx('bad'); continue; }
+      const e = this.ends(st); if (f.length === 1 || (e && e[0] === e[1])) this.put(st, s, i, f[0]); else { st.sel = i; fx('tap'); } return;
+    }
+  },
+  handRects(n) { const s = 62, gap = Math.min(2 * s + 16, 1500 / n), tot = (n - 1) * gap + 2 * s; return [...Array(n)].map((_, i) => [800 - tot / 2 + i * gap, 820, 2 * s, s]); },
+  chainPos(st) { // disposition en serpentin
+    const n = st.chain.length, W = 1360; let s = 56; while (s > 18 && Math.ceil(n * (2 * s + 6) / W) * (s + 30) > 520) s -= 2;
+    const per = Math.max(1, Math.floor(W / (2 * s + 6))), rows = Math.ceil(n / per), y0 = 400 - (rows * (s + 30)) / 2, pos = [];
+    for (let i = 0; i < n; i++) { const r = Math.floor(i / per), k = i % per, inRow = Math.min(per, n - r * per), rowW = inRow * (2 * s + 6), x0 = 800 - rowW / 2, rev = r % 2 === 1; pos.push([rev ? x0 + (inRow - 1 - k) * (2 * s + 6) : x0 + k * (2 * s + 6), y0 + r * (s + 30), rev]); }
+    const f = pos[0] || [800 - s, 400], l = pos[n - 1] || [800 - s, 400];
+    return { s, pos, lx: f[0] - 40, ly: f[1] + s / 2, rx: l[2] ? l[0] - 40 : l[0] + 2 * s + 40, ry: l[1] + s / 2 };
+  },
+  draw(c, st) {
+    cTable(c, '#3a5a3a'); if (!st.hands) return;
+    cChips(c, st, { line: (s) => '🁫 ' + st.hands[s].length + ' · ' + st.players[s].score + ' pts' });
+    const L = this.chainPos(st);
+    st.chain.forEach((t, i) => { const [x, y, rev] = L.pos[i]; dmTile(c, x, y, L.s, rev ? t.b : t.a, rev ? t.a : t.b); });
+    c.fillStyle = '#fff'; c.font = `800 24px ${FONT}`; c.textAlign = 'center'; c.fillText('Pioche : ' + st.pioche.length, 1450, 140);
+    if (st.msg) say(c, st.msg, 210, 26, '#ffe08a', { single: true });
+    const vs = cViewSeat(st);
+    if (vs >= 0 && st.hands[vs]) {
+      const h = st.hands[vs], R = this.handRects(h.length), my = vs === st.turn && st.phase === 'play';
+      R.forEach(([x, y, w, hh], i) => dmTile(c, x, st.sel === i && my ? y - 20 : y, hh, h[i].a, h[i].b, { dim: my && !this.fits(st, h[i]).length, sel: st.sel === i && my }));
+      if (my && st.sel >= 0) for (const [x, y] of [[L.lx, L.ly], [L.rx, L.ry]]) { c.fillStyle = '#ffcf3d'; c.beginPath(); c.arc(x, y, 40, 0, TAU); c.fill(); emoji(c, '⬇️', x, y, 40, 0); }
+      if (my && !h.some((t) => this.fits(st, t).length)) cBtn(c, { x: 1300, y: 580, w: 260, h: 100, label: st.pioche.length ? 'Piocher' : 'Passer', fs: 34 });
+    } else if (st.phase === 'play' && !st.players[st.turn].bot) cPassScreen(c, st);
+  },
+});
+
+/* ---------- UNO FLIP ---------- */
+const UF_COL = { L: ['#e8413c', '#f5c518', '#2fa84f', '#1e7be0', '#222'], D: ['#ff4fa3', '#14b8a6', '#ff8c1a', '#8b3fd9', '#222'] }, UF_CN = { L: ['Rouge', 'Jaune', 'Vert', 'Bleu'], D: ['Rose', 'Turquoise', 'Orange', 'Violet'] };
+const UF_LAB = { d1: '+1', d5: '+5', rev: '⇄', skip: '⊘', skipall: '⊘⊘', flip: '🔄', w: '★', w2: '★+2', wc: '★🎨' };
+function ufDeck() {
+  const L = [], D = [];
+  for (let c = 0; c < 4; c++) { for (let v = 1; v <= 9; v++) { L.push([c, v], [c, v]); D.push([c, v], [c, v]); } for (const v of ['d1', 'rev', 'skip', 'flip']) L.push([c, v], [c, v]); for (const v of ['d5', 'rev', 'skipall', 'flip']) D.push([c, v], [c, v]); }
+  for (let i = 0; i < 4; i++) { L.push([4, 'w'], [4, 'w2']); D.push([4, 'w'], [4, 'wc']); }
+  shuffle(L); shuffle(D); return L.map((l, i) => ({ L: l, D: D[i] }));
+}
+function ufCard(c, x, y, w, h, k, side, o) {
+  o = o || {}; const [col, v] = k[side], other = side === 'L' ? 'D' : 'L';
+  c.save(); c.globalAlpha = o.dim ? 0.5 : 1; c.fillStyle = 'rgba(0,0,0,.3)'; rr(c, x + 3, y + 6, w, h, 16); c.fill();
+  c.fillStyle = side === 'D' ? '#1a1030' : '#fff'; rr(c, x, y, w, h, 16); c.fill(); c.fillStyle = UF_COL[side][col]; rr(c, x + 7, y + 7, w - 14, h - 14, 12); c.fill();
+  if (o.hi) { c.strokeStyle = '#fff'; c.lineWidth = 6; rr(c, x - 3, y - 3, w + 6, h + 6, 18); c.stroke(); }
+  c.fillStyle = 'rgba(255,255,255,.9)'; c.beginPath(); c.ellipse(x + w / 2, y + h / 2, w * 0.36, h * 0.26, -0.5, 0, TAU); c.fill();
+  const lab = typeof v === 'number' ? String(v) : UF_LAB[v]; c.fillStyle = col === 4 ? '#222' : UF_COL[side][col]; c.font = `900 ${w * (lab.length > 2 ? 0.24 : 0.36)}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(lab, x + w / 2, y + h / 2 + 2);
+  if (o.peek) { c.fillStyle = UF_COL[other][k[other][0]]; rr(c, x + w - 30, y + 10, 20, 20, 5); c.fill(); }
+  c.restore();
+}
+defGame({
+  id: 'unoflip', name: 'Uno Flip', icon: '🔄', cat: 'cartes', min: 2, max: 4, target: 2, input: 'tap', fixedView: true, orient: 'landscape', board: [1600, 1000], layout: 'full',
+  grad: ['#ff4fa3', '#1a1030'],
+  tag: 'Le Uno qui se retourne',
+  how: 'Comme le Uno : pose une carte de même couleur ou même symbole. Mais chaque carte a deux faces ! Face claire : +1, ⇄, ⊘, joker, joker +2. La carte 🔄 RETOURNE tout : la pioche, la défausse et les mains passent sur la face sombre, bien plus méchante : +5, ⊘⊘ (tout le monde passe, tu rejoues), joker 🎨 (le suivant pioche jusqu’à trouver la couleur choisie). Un autre 🔄 ramène la face claire. Le premier sans carte gagne la manche.',
+  round(st) {
+    const deck = ufDeck(), n = st.players.length; st.hands = st.players.map(() => deck.splice(0, 7));
+    let top; do { top = deck.shift(); if (top.L[0] === 4 || typeof top.L[1] !== 'number') deck.push(top); else break; } while (true);
+    st.top = top; st.side = 'L'; st.col = top.L[0]; st.deck = deck; st.disc = []; st.dir = 1; st.turn = st.round % n; st.choose = false; st._bt = 1; st.msg = ''; st.mt = 0; st.rv = false;
+  },
+  f(st, k) { return k[st.side]; },
+  ok(st, k) { const [c, v] = this.f(st, k), [, tv] = this.f(st, st.top); return c === 4 || c === st.col || v === tv; },
+  give(st, s, n) { for (let i = 0; i < n; i++) { if (!st.deck.length) { st.deck = shuffle(st.disc); st.disc = []; } if (st.deck.length) st.hands[s].push(st.deck.shift()); } },
+  nx(st, s) { const n = st.players.length; return (s + st.dir + n) % n; },
+  next(st, skip) { st.turn = this.nx(st, skip ? this.nx(st, st.turn) : st.turn); st.rv = false; st._bt = rnd(0.7, 1.1); },
+  say(st, m) { st.msg = m; st.mt = 1.7; },
+  play(st, i) {
+    const s = st.turn, k = st.hands[s].splice(i, 1)[0]; st.disc.push(st.top); st.top = k; fx('flip');
+    const [c, v] = this.f(st, k); if (c < 4) st.col = c;
+    if (!st.hands[s].length) { win(st, [st.players[s].seat], pname(st, s) + ' n’a plus de cartes !', 2.6); return; }
+    if (st.hands[s].length === 1) { this.say(st, 'UNO ! (' + st.players[s].name + ')'); fx('say:Uno !'); }
+    const n = st.players.length, t = this.nx(st, s);
+    if (c === 4) { st.choose = true; st.pend = v; if (st.players[s].bot) this.pickCol(st, this.botCol(st, s)); return; }
+    if (v === 'flip') { st.side = st.side === 'L' ? 'D' : 'L'; const [nc] = this.f(st, st.top); st.col = nc < 4 ? nc : st.col; this.say(st, '🔄 Tout se retourne : face ' + (st.side === 'D' ? 'sombre !' : 'claire')); fx('big'); this.next(st); return; }
+    if (v === 'skip') { this.say(st, st.players[t].name + ' passe son tour'); this.next(st, true); return; }
+    if (v === 'skipall') { this.say(st, 'Tout le monde passe : ' + st.players[s].name + ' rejoue !'); st.rv = true; st._bt = 1; return; }
+    if (v === 'rev') { if (n === 2) { this.say(st, 'Inversion : on rejoue'); this.next(st, true); return; } st.dir = -st.dir; this.say(st, 'Changement de sens !'); this.next(st); return; }
+    if (v === 'd1' || v === 'd5') { const m = v === 'd1' ? 1 : 5; this.give(st, t, m); this.say(st, st.players[t].name + ' pioche ' + m); this.next(st, true); return; }
+    this.next(st);
+  },
+  pickCol(st, col) {
+    st.col = col; st.choose = false; const s = st.turn, t = this.nx(st, s); this.say(st, 'Couleur : ' + UF_CN[st.side][col]); fx('pop');
+    if (st.pend === 'w2') { this.give(st, t, 2); st.msg += ' · ' + st.players[t].name + ' pioche 2'; this.next(st, true); return; }
+    if (st.pend === 'wc') { let n = 0; do { this.give(st, t, 1); n++; } while (n < 25 && st.hands[t].length && st.hands[t][st.hands[t].length - 1].D[0] !== col && (st.deck.length || st.disc.length)); st.msg += ' · ' + st.players[t].name + ' pioche ' + n + ' carte' + (n > 1 ? 's' : ''); this.next(st, true); return; }
+    this.next(st);
+  },
+  botCol(st, s) { const cnt = [0, 0, 0, 0]; st.hands[s].forEach((k) => { const [c] = this.f(st, k); if (c < 4) cnt[c]++; }); return cnt.indexOf(Math.max(...cnt)); },
+  viewSeat(st) { if (E.mode !== 'local') return E.mySeat; const hum = st.players.filter((p) => !p.bot); if (hum.length === 1) return hum[0].seat; return !st.players[st.turn].bot && st.rv ? st.turn : -1; },
+  update(st, dt, pr, held, taps) {
+    if (!st.hands || st.phase !== 'play') return;
+    st.mt = Math.max(0, st.mt - dt);
+    const cur = st.players[st.turn], s = st.turn;
+    if (cur.bot) {
+      st._bt -= dt; if (st._bt > 0) return;
+      const h = st.hands[s], opts = h.map((k, i) => i).filter((i) => this.ok(st, h[i]));
+      if (!opts.length) { this.give(st, s, 1); this.say(st, cur.name + ' pioche'); fx('tap'); this.next(st); return; }
+      const nxt = st.hands[this.nx(st, s)].length, sc = (i) => { const [c, v] = this.f(st, h[i]); return (c === 4 ? (cur.bot >= 2 ? -5 : 0) : 0) + (typeof v !== 'number' && nxt <= 2 ? 8 : 0) + (v === 'flip' && st.side === 'L' && nxt <= 3 ? 6 : 0) + rnd(0, cur.bot === 1 ? 10 : 2); };
+      this.play(st, opts.sort((a, b) => sc(b) - sc(a))[0]); return;
+    }
+    if (E.mode !== 'local' || humansLocal(st) === 1) st.rv = true;
+    for (const t of taps) {
+      if (t.seat >= 0 && t.seat !== cur.seat) continue;
+      if (!st.rv) { st.rv = true; fx('flip'); return; }
+      if (st.choose) { for (let q = 0; q < 4; q++) { const x = 480 + q * 170; if (t.x > x && t.x < x + 150 && t.y > 400 && t.y < 550) { this.pickCol(st, q); return; } } continue; }
+      const R = cHandRects(st.hands[s].length, 12), i = hitRect(R, t);
+      if (i >= 0) { if (this.ok(st, st.hands[s][i])) this.play(st, i); else fx('bad'); return; }
+      if (t.x > 860 && t.x < 1020 && t.y > 230 && t.y < 460) { this.give(st, s, 1); this.say(st, cur.name + ' pioche'); fx('tap'); this.next(st); return; }
+    }
+  },
+  draw(c, st) {
+    cTable(c, st.side === 'D' ? '#3a1a5a' : '#7a1f2a'); if (!st.hands) return;
+    const n = st.players.length, other = st.side === 'L' ? 'D' : 'L';
+    st.players.forEach((p, i) => { const x = 800 - (n * 260) / 2 + i * 260 + 20, act = i === st.turn; c.fillStyle = act ? SEATS[p.seat].c : 'rgba(0,0,0,.35)'; rr(c, x, 16, 220, 92, 24); c.fill(); emoji(c, p.bot ? '🤖' : p.emo, x + 40, 62, 46, 0); c.font = `900 26px ${FONT}`; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.fillText(p.name.slice(0, 8), x + 72, 46); c.font = `800 24px ${FONT}`; c.fillText('🂠 ' + st.hands[i].length + (st.hands[i].length === 1 ? '  UNO !' : ''), x + 72, 80); });
+    ufCard(c, 610, 230, 160, 230, st.top, st.side);
+    // la pioche montre la face cachée de sa première carte (comme dans le vrai jeu)
+    if (st.deck.length) ufCard(c, 860, 230, 160, 230, st.deck[0], other); c.font = `900 26px ${FONT}`; c.textAlign = 'center'; c.fillStyle = '#fff'; c.fillText('Pioche', 940, 490);
+    c.fillStyle = UF_COL[st.side][st.col]; c.beginPath(); c.arc(500, 345, 46, 0, TAU); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 5; c.stroke();
+    c.font = `900 50px ${FONT}`; c.fillStyle = '#fff'; c.fillText(st.dir > 0 ? '↻' : '↺', 1150, 345); c.font = `800 26px ${FONT}`; c.fillText(st.side === 'D' ? '🌑 Face sombre' : '☀️ Face claire', 1150, 420);
+    const vs = this.viewSeat(st), cur = st.players[st.turn];
+    if (st.choose && !cur.bot && vs === st.turn) { c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(0, 300, 1600, 290); for (let q = 0; q < 4; q++) { const x = 480 + q * 170; c.fillStyle = UF_COL[st.side][q]; rr(c, x, 400, 150, 150, 26); c.fill(); } c.font = `900 34px ${FONT}`; c.fillStyle = '#fff'; c.fillText('Choisis la couleur', 800, 350); }
+    if (vs >= 0) { const h = st.hands[vs], R = cHandRects(h.length, 12), my = vs === st.turn && st.phase === 'play'; R.forEach(([x, y, w, hh], i) => ufCard(c, x, y, w, hh, h[i], st.side, { hi: my && !st.choose && this.ok(st, h[i]), peek: 1 })); }
+    else if (st.phase === 'play' && !cur.bot) { say(c, 'Passe la tablette à ' + cur.emo + ' ' + cur.name, 120, 40, SEATS[cur.seat].c, { single: true }); say(c, 'puis touche l’écran pour voir ton jeu', 175, 30, '#fff', { single: true, noStroke: true }); for (let i = 0; i < Math.min(8, st.hands[st.turn].length); i++) ufCard(c, 480 + i * 80, 720, 128, 178, st.hands[st.turn][i], other); }
+    if (st.mt > 0 && st.msg) say(c, st.msg, 40, 36, '#ffd84a', { single: true, box: 'rgba(0,0,0,.6)' });
+  },
+});
+
+'use strict';
+/* ===== Démineur, 2048 duel, Puyo duel, Jungle Speed, Sudoku, Mots croisés, Super Run, Tirs au but ===== */
+
+// disposition commune des jeux « un puits par joueur » (Tetris-like) : grand pour ceux qui regardent cet écran
+function wellViews(st, cols, rows, opt) {
+  const H = st.H || 1000, big = E.mode === 'local' ? st.players.filter((p) => !p.bot).map((p) => p.seat) : [E.mySeat], small = st.players.map((p) => p.seat).filter((s) => !big.includes(s)), V = [], sc = opt.smallCell;
+  if (big.length <= 1) {
+    const top = small.length ? opt.smallTop : 40, cs = Math.min(opt.maxCell, 900 / cols, (H - top - 170) / rows), w = cs * cols;
+    if (big.length) V.push({ s: big[0], x: 500 - w / 2, y: top + 20, cs, rot: 0, area: [0, 0, 1000, H] });
+    small.forEach((s, i) => { const ww = sc * cols; V.push({ s, x: 500 + (i - (small.length - 1) / 2) * 300 - ww / 2, y: 40, cs: sc, small: 1 }); });
+  } else {
+    const half = H / 2, cs = Math.min(opt.maxCell * 0.75, (half - 140) / rows, 620 / cols), w = cs * cols;
+    big.slice(0, 2).forEach((s, i) => V.push({ s, x: 450 - w / 2, y: i ? half + 60 : 60, cs, rot: i || E.mode !== 'local' ? 0 : Math.PI, area: i ? [0, half, 1000, half] : [0, 0, 1000, half] }));
+    small.forEach((s, i) => { const ww = sc * 0.8 * cols; V.push({ s, x: 850 - ww / 2, y: i ? half + 60 : 60, cs: sc * 0.8, small: 1 }); });
+  }
+  return V;
+}
+function wellBigCs(st, cols, rows, opt) { const H = st.H || 1000; return Math.min(opt.maxCell, 900 / cols, (H - (st.players.length > 1 ? opt.smallTop : 40) - 170) / rows); }
+function swipeDir(dx, dy, min) { if (Math.max(Math.abs(dx), Math.abs(dy)) < min) return null; return Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'R' : 'L') : (dy > 0 ? 'D' : 'U'); }
+
+/* ---------- DÉMINEUR ---------- */
+defGame({
+  id: 'demineur', name: 'Démineur', icon: '💣', cat: 'strategie', min: 1, max: 4, target: 1e9, input: 'tap', fixedView: true, noCorners: true,
+  grad: ['#7f8c8d', '#2c3e50'],
+  tag: 'Seul ou chacun son tour',
+  how: 'Touche une case pour la découvrir. Un chiffre indique combien de mines la touchent (même en diagonale). Seul : découvre toutes les cases sans mine ; le bouton 🚩 sert à poser des drapeaux. À plusieurs : chacun son tour découvre UNE case et marque autant de points que de cases ouvertes ; tomber sur une mine coûte une vie (3 vies). Quand tout est découvert, le meilleur score gagne.',
+  init(st) { st.H = stretchH(40, 2); st.C = 9; st.R = clamp(Math.floor(((st.H || 1000) - 330) / 106), 9, 16); },
+  round(st) {
+    const n = st.C * st.R; st.m = new Array(n).fill(0); st.o = new Array(n).fill(0); st.n = new Array(n).fill(0); st.mines = Math.round(n * 0.16); st.ready = false;
+    st.order = plOrder(st); st.turn = st.order[0]; st.t = 0; st.flag = false; st.msg = ''; st._bt = 1;
+    st.players.forEach((p) => { p.pts = 0; p.lives = st.players.length === 1 ? 1 : 3; p.alive = 1; p.score = 0; });
+  },
+  nb(st, i) { const x = i % st.C, y = (i / st.C) | 0, o = []; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { if (!dx && !dy) continue; const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < st.C && Y < st.R) o.push(Y * st.C + X); } return o; },
+  gen(st, safe) { const ban = new Set([safe, ...this.nb(st, safe)]); let k = 0; while (k < st.mines) { const i = ri(0, st.C * st.R - 1); if (st.m[i] || ban.has(i)) continue; st.m[i] = 1; k++; } for (let i = 0; i < st.m.length; i++) st.n[i] = this.nb(st, i).filter((j) => st.m[j]).length; st.ready = true; },
+  open(st, i) { let c = 0; const q = [i]; while (q.length) { const j = q.pop(); if (st.o[j] === 1) continue; st.o[j] = 1; c++; if (!st.n[j]) for (const k of this.nb(st, j)) if (st.o[k] !== 1 && !st.m[k]) q.push(k); } return c; },
+  left(st) { return st.o.filter((v, i) => v !== 1 && !st.m[i]).length; },
+  reveal(st, i) {
+    if (!st.ready) this.gen(st, i);
+    const p = st.players[st.turn];
+    if (st.m[i]) { st.o[i] = 3; p.lives--; fx('boom'); st.msg = pname(st, p.seat) + ' tombe sur une mine !'; if (p.lives <= 0) p.alive = 0; }
+    else { const c = this.open(st, i); p.pts += c; p.score = p.pts; fx(c > 5 ? 'good' : 'pop'); st.msg = st.players.length > 1 ? pname(st, p.seat) + ' +' + c : ''; }
+    const al = st.players.filter((q) => q.alive);
+    if (st.players.length === 1) { if (!p.alive) { st.over = true; win(st, [], '💥 Boum ! ' + Math.floor(st.t) + ' s', 3); return; } if (!this.left(st)) { st.over = true; win(st, [p.seat], '🏆 Déminé en ' + Math.floor(st.t) + ' s !', 4); return; } return; }
+    if (!this.left(st) || al.length <= 1) { const pool = al.length ? al : st.players, best = Math.max(...pool.map((q) => q.pts)), ws = pool.filter((q) => q.pts === best).map((q) => q.seat); st.over = true; win(st, ws, pname(st, ws[0]) + ' gagne avec ' + best + ' cases !', 4, false); return; }
+    let k = st.order.indexOf(st.turn); do { k = (k + 1) % st.order.length; } while (!st.players[st.order[k]].alive); st.turn = st.order[k]; st._bt = rnd(0.8, 1.3);
+  },
+  botMove(st, lv) {
+    const C = st.C * st.R, mine = new Set(st.o.map((v, i) => (v === 3 || v === 2 ? i : -1)).filter((i) => i >= 0)), safe = new Set();
+    for (let it = 0; it < 4; it++) for (let i = 0; i < C; i++) { if (st.o[i] !== 1 || !st.n[i]) continue; const nb = this.nb(st, i), U = nb.filter((j) => st.o[j] !== 1 && !mine.has(j)), K = nb.filter((j) => mine.has(j)).length; if (!U.length) continue; if (st.n[i] - K === 0) U.forEach((j) => safe.add(j)); else if (st.n[i] - K === U.length) U.forEach((j) => mine.add(j)); }
+    const s = [...safe].filter((j) => st.o[j] !== 1); if (s.length && Math.random() < [0, 0.55, 0.85, 1][lv]) return pick(s);
+    const cand = []; for (let i = 0; i < C; i++) if (st.o[i] !== 1 && st.o[i] !== 3 && !mine.has(i)) cand.push(i);
+    return pick(cand.length ? cand : [...Array(C).keys()].filter((i) => st.o[i] === 0));
+  },
+  geo(st) { const H = st.H || 1000, cs = Math.min(106, (H - 330) / st.R); return { cs, x0: 500 - (cs * st.C) / 2, y0: 190 }; },
+  update(st, dt, pr, held, taps) {
+    if (!st.order || st.phase !== 'play') return;
+    st.t += dt; const p = st.players[st.turn], G = this.geo(st);
+    if (p.bot) { st._bt -= dt; if (st._bt <= 0) this.reveal(st, !st.ready ? ri(0, st.C * st.R - 1) : this.botMove(st, p.bot)); return; }
+    for (const t of taps) {
+      if (t.seat >= 0 && t.seat !== p.seat) continue;
+      if (st.players.length === 1 && t.y > (st.H || 1000) - 130) { st.flag = !st.flag; fx('tap'); return; }
+      const x = Math.floor((t.x - G.x0) / G.cs), y = Math.floor((t.y - G.y0) / G.cs); if (x < 0 || y < 0 || x >= st.C || y >= st.R) continue;
+      const i = y * st.C + x; if (st.o[i] === 1 || st.o[i] === 3) continue;
+      if (st.flag) { st.o[i] = st.o[i] === 2 ? 0 : 2; fx('tap'); return; } if (st.o[i] === 2) continue;
+      this.reveal(st, i); return;
+    }
+  },
+  draw(c, st) {
+    const H = st.H || 1000; c.fillStyle = '#2c3e50'; c.fillRect(0, 0, 1000, Math.max(1000, H)); if (!st.order) return;
+    const G = this.geo(st), cs = G.cs, NC = ['', '#3a7bd5', '#2e9e5b', '#d64545', '#6a3fb5', '#b5651d', '#1aa3a3', '#222', '#777'];
+    for (let i = 0; i < st.C * st.R; i++) {
+      const x = G.x0 + (i % st.C) * cs, y = G.y0 + ((i / st.C) | 0) * cs, o = st.o[i];
+      if (o === 1) { c.fillStyle = '#dfe6e9'; c.fillRect(x + 1, y + 1, cs - 2, cs - 2); if (st.n[i]) { c.fillStyle = NC[st.n[i]]; c.font = `900 ${cs * 0.55}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(st.n[i], x + cs / 2, y + cs / 2 + 2); } }
+      else { const g = c.createLinearGradient(x, y, x + cs, y + cs); g.addColorStop(0, '#95a5a6'); g.addColorStop(1, '#6c7a7d'); c.fillStyle = g; rr(c, x + 2, y + 2, cs - 4, cs - 4, 8); c.fill(); if (o === 2) emoji(c, '🚩', x + cs / 2, y + cs / 2, cs * 0.6, 0); if (o === 3) { c.fillStyle = '#e74c3c'; c.fillRect(x + 1, y + 1, cs - 2, cs - 2); emoji(c, '💣', x + cs / 2, y + cs / 2, cs * 0.65, 0); } }
+      if (st.phase === 'end' && st.m[i] && o !== 3) emoji(c, '💣', x + cs / 2, y + cs / 2, cs * 0.55, 0);
+    }
+    const n = st.order.length;
+    if (n > 1) st.order.forEach((s, i) => { const p = st.players[s], w = 940 / n, x = 30 + i * w; c.fillStyle = s === st.turn ? SEATS[s].c : 'rgba(0,0,0,.35)'; rr(c, x + 4, 50, w - 8, 110, 22); c.fill(); emoji(c, p.alive ? (p.bot ? '🤖' : p.emo) : '💀', x + 40, 105, 40, 0); c.fillStyle = '#fff'; c.font = `900 30px ${FONT}`; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(p.pts + ' · ' + '❤️'.repeat(Math.max(0, p.lives)), x + 70, 105); });
+    else { c.fillStyle = '#fff'; c.font = `900 36px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('⏱ ' + Math.floor(st.t) + ' s   ·   💣 ' + st.mines + '   ·   reste ' + this.left(st), 500, 110); cBtn(c, { x: 250, y: H - 120, w: 500, h: 90, label: st.flag ? '🚩 Mode drapeau : ON' : '👆 Mode découvrir', col: st.flag ? '#ff6b6b' : '#ffd84a', fs: 32 }); }
+    if (st.msg) { c.fillStyle = '#ffe08a'; c.font = `800 26px ${FONT}`; c.textAlign = 'center'; c.fillText(st.msg, 500, G.y0 + st.R * cs + 40); }
+  },
+});
+
+/* ---------- 2048 DUEL ---------- */
+const T48_COL = { 2: '#eee4da', 4: '#ede0c8', 8: '#f2b179', 16: '#f59563', 32: '#f67c5f', 64: '#f65e3b', 128: '#edcf72', 256: '#edcc61', 512: '#edc850', 1024: '#edc53f', 2048: '#edc22e' };
+function t48Move(g, dir) { // renvoie [nouvelle grille, gains, plus grande fusion] ou null
+  const L = (r) => { const t = r.filter((v) => v !== 0); const out = []; let gain = 0, big = 0; for (let i = 0; i < t.length; i++) { if (t[i] > 0 && t[i] === t[i + 1]) { out.push(t[i] * 2); gain += t[i] * 2; big = Math.max(big, t[i] * 2); i++; } else out.push(t[i]); } while (out.length < 4) out.push(0); return [out, gain, big]; };
+  const n = g.slice(); let gain = 0, big = 0, moved = false;
+  for (let k = 0; k < 4; k++) {
+    const idx = [0, 1, 2, 3].map((i) => dir === 'L' ? k * 4 + i : dir === 'R' ? k * 4 + 3 - i : dir === 'U' ? i * 4 + k : (3 - i) * 4 + k);
+    // les rochers (-1) coupent la ligne en segments
+    const row = idx.map((i) => g[i]), res = []; let seg = [];
+    const flush = () => { if (!seg.length) return; const [o, ga, b] = L(seg); res.push(...o.slice(0, seg.length)); gain += ga; big = Math.max(big, b); seg = []; };
+    for (const v of row) { if (v === -1) { flush(); res.push(-1); } else seg.push(v); } flush();
+    idx.forEach((i, j) => { if (n[i] !== res[j]) moved = true; n[i] = res[j]; });
+  }
+  return moved ? [n, gain, big] : null;
+}
+function t48Add(g) { const e = g.map((v, i) => (v === 0 ? i : -1)).filter((i) => i >= 0); if (e.length) g[pick(e)] = Math.random() < 0.9 ? 2 : 4; }
+const T48_OPT = { maxCell: 210, smallTop: 300, smallCell: 55 };
+defGame({
+  id: 'duel2048', name: '2048 duel', icon: '🔢', cat: 'modernes', min: 1, max: 4, humans: [1, 2], target: 2, input: 'raw', fixedView: true, noCorners: true,
+  grad: ['#edc22e', '#7a5a12'],
+  tag: 'Fusionne, et envoie des rochers',
+  how: 'Glisse le doigt dans une direction : toutes les tuiles glissent, et deux tuiles identiques fusionnent. À chaque fusion de 64 ou plus, tu envoies un rocher 🪨 chez un adversaire : il bloque une case (et coupe les lignes) pendant 12 coups. Celui qui ne peut plus bouger est éliminé ; le premier à 2048 gagne aussi ! Seul : fais le meilleur score. Clavier : flèches.',
+  init(st) { st.H = stretchH(40, 2); },
+  round(st) { st.drag = {}; for (const p of st.players) { p.g = new Array(16).fill(0); p.age = new Array(16).fill(0); t48Add(p.g); t48Add(p.g); p.pts = 0; p.alive = 1; p.flash = 0; p._t = rnd(0.6, 1); } },
+  views(st) { return wellViews(st, 4, 4, T48_OPT); },
+  move(st, p, dir) {
+    const r = t48Move(p.g, dir); if (!r) return false; const [g, gain, big] = r;
+    for (let i = 0; i < 16; i++) if (g[i] === -1) { p.age[i]--; if (p.age[i] <= 0) g[i] = 0; }
+    p.g = g; p.pts += gain; t48Add(p.g); fx(gain ? 'pop' : 'tick');
+    if (big >= 64 && st.players.length > 1) { const foes = st.players.filter((q) => q !== p && q.alive), q = foes.length && pick(foes); if (q) { const e = q.g.map((v, i) => (v === 0 ? i : -1)).filter((i) => i >= 0); if (e.length) { const i = pick(e); q.g[i] = -1; q.age[i] = 12; q.flash = 0.6; fx('bad'); } } }
+    if (big >= 2048) { if (st.players.length === 1) { st.over = true; win(st, [p.seat], '2048 atteint ! ' + p.pts + ' points', 4); } else win(st, [p.seat], pname(st, p.seat) + ' atteint 2048 !', 3); return true; }
+    if (!['L', 'R', 'U', 'D'].some((d) => t48Move(p.g, d))) { p.alive = 0; fx('boom'); this.check(st); }
+    return true;
+  },
+  check(st) { const al = st.players.filter((q) => q.alive); if (st.players.length === 1) { if (!al.length) { st.over = true; win(st, [], st.players[0].pts + ' points', 3.5); } return; } if (al.length <= 1) win(st, al.map((q) => q.seat), al.length ? pname(st, al[0].seat) + ' tient le plus longtemps !' : 'Égalité', 2.6); },
+  bot(p) { let best = null, bv = -1e9; for (const d of ['L', 'R', 'U', 'D']) { const r = t48Move(p.g, d); if (!r) continue; const g = r[0]; let v = g.filter((x) => x === 0).length * 12 + r[1] * 0.1; const mx = Math.max(...g); if (g[0] === mx || g[3] === mx || g[12] === mx || g[15] === mx) v += 20; if (d === 'U' && p.bot >= 2) v -= 6; v += rnd(0, [0, 30, 8, 1][p.bot]); if (v > bv) { bv = v; best = d; } } return best; },
+  update(st, dt, pr, held, taps, sticks, flicks, touch, raw) {
+    if (!st.drag || st.phase !== 'play') return;
+    const V = this.views(st);
+    for (const ev of raw) {
+      if (ev.ty === 'kd') { const p = st.players[ev.seat >= 0 ? ev.seat : (V.find((v) => !v.small) || {}).s ?? 0]; if (!p || !p.alive || p.bot) continue; const a = String(ev.id).split(':')[1]; this.move(st, p, { left: 'L', right: 'R', jump: 'U', act: 'D' }[a]); continue; }
+      const key = ev.seat + ':' + ev.id;
+      if (ev.ty === 'd') { const v = ev.seat >= 0 ? { s: ev.seat, rot: 0 } : V.find((w) => !w.small && ev.y >= w.area[1] && ev.y <= w.area[1] + w.area[3]); if (v) st.drag[key] = { s: v.s, x: ev.x, y: ev.y, rot: v.rot }; }
+      else if (ev.ty === 'u') { const d = st.drag[key]; delete st.drag[key]; if (!d) continue; const p = st.players[d.s]; if (!p.alive || p.bot) continue; let dx = ev.x - d.x, dy = ev.y - d.y; if (d.rot) { dx = -dx; dy = -dy; } const dir = swipeDir(dx, dy, 40); if (dir) this.move(st, p, dir); }
+    }
+    for (const p of st.players) { p.flash = Math.max(0, p.flash - dt); if (p.bot && p.alive) { p._t -= dt; if (p._t <= 0) { p._t = [0, 0.9, 0.6, 0.4][p.bot]; const d = this.bot(p); if (d) this.move(st, p, d); if (st.phase !== 'play') return; } } }
+  },
+  draw(c, st) {
+    const H = st.H || 1000; c.fillStyle = '#faf8ef'; c.fillRect(0, 0, 1000, Math.max(1000, H)); if (!st.drag) return;
+    for (const v of this.views(st)) {
+      const p = st.players[v.s], cs = v.cs, w = cs * 4; c.save(); if (v.rot) { c.translate(500, v.area[1] + v.area[3] / 2); c.rotate(v.rot); c.translate(-500, -(v.area[1] + v.area[3] / 2)); }
+      c.fillStyle = p.flash > 0 ? '#e08070' : '#bbada0'; rr(c, v.x - cs * 0.08, v.y - cs * 0.08, w + cs * 0.16, w + cs * 0.16, cs * 0.12); c.fill(); c.strokeStyle = SEATS[p.seat].c; c.lineWidth = v.small ? 4 : 8; c.stroke();
+      for (let i = 0; i < 16; i++) { const x = v.x + (i % 4) * cs, y = v.y + ((i / 4) | 0) * cs, val = p.g[i]; c.fillStyle = val === -1 ? '#6d5d4b' : val ? T48_COL[val] || '#3c3a32' : '#cdc1b4'; rr(c, x + cs * 0.06, y + cs * 0.06, cs * 0.88, cs * 0.88, cs * 0.1); c.fill(); if (val === -1) emoji(c, '🪨', x + cs / 2, y + cs / 2, cs * 0.55, 0); else if (val) { c.fillStyle = val <= 4 ? '#776e65' : '#fff'; c.font = `900 ${cs * (val >= 1000 ? 0.3 : val >= 100 ? 0.38 : 0.48)}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(val, x + cs / 2, y + cs / 2 + 2); } }
+      emoji(c, p.bot ? '🤖' : p.emo, v.x + w / 2 - (v.small ? 30 : 80), v.y + w + (v.small ? 30 : 60), v.small ? 30 : 50, 0); c.fillStyle = '#776e65'; c.font = `900 ${v.small ? 24 : 40}px ${FONT}`; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(p.pts, v.x + w / 2 - (v.small ? 10 : 40), v.y + w + (v.small ? 30 : 60));
+      if (!p.alive) { c.fillStyle = 'rgba(0,0,0,.5)'; c.fillRect(v.x, v.y, w, w); emoji(c, '💀', v.x + w / 2, v.y + w / 2, w * 0.4, 0); }
+      c.restore();
+    }
+  },
+});
+
+/* ---------- PUYO DUEL ---------- */
+const PY_W = 6, PY_H = 12, PY_COL = ['', '#ff4d4d', '#33c25a', '#3d7bff', '#ffd23d', '#b06bff'], PY_OPT = { maxCell: 120, smallTop: 330, smallCell: 22 };
+const PY_ROT = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+function pyCells(p) { const [dx, dy] = PY_ROT[p.r]; return [[p.x, p.y, p.a], [p.x + dx, p.y + dy, p.b]]; }
+function pyFits(b, cells) { return cells.every(([x, y]) => x >= 0 && x < PY_W && y < PY_H && (y < 0 || !b[y * PY_W + x])); }
+function pyFall(b) { let moved = false; for (let x = 0; x < PY_W; x++) { let w = PY_H - 1; for (let y = PY_H - 1; y >= 0; y--) { const v = b[y * PY_W + x]; if (v) { if (y !== w) { b[w * PY_W + x] = v; b[y * PY_W + x] = 0; moved = true; } w--; } } } return moved; }
+function pyGroups(b) { // groupes de 4+ ; renvoie les cases à éclater
+  const seen = new Array(b.length).fill(0), pop = new Set();
+  for (let i = 0; i < b.length; i++) { const v = b[i]; if (!v || v === 9 || seen[i]) continue; const g = [i], st = [i]; seen[i] = 1; while (st.length) { const j = st.pop(), x = j % PY_W, y = (j / PY_W) | 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + dx, Y = y + dy, k = Y * PY_W + X; if (X >= 0 && X < PY_W && Y >= 0 && Y < PY_H && !seen[k] && b[k] === v) { seen[k] = 1; g.push(k); st.push(k); } } } if (g.length >= 4) for (const k of g) { pop.add(k); const x = k % PY_W, y = (k / PY_W) | 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + dx, Y = y + dy, q = Y * PY_W + X; if (X >= 0 && X < PY_W && Y >= 0 && Y < PY_H && b[q] === 9) pop.add(q); } } }
+  return pop;
+}
+function pySim(b0) { const b = b0.slice(); let chain = 0, n = 0; pyFall(b); for (;;) { const P = pyGroups(b); if (!P.size) break; chain++; n += P.size; for (const k of P) b[k] = 0; pyFall(b); } return [b, chain, n]; }
+defGame({
+  id: 'puyo', name: 'Puyo duel', icon: '🫧', cat: 'modernes', min: 1, max: 4, humans: [1, 2], target: 2, input: 'raw', fixedView: true, noCorners: true,
+  grad: ['#ff6bd6', '#3a1a6b'],
+  tag: 'Combos de couleurs et déchets',
+  how: 'Des paires de bulles tombent. Glisse le doigt pour les déplacer, touche pour les tourner, glisse vite vers le bas pour les lâcher. 4 bulles de même couleur qui se touchent éclatent ; si leur chute en fait éclater d’autres, c’est une CHAÎNE ! Chaque chaîne envoie des bulles grises chez un adversaire (elles disparaissent quand des bulles éclatent à côté). Celui qui remplit sa colonne de départ est éliminé. Seul : tiens le plus longtemps possible. Clavier : flèches, ↑ pour tourner.',
+  init(st) { st.H = stretchH(40, 2.1); },
+  round(st) { st.drag = {}; st.t = 0; for (const p of st.players) { Object.assign(p, { b: new Array(PY_W * PY_H).fill(0), alive: 1, inc: 0, pts: 0, res: 0, chain: 0, fl: 0 }); p.nx = [ri(1, 4), ri(1, 4)]; this.spawn(st, p); } },
+  spawn(st, p) { p.pc = { x: 2, y: 0, r: 0, a: p.nx[0], b: p.nx[1] }; p.nx = [ri(1, 4), ri(1, 4)]; p.fall = 0; p.lock = 0; p._plan = null; if (!pyFits(p.b, pyCells(p.pc))) { p.alive = 0; fx('boom'); this.check(st); } },
+  check(st) { const al = st.players.filter((q) => q.alive); if (st.players.length === 1) { if (!al.length) { st.over = true; win(st, [], st.players[0].pts + ' points', 3.5); } return; } if (al.length <= 1) win(st, al.map((q) => q.seat), al.length ? pname(st, al[0].seat) + ' gagne le duel !' : 'Égalité', 2.6); },
+  views(st) { return wellViews(st, PY_W, PY_H, PY_OPT); },
+  try(p, dx, dr) { const q = Object.assign({}, p.pc, { x: p.pc.x + dx, r: (p.pc.r + dr) % 4 }); for (const k of dr ? [0, -1, 1] : [0]) { const q2 = Object.assign({}, q, { x: q.x + k }); if (pyFits(p.b, pyCells(q2))) { p.pc = q2; return true; } } return false; },
+  place(st, p) { for (const [x, y, v] of pyCells(p.pc)) if (y >= 0) p.b[y * PY_W + x] = v; p.pc = null; p.res = 0.15; p.chain = 0; fx('tick'); },
+  step(st, p) { // une étape de résolution (chute puis éclatement)
+    if (pyFall(p.b)) { p.res = 0.12; return; }
+    const P = pyGroups(p.b);
+    if (P.size) { p.chain++; const n = [...P].filter((k) => p.b[k] !== 9).length; for (const k of P) p.b[k] = 0; const gain = n * 10 * [1, 1, 8, 16, 32, 64, 96, 128][Math.min(7, p.chain)]; p.pts += gain; p.fl = 0.25; fx(p.chain > 1 ? 'good' : 'pop');
+      if (st.players.length > 1) { let send = Math.floor(gain / 70 * (1 + st.t / 45)); const cancel = Math.min(send, p.inc); p.inc -= cancel; send -= cancel; if (send) { const foes = st.players.filter((q) => q !== p && q.alive); if (foes.length) pick(foes).inc += send; } }
+      p.res = 0.35; return; }
+    // fin : déchets
+    if (p.inc) { const k = Math.min(p.inc, 18); p.inc -= k; const cols = shuffle([0, 1, 2, 3, 4, 5]); for (let i = 0; i < k; i++) { const x = cols[i % 6], y = [...Array(PY_H).keys()].reverse().find((yy) => !p.b[yy * PY_W + x]); if (y !== undefined && y >= 0) p.b[y * PY_W + x] = 9; } fx('bad'); }
+    p.res = 0; this.spawn(st, p);
+  },
+  botPlan(p) {
+    let best = null;
+    for (let r = 0; r < 4; r++) for (let x = 0; x < PY_W; x++) {
+      const q = { x, y: 0, r, a: p.pc.a, b: p.pc.b }; if (!pyFits(p.b, pyCells(q))) continue; while (pyFits(p.b, pyCells(Object.assign({}, q, { y: q.y + 1 })))) q.y++;
+      const b = p.b.slice(); for (const [cx, cy, v] of pyCells(q)) if (cy >= 0) b[cy * PY_W + cx] = v; const [b2, ch, n] = pySim(b);
+      let v = ch * ch * 30 + n * 2, h = 0; for (let i = 0; i < b2.length; i++) if (b2[i]) { h += PY_H - ((i / PY_W) | 0); const xx = i % PY_W, yy = (i / PY_W) | 0; if (xx < PY_W - 1 && b2[i] === b2[i + 1] && b2[i] !== 9) v += 3; if (yy < PY_H - 1 && b2[i] === b2[i + PY_W] && b2[i] !== 9) v += 3; }
+      v -= h * 0.35; if (b2[2] || b2[PY_W + 2]) v -= 500; v += rnd(0, [0, 25, 8, 1][p.bot]); if (!best || v > best.v) best = { x, r, v };
+    }
+    return best || { x: 2, r: 0 };
+  },
+  update(st, dt, pr, held, taps, sticks, flicks, touch, raw) {
+    if (!st.drag || st.phase !== 'play') return;
+    st.t += dt; const grav = Math.max(0.07, 0.6 - st.t * 0.006), V = this.views(st);
+    for (const ev of raw) {
+      if (ev.ty === 'kd') { const p = st.players[ev.seat >= 0 ? ev.seat : (V.find((v) => !v.small) || {}).s ?? 0]; if (!p || !p.alive || p.bot || !p.pc) continue; const a = String(ev.id).split(':')[1]; if (a === 'left') this.try(p, -1, 0); else if (a === 'right') this.try(p, 1, 0); else if (a === 'jump') this.try(p, 0, 1); else if (a === 'act') { while (pyFits(p.b, pyCells(Object.assign({}, p.pc, { y: p.pc.y + 1 })))) p.pc.y++; this.place(st, p); } continue; }
+      if (ev.ty === 'ku') continue; const key = ev.seat + ':' + ev.id;
+      if (ev.ty === 'd') { const v = ev.seat >= 0 ? { s: ev.seat, rot: 0, cs: wellBigCs(st, PY_W, PY_H, PY_OPT) } : V.find((w) => !w.small && ev.y >= w.area[1] && ev.y <= w.area[1] + w.area[3]); if (v) st.drag[key] = { s: v.s, x: ev.x, y: ev.y, t: st.t, mx: 0, my: 0, rot: v.rot, cs: v.cs * 1.1 }; }
+      else if (ev.ty === 'm') { const d = st.drag[key]; if (!d) continue; const p = st.players[d.s]; if (!p.alive || !p.pc) continue; let dx = ev.x - d.x, dy = ev.y - d.y; if (d.rot) { dx = -dx; dy = -dy; } while (dx - d.mx > d.cs) { d.mx += d.cs; this.try(p, 1, 0); } while (dx - d.mx < -d.cs) { d.mx -= d.cs; this.try(p, -1, 0); } while (dy - d.my > d.cs) { d.my += d.cs; const q = Object.assign({}, p.pc, { y: p.pc.y + 1 }); if (pyFits(p.b, pyCells(q))) p.pc = q; } }
+      else if (ev.ty === 'u') { const d = st.drag[key]; delete st.drag[key]; if (!d) continue; const p = st.players[d.s]; if (!p.alive || !p.pc) continue; let dx = ev.x - d.x, dy = ev.y - d.y; if (d.rot) { dx = -dx; dy = -dy; } const T = st.t - d.t; if (Math.abs(dx) < d.cs * 0.6 && Math.abs(dy) < d.cs * 0.6 && T < 0.35) { this.try(p, 0, 1); fx('flip'); } else if (dy > d.cs * 2.2 && T < 0.3 && dy > Math.abs(dx) * 1.5) { while (pyFits(p.b, pyCells(Object.assign({}, p.pc, { y: p.pc.y + 1 })))) p.pc.y++; this.place(st, p); } }
+    }
+    for (const p of st.players) {
+      if (!p.alive) continue; p.fl = Math.max(0, p.fl - dt);
+      if (st.players.length > 1 && st.t > 60) { p._mg = (p._mg || 0) + dt; if (p._mg > 15) { p._mg = 0; p.inc += 2; } } // temps limite : des bulles grises arrivent d'elles-mêmes
+      if (!p.pc) { p.res -= dt; if (p.res <= 0) this.step(st, p); if (st.phase !== 'play') return; continue; }
+      if (p.bot) { if (!p._plan) { p._plan = this.botPlan(p); p._mt = 0.3; } p._mt -= dt; if (p._mt <= 0) { p._mt = [0, 0.2, 0.12, 0.07][p.bot]; if (p.pc.r !== p._plan.r) { if (!this.try(p, 0, 1)) p._plan.r = p.pc.r; } else if (p.pc.x !== p._plan.x) { if (!this.try(p, Math.sign(p._plan.x - p.pc.x), 0)) p._plan.x = p.pc.x; } else { while (pyFits(p.b, pyCells(Object.assign({}, p.pc, { y: p.pc.y + 1 })))) p.pc.y++; this.place(st, p); continue; } } }
+      const q = Object.assign({}, p.pc, { y: p.pc.y + 1 });
+      if (pyFits(p.b, pyCells(q))) { p.lock = 0; p.fall += dt; if (p.fall >= grav) { p.fall = 0; p.pc = q; } } else { p.lock += dt; if (p.lock > 0.45) this.place(st, p); }
+    }
+  },
+  blob(c, x, y, cs, v, a) { c.globalAlpha = a || 1; if (v === 9) { c.fillStyle = '#c9c9d6'; c.beginPath(); c.arc(x + cs / 2, y + cs / 2, cs * 0.44, 0, TAU); c.fill(); c.globalAlpha = 1; return; } const g = c.createRadialGradient(x + cs * 0.35, y + cs * 0.32, cs * 0.05, x + cs / 2, y + cs / 2, cs * 0.5); g.addColorStop(0, '#fff'); g.addColorStop(0.3, PY_COL[v]); g.addColorStop(1, PY_COL[v]); c.fillStyle = g; c.beginPath(); c.arc(x + cs / 2, y + cs / 2, cs * 0.46, 0, TAU); c.fill(); if (cs > 30) { c.fillStyle = '#222'; c.beginPath(); c.arc(x + cs * 0.36, y + cs * 0.45, cs * 0.06, 0, TAU); c.arc(x + cs * 0.64, y + cs * 0.45, cs * 0.06, 0, TAU); c.fill(); } c.globalAlpha = 1; },
+  draw(c, st) {
+    const H = st.H || 1000, g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#3a1a6b'); g.addColorStop(1, '#14082a'); c.fillStyle = g; c.fillRect(0, 0, 1000, Math.max(1000, H)); if (!st.drag) return;
+    for (const v of this.views(st)) {
+      const p = st.players[v.s], cs = v.cs, w = cs * PY_W, h = cs * PY_H; c.save(); if (v.rot) { c.translate(500, v.area[1] + v.area[3] / 2); c.rotate(v.rot); c.translate(-500, -(v.area[1] + v.area[3] / 2)); }
+      c.fillStyle = 'rgba(0,0,0,.45)'; rr(c, v.x - 6, v.y - 6, w + 12, h + 12, 12); c.fill(); c.strokeStyle = SEATS[p.seat].c; c.lineWidth = v.small ? 3 : 6; c.stroke();
+      c.fillStyle = 'rgba(255,80,80,.18)'; c.fillRect(v.x + 2 * cs, v.y, cs, cs);
+      for (let i = 0; i < PY_W * PY_H; i++) if (p.b[i]) this.blob(c, v.x + (i % PY_W) * cs, v.y + ((i / PY_W) | 0) * cs, cs, p.b[i]);
+      if (p.pc) for (const [x, y, val] of pyCells(p.pc)) if (y >= 0) this.blob(c, v.x + x * cs, v.y + y * cs, cs, val);
+      if (p.fl > 0) { c.fillStyle = `rgba(255,255,255,${p.fl * 1.5})`; c.fillRect(v.x, v.y, w, h); }
+      if (p.inc) { c.fillStyle = '#c9c9d6'; c.font = `900 ${v.small ? 18 : 28}px ${FONT}`; c.textAlign = 'center'; c.fillText('⚪×' + p.inc, v.x + w / 2, v.y - (v.small ? 12 : 22)); }
+      if (!v.small) { const q = cs * 0.6; c.fillStyle = 'rgba(0,0,0,.35)'; rr(c, v.x + w + 20, v.y, q + 20, q * 2 + 20, 10); c.fill(); this.blob(c, v.x + w + 30, v.y + 10, q, p.nx[1]); this.blob(c, v.x + w + 30, v.y + 10 + q, q, p.nx[0]); }
+      emoji(c, p.bot ? '🤖' : p.emo, v.x + w / 2, v.y + h + (v.small ? 22 : 40), v.small ? 26 : 44, 0); c.fillStyle = '#fff'; c.font = `900 ${v.small ? 18 : 30}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(p.pts, v.x + w / 2, v.y + h + (v.small ? 46 : 84));
+      if (p.chain > 1 && p.res > 0) { c.fillStyle = '#ffe08a'; c.font = `900 ${v.small ? 20 : 48}px ${FONT}`; c.fillText(p.chain + ' chaînes !', v.x + w / 2, v.y + h / 2); }
+      if (!p.alive) { c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(v.x, v.y, w, h); emoji(c, '💀', v.x + w / 2, v.y + h / 2, v.small ? 50 : 120, 0); }
+      c.restore();
+    }
+  },
+});
+
+/* ---------- JUNGLE SPEED ---------- */
+const JS_SH = ['●', '■', '▲', '◆', '✚', '★', '⬟', '⬢'], JS_CL = ['#e74c3c', '#f1c40f', '#2ecc71', '#3498db'];
+function jsCard(c, x, y, s, cd, rot) {
+  c.save(); c.translate(x, y); c.rotate(rot || 0); c.fillStyle = 'rgba(0,0,0,.3)'; c.beginPath(); c.arc(4, 6, s, 0, TAU); c.fill(); c.fillStyle = '#fdf6e3'; c.beginPath(); c.arc(0, 0, s, 0, TAU); c.fill();
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  if (cd.sp === 'in') { c.font = `${s}px ${FONT}`; c.fillText('➡️', -s * 0.45, 0); c.fillText('⬅️', s * 0.45, 0); }
+  else if (cd.sp === 'col') { JS_CL.forEach((col, i) => { c.fillStyle = col; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, s * 0.8, i * Math.PI / 2, (i + 1) * Math.PI / 2); c.fill(); }); }
+  else { c.fillStyle = JS_CL[cd.c]; c.font = `900 ${s * 1.2}px ${FONT}`; c.fillText(JS_SH[cd.h], 0, s * 0.05); }
+  c.restore();
+}
+defGame({
+  id: 'jungle', name: 'Jungle Speed', icon: '🗿', cat: 'reflexes', min: 2, max: 4, target: 2,
+  grad: ['#27ae60', '#0b3d20'],
+  tag: 'Attrape le totem le premier !',
+  how: 'Chacun retourne à son tour la carte du dessus de son paquet. Dès que TA carte visible a le même symbole que celle d’un autre joueur (la couleur ne compte pas !), c’est un duel : appuie sur ton bouton pour attraper le totem. Le gagnant donne sa pile visible au perdant, qui reprend aussi la sienne. Attraper pour rien = tu ramasses toutes les piles visibles ! Carte ➡️⬅️ : tout le monde attrape, le plus rapide pose sa pile au centre. Carte 4 couleurs : jusqu’à la prochaine, on compare les COULEURS. Le premier sans carte gagne.',
+  init(st) { st.H = stretchH(); },
+  round(st) {
+    const deck = []; for (let h = 0; h < 8; h++) for (let c = 0; c < 4; c++) deck.push({ h, c }, { h, c }); for (let i = 0; i < 3; i++) deck.push({ sp: 'in' }, { sp: 'col' }); shuffle(deck);
+    st.order = plOrder(st); st.players.forEach((p) => { p.h = []; p.rv = []; p.fb = null; }); deck.forEach((cd, i) => st.players[st.order[i % st.order.length]].h.push(cd));
+    st.pot = []; st.turn = st.order[0]; st.tick = 1.2; st.mode = 'shape'; st.allin = false; st.t = 0; st.lock = 0;
+  },
+  top(p) { return p.rv[p.rv.length - 1]; },
+  match(st, a, b) { if (!a || !b || a.sp || b.sp) return false; return st.mode === 'col' ? a.c === b.c : a.h === b.h; },
+  duels(st) { const o = st.order, out = []; for (let i = 0; i < o.length; i++) for (let j = i + 1; j < o.length; j++) if (this.match(st, this.top(st.players[o[i]]), this.top(st.players[o[j]]))) out.push([o[i], o[j]]); return out; },
+  grab(st, s) {
+    const p = st.players[s];
+    if (st.allin) { st.pot.push(...p.rv); p.rv = []; st.allin = false; p.fb = { txt: 'Pile au centre !', t: 1.3 }; fx('good'); st.lock = 0.8; return this.checkWin(st); }
+    const ds = this.duels(st).filter((d) => d.includes(s));
+    if (ds.length) { for (const d of ds) { const L = st.players[d[0] === s ? d[1] : d[0]]; L.h.push(...shuffle(p.rv.concat(L.rv, st.pot))); p.rv = []; L.rv = []; st.pot = []; L.fb = { txt: 'Perdu le duel', t: 1.3 }; } p.fb = { txt: 'Totem ! 🗿', t: 1.3 }; fx('big'); st.turn = s; st.lock = 0.9; return this.checkWin(st); }
+    // erreur : il ramasse toutes les piles visibles
+    for (const q of st.players) { if (q !== p) { p.h.push(...q.rv); q.rv = []; } } p.h.push(...p.rv, ...st.pot); p.rv = []; st.pot = []; shuffle(p.h); p.fb = { txt: 'Raté ! Il ramasse tout', t: 1.5 }; fx('bad'); st.lock = 0.9; return false;
+  },
+  checkWin(st) { const w = st.players.find((q) => !q.h.length && !q.rv.length); if (w) { win(st, [w.seat], pname(st, w.seat) + ' n’a plus de cartes !', 2.8); return true; } return false; },
+  update(st, dt, pr) {
+    if (!st.order || st.phase !== 'play') return;
+    st.t += dt; st.lock = Math.max(0, st.lock - dt);
+    for (const p of st.players) if (p.fb) { p.fb.t -= dt; if (p.fb.t <= 0) p.fb = null; }
+    const ds = this.duels(st), hot = new Set(ds.flat());
+    for (const p of st.players) if (p.bot && st.lock <= 0) {
+      if ((hot.has(p.seat) || st.allin) && p._rt === undefined) p._rt = rnd(...[[0, 0], [0.8, 1.4], [0.55, 0.9], [0.35, 0.6]][p.bot]);
+      if (p._rt !== undefined) { p._rt -= dt; if (p._rt <= 0) { p._rt = undefined; if (hot.has(p.seat) || st.allin) pr.push(p.seat); } }
+    }
+    if (st.lock <= 0) for (const s of pr) { if (!st.players[s]) continue; if (this.grab(st, s)) return; for (const q of st.players) q._rt = undefined; break; }
+    if (st.lock > 0) return;
+    st.tick -= dt; if (st.tick > 0) return; st.tick = Math.max(0.75, 1.3 - st.t * 0.004);
+    if ((ds.length || st.allin) && (st.wait = (st.wait || 0) + 0.4) < 4) { st.tick = 0.4; return; } // on laisse le temps de régler le duel
+    st.wait = 0; st.allin = false;
+    let cur = st.players[st.turn], k = 0; while (!cur.h.length && k++ < 5) { st.turn = st.order[(st.order.indexOf(st.turn) + 1) % st.order.length]; cur = st.players[st.turn]; }
+    if (!cur.h.length) { if (this.checkWin(st)) return; return; }
+    const cd = cur.h.shift(); cur.rv.push(cd); fx('flip');
+    if (cd.sp === 'in') { st.allin = true; } else if (cd.sp === 'col') st.mode = 'col'; else if (st.mode === 'col' && this.top(cur) && Math.random() < 0) st.mode = 'shape';
+    if (cd.sp === 'col') st.colT = 3; else if (st.mode === 'col') { st.colT = (st.colT || 0) - 1; if (st.colT <= 0) st.mode = 'shape'; }
+    for (const q of st.players) { q._rt = undefined; if (q.bot && !cd.sp && Math.random() < [0, 0.025, 0.01, 0][q.bot]) q._rt = rnd(0.5, 0.9); }
+    st.turn = st.order[(st.order.indexOf(st.turn) + 1) % st.order.length];
+  },
+  draw(c, st) {
+    bgGrad(c, '#2e7d32', '#0b2a10'); const H = st.H || 1000; if (!st.order) return;
+    c.fillStyle = '#8d6e63'; c.beginPath(); c.ellipse(500, H / 2 + 40, 70, 22, 0, 0, TAU); c.fill(); emoji(c, '🗿', 500, H / 2, 110, 0);
+    if (st.pot.length) { c.fillStyle = '#fff'; c.font = `800 24px ${FONT}`; c.textAlign = 'center'; c.fillText('Centre : ' + st.pot.length, 500, H / 2 + 90); }
+    if (st.mode === 'col') say(c, '🎨 On compare les COULEURS', -180, 30, '#ffe08a', { single: true });
+    if (st.allin) say(c, '➡️⬅️ TOUT LE MONDE ATTRAPE !', 180, 34, '#fff', { single: true, box: 'rgba(200,0,0,.6)' });
+    for (const p of st.players) {
+      const [x, y] = anchorH(st, p.seat, 0.32), [tx, ty] = anchorH(st, p.seat, 0.13), cd = this.top(p);
+      if (cd) jsCard(c, x, y, 95, cd, viewRot(p.seat)); else { c.strokeStyle = 'rgba(255,255,255,.3)'; c.lineWidth = 4; c.setLineDash([10, 8]); c.beginPath(); c.arc(x, y, 95, 0, TAU); c.stroke(); c.setLineDash([]); }
+      c.fillStyle = p.seat === st.turn ? SEATS[p.seat].c : 'rgba(0,0,0,.4)'; c.beginPath(); c.arc(tx, ty, 52, 0, TAU); c.fill();
+      c.save(); c.translate(tx, ty); c.rotate(viewRot(p.seat)); c.fillStyle = '#fff'; c.font = `900 26px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('🂠' + p.h.length, 0, -8); c.font = `800 20px ${FONT}`; c.fillText('vis. ' + p.rv.length, 0, 20); c.restore();
+      if (p.fb) seatText(c, p, 0.52, p.fb.txt, 30, '#ffe08a');
+    }
+  },
+});
+
+'use strict';
+/* ===== Sudoku, Mots croisés express, Super Run, Tirs au but ===== */
+
+/* ---------- course de casse-têtes : outils communs ---------- */
+function pzViewSeat(st) { if (E.mode !== 'local') return E.mySeat; const h = st.players.find((p) => !p.bot); return h ? h.seat : -1; }
+function pzBots(st, dt, total, done) { // les robots « avancent » dans leur grille
+  for (const p of st.players) { if (!p.bot || p.fin) continue; p._t = (p._t ?? rnd(2, 4)) - dt; if (p._t <= 0) { p._t = rnd(...[[0, 0], [7, 13], [4.5, 8], [2.8, 5]][p.bot]); p.prog = Math.min(total, (p.prog || 0) + 1); if (p.prog >= total) done(p); } }
+}
+function pzBar(c, st, total, prog) {
+  const n = st.players.length; if (n < 2) return;
+  st.players.forEach((p, i) => { const w = 940 / n, x = 30 + i * w, k = clamp(prog(p) / total, 0, 1); c.fillStyle = 'rgba(0,0,0,.35)'; rr(c, x + 4, 30, w - 8, 70, 20); c.fill(); c.fillStyle = SEATS[p.seat].c; rr(c, x + 4, 30, (w - 8) * k, 70, 20); c.fill(); emoji(c, p.bot ? '🤖' : p.emo, x + 34, 65, 34, 0); c.fillStyle = '#fff'; c.font = `900 26px ${FONT}`; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(Math.round(k * 100) + ' %', x + 62, 66); });
+}
+
+/* ---------- SUDOKU ---------- */
+function sdCands(g, i) { const r = (i / 9) | 0, c = i % 9, br = r - (r % 3), bc = c - (c % 3), used = new Set(); for (let k = 0; k < 9; k++) { used.add(g[r * 9 + k]); used.add(g[k * 9 + c]); used.add(g[(br + ((k / 3) | 0)) * 9 + bc + (k % 3)]); } const o = []; for (let v = 1; v <= 9; v++) if (!used.has(v)) o.push(v); return o; }
+function sdSolve(g, limit, rand) { // nombre de solutions (jusqu'à limit) ; remplit g avec la première
+  let best = -1, bc = null; for (let i = 0; i < 81; i++) if (!g[i]) { const cs = sdCands(g, i); if (!cs.length) return 0; if (!bc || cs.length < bc.length) { best = i; bc = cs; if (cs.length === 1) break; } }
+  if (best < 0) return 1; let n = 0; if (rand) shuffle(bc);
+  for (const v of bc) { g[best] = v; n += sdSolve(g, limit - n, rand); if (n >= limit) { if (limit === 1) return n; break; } } if (n === 0 || limit > 1) g[best] = 0; return n;
+}
+function sdMake(clues) {
+  const sol = new Array(81).fill(0); sdSolve(sol, 1, true);
+  const g = sol.slice(); let filled = 81;
+  for (const i of shuffle([...Array(81).keys()])) { if (filled <= clues) break; const v = g[i]; g[i] = 0; const t = g.slice(); if (sdSolve(t, 2, false) !== 1) g[i] = v; else filled--; }
+  return { g, sol };
+}
+defGame({
+  id: 'sudoku', name: 'Sudoku', icon: '🔢', cat: 'strategie', min: 1, max: 4, humans: [1, 1], target: 1e9, input: 'tap', fixedView: true, noCorners: true,
+  grad: ['#5c6bc0', '#1a237e'],
+  tag: 'Seul, ou en course en ligne',
+  how: 'Remplis la grille : chaque ligne, chaque colonne et chaque carré de 3×3 doit contenir les chiffres de 1 à 9, une seule fois. Touche une case, puis un chiffre en bas. Les erreurs s’affichent en rouge. À plusieurs (en ligne ou contre des robots), c’est une course : le premier qui complète sa grille gagne !',
+  init(st) { st.H = stretchH(40, 2); st.lv = 0; },
+  round(st) { const P = sdMake([34, 30, 27][st.lv % 3]); st.g0 = P.g; st.sol = P.sol; st.ps = {}; for (const p of st.players) { st.ps[p.seat] = { u: P.g.slice(), err: 0, sel: -1 }; p.prog = 0; p.fin = 0; } st.t = 0; st.total = P.g.filter((v) => !v).length; },
+  geo(st) { const cs = 106, y0 = 150; return { cs, x0: 500 - cs * 4.5, y0, py: y0 + cs * 9 + 40 }; },
+  finish(st, p) { p.fin = 1; if (st.players.length === 1) { st.over = true; win(st, [p.seat], '🏆 Grille finie en ' + Math.floor(st.t / 60) + ' min ' + Math.floor(st.t % 60) + ' s', 4); } else { st.over = true; win(st, [p.seat], pname(st, p.seat) + ' finit sa grille en premier !', 4); } },
+  update(st, dt, pr, held, taps) {
+    if (!st.ps || st.phase !== 'play') return;
+    st.t += dt; pzBots(st, dt, st.total, (p) => this.finish(st, p)); if (st.phase !== 'play') return;
+    const G = this.geo(st);
+    for (const t of taps) {
+      const s = t.seat >= 0 ? t.seat : pzViewSeat(st), P = st.ps[s], p = st.players[s]; if (!P || p.bot) continue;
+      const cx = Math.floor((t.x - G.x0) / G.cs), cy = Math.floor((t.y - G.y0) / G.cs);
+      if (cx >= 0 && cy >= 0 && cx < 9 && cy < 9) { P.sel = cy * 9 + cx; fx('tap'); continue; }
+      for (let k = 0; k < 10; k++) { const bx = 30 + (k % 5) * 190, by = G.py + ((k / 5) | 0) * 140; if (t.x > bx && t.x < bx + 175 && t.y > by && t.y < by + 125 && P.sel >= 0 && !st.g0[P.sel]) {
+        const v = k === 9 ? 0 : k + 1; P.u[P.sel] = v; if (v && v !== st.sol[P.sel]) { P.err++; fx('bad'); } else fx('pop');
+        p.prog = P.u.filter((x, i) => !st.g0[i] && x === st.sol[i]).length; if (p.prog >= st.total) this.finish(st, p); return; } }
+    }
+  },
+  draw(c, st) {
+    const H = st.H || 1000; c.fillStyle = '#f5f3ec'; c.fillRect(0, 0, 1000, Math.max(1000, H)); if (!st.ps) return;
+    const vs = pzViewSeat(st), P = st.ps[vs], G = this.geo(st), cs = G.cs;
+    pzBar(c, st, st.total, (p) => p.prog || 0);
+    if (!P) return;
+    const sv = P.sel >= 0 ? P.u[P.sel] : 0;
+    for (let i = 0; i < 81; i++) {
+      const r = (i / 9) | 0, k = i % 9, x = G.x0 + k * cs, y = G.y0 + r * cs, sr = (P.sel / 9) | 0, sc = P.sel % 9, rel = P.sel >= 0 && (r === sr || k === sc || ((r / 3) | 0) === ((sr / 3) | 0) && ((k / 3) | 0) === ((sc / 3) | 0));
+      c.fillStyle = i === P.sel ? '#ffe08a' : sv && P.u[i] === sv ? '#ffd0a8' : rel ? '#e6ecf7' : '#fff'; c.fillRect(x, y, cs, cs);
+      const v = P.u[i]; if (v) { c.fillStyle = st.g0[i] ? '#1a237e' : v !== st.sol[i] ? '#e53935' : '#3f7fd8'; c.font = `${st.g0[i] ? 900 : 700} ${cs * 0.55}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(v, x + cs / 2, y + cs / 2 + 3); }
+    }
+    for (let k = 0; k <= 9; k++) { c.strokeStyle = '#1a237e'; c.lineWidth = k % 3 ? 1.5 : 5; c.beginPath(); c.moveTo(G.x0 + k * cs, G.y0); c.lineTo(G.x0 + k * cs, G.y0 + 9 * cs); c.moveTo(G.x0, G.y0 + k * cs); c.lineTo(G.x0 + 9 * cs, G.y0 + k * cs); c.stroke(); }
+    for (let k = 0; k < 10; k++) { const left = 9 - P.u.filter((x, i) => x === k + 1 && x === st.sol[i]).length; cBtn(c, { x: 30 + (k % 5) * 190, y: G.py + ((k / 5) | 0) * 140, w: 175, h: 125, label: k === 9 ? '⌫' : String(k + 1), fs: 54, col: k === 9 ? '#cfd6e0' : left <= 0 ? '#e0e0e0' : '#ffd84a' }); }
+    c.fillStyle = '#555'; c.font = `800 30px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('⏱ ' + Math.floor(st.t / 60) + ':' + String(Math.floor(st.t % 60)).padStart(2, '0') + '   ·   erreurs : ' + P.err, 500, G.py + 310);
+  },
+});
+
+/* ---------- MOTS CROISÉS EXPRESS ---------- */
+const MC_DICO = 'CHAT:Animal qui miaule|CHIEN:Meilleur ami de l’homme|SOLEIL:Il brille le jour|LUNE:Elle éclaire la nuit|POMME:Fruit croqué par Blanche-Neige|BANANE:Fruit jaune des singes|ECOLE:On y apprend à lire|LIVRE:On le lit page après page|MAISON:On y habite|VOITURE:Elle roule sur la route|VELO:Deux roues et des pédales|AVION:Il vole avec des passagers|BATEAU:Il flotte sur l’eau|TRAIN:Il roule sur des rails|PIANO:Touches noires et blanches|GUITARE:Instrument à six cordes|TAMBOUR:On tape dessus en rythme|NEIGE:Flocons blancs de l’hiver|PLUIE:Elle tombe des nuages|NUAGE:Il cache le soleil|OCEAN:Immense étendue d’eau salée|RIVIERE:Cours d’eau|MONTAGNE:Les Alpes en sont pleines|FORET:Beaucoup d’arbres ensemble|ARBRE:Il a des racines et des branches|FLEUR:La rose en est une|ABEILLE:Elle fait le miel|PAPILLON:Ancienne chenille|LAPIN:Il adore les carottes|CHEVAL:On le monte au galop|VACHE:Elle donne du lait|COCHON:Il fait groin groin|MOUTON:Il donne de la laine|POULE:Elle pond des œufs|CANARD:Il fait coin coin|LION:Roi de la savane|TIGRE:Grand félin rayé|ELEPHANT:Il a une trompe|GIRAFE:Animal au très long cou|SINGE:Il grimpe aux arbres|SERPENT:Il rampe et siffle|TORTUE:Elle porte sa maison|REQUIN:Poisson aux dents redoutables|BALEINE:Le plus grand animal marin|DAUPHIN:Mammifère marin joueur|PIZZA:Spécialité italienne ronde|GATEAU:On souffle les bougies dessus|FROMAGE:Le camembert en est un|PAIN:La baguette en est un|BEURRE:On l’étale sur la tartine|CAFE:Boisson noire du matin|LAIT:Boisson blanche|SUCRE:Il adoucit le café|CHOCOLAT:Friandise au cacao|FRAISE:Fruit rouge du printemps|CERISE:Petit fruit rouge à noyau|ORANGE:Fruit et couleur|CITRON:Fruit jaune et acide|TOMATE:Rouge, dans la ratatouille|CAROTTE:Légume orange|SALADE:Feuilles vertes en vinaigrette|SOUPE:On la mange chaude à la cuillère|HIVER:Saison froide|NOEL:Fête du 25 décembre|ROI:Il porte une couronne|REINE:Épouse du roi|CHATEAU:Demeure du roi|PIRATE:Il cherche des trésors|TRESOR:Coffre plein d’or|ROBOT:Machine qui imite l’humain|FUSEE:Elle part dans l’espace|ETOILE:Elle brille dans le ciel nocturne|PLANETE:La Terre en est une|MER:La Méditerranée en est une|PLAGE:Sable au bord de l’eau|SABLE:Grains de la plage|VAGUE:La mer en fait|ILE:Terre entourée d’eau|PONT:Il enjambe la rivière|ROUTE:Les voitures y roulent|VILLE:Paris en est une|PARIS:Capitale de la France|ROME:Capitale de l’Italie|FRANCE:Pays de la tour Eiffel|JOUET:Cadeau d’enfant|BALLON:On joue au foot avec|DOMINO:Pièce à points|HORLOGE:Elle donne l’heure|LAMPE:Elle éclaire la pièce|CHAISE:On s’assoit dessus|TABLE:On mange dessus|LIT:On dort dedans|PORTE:On l’ouvre pour entrer|FENETRE:On regarde dehors à travers|CLE:Elle ouvre la serrure|STYLO:On écrit avec|CRAYON:Il se taille|GOMME:Elle efface|CAHIER:On écrit dedans à l’école|MUSIQUE:Art des sons|DANSE:On la fait en rythme|CHANSON:Elle a des couplets|FILM:On le regarde au cinéma|JARDIN:On y plante des légumes|NID:Maison de l’oiseau|OEUF:La poule le pond|LOUP:Il hurle à la lune|OURS:Il raffole du miel|RENARD:Animal rusé au pelage roux|HIBOU:Oiseau de nuit|ZEBRE:Cheval rayé|KOALA:Il mange de l’eucalyptus|PINGOUIN:Oiseau en smoking|FOOT:Sport du ballon rond|TENNIS:Sport de raquette|SKI:Sport de glisse sur neige|PISCINE:On y nage|VACANCES:Pas d’école !|CADEAU:On le déballe|BOUGIE:Elle brûle sur le gâteau|SORCIERE:Elle vole sur un balai|FANTOME:Il fait bouh|DRAGON:Il crache du feu|FEE:Elle a une baguette magique|NUIT:Le contraire du jour|MATIN:Début de la journée|SOIR:Fin de la journée|ARGENT:On paie avec|TELEPHONE:On appelle avec|ORDINATEUR:On y tape au clavier|RADIO:On l’écoute|CIRQUE:Clowns et acrobates|CLOWN:Il a un nez rouge|MAGIE:Tours de passe-passe'.split('|').map((x) => x.split(':'));
+function mcMake() {
+  const W = 11, H = 13, G = new Array(W * H).fill(''), words = [], pool = shuffle(MC_DICO.filter(([w]) => w.length >= 3 && w.length <= 9));
+  const at = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? null : G[y * W + x]);
+  const fit = (w, x, y, d) => { // d : 0 horizontal, 1 vertical
+    const dx = d ? 0 : 1, dy = d ? 1 : 0; let cross = 0;
+    if (at(x - dx, y - dy) || at(x + dx * w.length, y + dy * w.length)) return -1;
+    for (let i = 0; i < w.length; i++) { const X = x + dx * i, Y = y + dy * i, v = at(X, Y); if (v === null) return -1; if (v) { if (v !== w[i]) return -1; cross++; } else if (at(X + dy, Y + dx) || at(X - dy, Y - dx)) return -1; }
+    return cross;
+  };
+  const put = (w, x, y, d, clue) => { for (let i = 0; i < w.length; i++) G[(y + (d ? i : 0)) * W + x + (d ? 0 : i)] = w[i]; words.push({ w, x, y, d, clue }); };
+  const first = pool.find(([w]) => w.length >= 6 && w.length <= 9); put(first[0], Math.floor((W - first[0].length) / 2), 5, 0, first[1]);
+  for (const [w, clue] of pool) {
+    if (words.length >= 10) break; if (words.some((o) => o.w === w)) continue;
+    let best = null; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) for (const d of [0, 1]) { const f = fit(w, x, y, d); if (f > 0 && (!best || f > best.f || (f === best.f && Math.random() < 0.3))) best = { x, y, d, f }; }
+    if (best) put(w, best.x, best.y, best.d, clue);
+  }
+  // numérotation
+  const starts = [...new Set(words.map((o) => o.y * W + o.x))].sort((a, b) => a - b); words.forEach((o) => (o.n = starts.indexOf(o.y * W + o.x) + 1)); words.sort((a, b) => a.n - b.n || a.d - b.d);
+  return { W, H, G, words, total: G.filter((v) => v).length };
+}
+const MC_KEYS = ['AZERTYUIOP', 'QSDFGHJKLM', 'WXCVBN⌫'];
+defGame({
+  id: 'motscroises', name: 'Mots croisés express', icon: '✏️', cat: 'strategie', min: 1, max: 4, humans: [1, 1], target: 1e9, input: 'tap', fixedView: true, noCorners: true,
+  grad: ['#26a69a', '#004d40'],
+  tag: 'Une grille neuve à chaque partie',
+  how: 'Une petite grille de mots croisés est fabriquée à chaque partie. Touche une case : la définition du mot s’affiche ; touche-la encore pour passer du mot horizontal au mot vertical. Tape les lettres avec le clavier en bas (pas d’accents). Les mauvaises lettres s’affichent en rouge. À plusieurs, en ligne ou contre des robots : le premier qui remplit sa grille gagne !',
+  init(st) { st.H = stretchH(40, 2); },
+  round(st) { st.P = mcMake(); st.ps = {}; for (const p of st.players) { st.ps[p.seat] = { u: st.P.G.map(() => ''), sel: -1, d: 0 }; p.prog = 0; p.fin = 0; } st.t = 0; },
+  geo(st) { const P = st.P, cs = Math.min(84, 940 / P.W, ((st.H || 1000) - 760) / P.H); return { cs, x0: 500 - (cs * P.W) / 2, y0: 130 }; },
+  wordAt(st, i, d) { const P = st.P, x = i % P.W, y = (i / P.W) | 0; return P.words.find((o) => o.d === d && (d ? o.x === x && y >= o.y && y < o.y + o.w.length : o.y === y && x >= o.x && x < o.x + o.w.length)); },
+  finish(st, p) { p.fin = 1; st.over = true; win(st, [p.seat], st.players.length === 1 ? '🏆 Grille finie en ' + Math.floor(st.t) + ' s !' : pname(st, p.seat) + ' remplit sa grille en premier !', 4); },
+  type(st, s, ch) {
+    const S = st.ps[s], P = st.P, p = st.players[s]; if (S.sel < 0) return; const w = this.wordAt(st, S.sel, S.d) || this.wordAt(st, S.sel, 1 - S.d); if (!w) return; S.d = w.d;
+    const step = (k) => { const x = S.sel % P.W + (w.d ? 0 : k), y = ((S.sel / P.W) | 0) + (w.d ? k : 0), j = y * P.W + x; if (x >= w.x && y >= w.y && (w.d ? y < w.y + w.w.length : x < w.x + w.w.length)) S.sel = j; };
+    if (ch === '⌫') { if (!S.u[S.sel]) step(-1); S.u[S.sel] = ''; fx('tap'); }
+    else { S.u[S.sel] = ch; fx(ch === P.G[S.sel] ? 'pop' : 'bad'); step(1); }
+    p.prog = S.u.filter((v, i) => v && v === P.G[i]).length; if (p.prog >= P.total) this.finish(st, p);
+  },
+  kbRect(st, r, k) { const H = st.H || 1000, row = MC_KEYS[r], kw = r === 2 ? 118 : 94, x0 = 500 - (row.length * kw) / 2; return [x0 + k * kw + 3, H - 330 + r * 105, kw - 6, 95]; },
+  update(st, dt, pr, held, taps) {
+    if (!st.P || st.phase !== 'play') return;
+    st.t += dt; pzBots(st, dt, st.P.total, (p) => this.finish(st, p)); if (st.phase !== 'play') return;
+    const G = this.geo(st), P = st.P;
+    for (const t of taps) {
+      const s = t.seat >= 0 ? t.seat : pzViewSeat(st), S = st.ps[s]; if (!S || st.players[s].bot) continue;
+      const cx = Math.floor((t.x - G.x0) / G.cs), cy = Math.floor((t.y - G.y0) / G.cs);
+      if (cx >= 0 && cy >= 0 && cx < P.W && cy < P.H && P.G[cy * P.W + cx]) { const i = cy * P.W + cx; if (S.sel === i) S.d = 1 - S.d; else { S.sel = i; if (!this.wordAt(st, i, S.d)) S.d = 1 - S.d; } fx('tap'); return; }
+      for (let r = 0; r < 3; r++) for (let k = 0; k < MC_KEYS[r].length; k++) { const [x, y, w, h] = this.kbRect(st, r, k); if (t.x > x && t.x < x + w && t.y > y && t.y < y + h) { this.type(st, s, MC_KEYS[r][k]); return; } }
+    }
+  },
+  draw(c, st) {
+    const H = st.H || 1000; c.fillStyle = '#eef6f4'; c.fillRect(0, 0, 1000, Math.max(1000, H)); if (!st.P) return;
+    const P = st.P, G = this.geo(st), cs = G.cs, vs = pzViewSeat(st), S = st.ps[vs];
+    pzBar(c, st, P.total, (p) => p.prog || 0); if (!S) return;
+    const cur = S.sel >= 0 ? this.wordAt(st, S.sel, S.d) || this.wordAt(st, S.sel, 1 - S.d) : null;
+    for (let i = 0; i < P.W * P.H; i++) {
+      const x = G.x0 + (i % P.W) * cs, y = G.y0 + ((i / P.W) | 0) * cs; if (!P.G[i]) continue;
+      const inCur = cur && (cur.d ? i % P.W === cur.x && ((i / P.W) | 0) >= cur.y && ((i / P.W) | 0) < cur.y + cur.w.length : ((i / P.W) | 0) === cur.y && i % P.W >= cur.x && i % P.W < cur.x + cur.w.length);
+      c.fillStyle = i === S.sel ? '#ffe08a' : inCur ? '#c8ece6' : '#fff'; c.fillRect(x, y, cs, cs); c.strokeStyle = '#00695c'; c.lineWidth = 2; c.strokeRect(x, y, cs, cs);
+      const w = P.words.find((o) => o.y * P.W + o.x === i); if (w) { c.fillStyle = '#00695c'; c.font = `800 ${cs * 0.26}px ${FONT}`; c.textAlign = 'left'; c.textBaseline = 'top'; c.fillText(w.n, x + 3, y + 2); }
+      if (S.u[i]) { c.fillStyle = S.u[i] === P.G[i] ? '#1a3d38' : '#e53935'; c.font = `900 ${cs * 0.6}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(S.u[i], x + cs / 2, y + cs / 2 + 3); }
+    }
+    const cy = G.y0 + P.H * cs + 20; c.fillStyle = '#00695c'; rr(c, 30, cy, 940, 110, 24); c.fill(); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    if (cur) { c.font = `900 30px ${FONT}`; c.fillText(cur.n + (cur.d ? ' ↓ ' : ' → ') + cur.clue, 500, cy + 42, 900); c.font = `800 24px ${FONT}`; c.fillText('(' + cur.w.length + ' lettres)', 500, cy + 82); } else { c.font = `800 28px ${FONT}`; c.fillText('Touche une case pour voir sa définition', 500, cy + 55); }
+    for (let r = 0; r < 3; r++) for (let k = 0; k < MC_KEYS[r].length; k++) { const [x, y, w, h] = this.kbRect(st, r, k); cBtn(c, { x, y, w, h, label: MC_KEYS[r][k], fs: 40, col: MC_KEYS[r][k] === '⌫' ? '#cfd6e0' : '#fff' }); }
+  },
+});
+
+/* ---------- SUPER RUN (plateformes à plusieurs) ---------- */
+const SR_T = 60, SR_ROWS = 15, SR_G = 2900;
+defGame({
+  id: 'superrun', name: 'Super Run', icon: '🏃', cat: 'modernes', min: 1, max: 4, target: 3, orient: 'landscape', board: [1600, 900], layout: 'full', fixedView: true,
+  grad: ['#5ec8ff', '#e84a3a'],
+  tag: 'La course de plateformes à plusieurs',
+  how: 'Tout le monde court sur le même parcours, l’écran suit le premier. Un seul bouton : touche pour sauter, garde appuyé pour sauter plus haut. Saute par-dessus les trous et les tuyaux, écrase les champignons en leur sautant dessus (les toucher de face te sonne), ramasse les pièces. Si tu tombes dans un trou ou si tu sors de l’écran par la gauche, tu perds une vie. Le dernier coureur encore en jeu gagne la manche. Seul : va le plus loin possible !',
+  round(st) {
+    st.col = {}; st.gen = 0; st.cam = 0; st.en = []; st.t = 0; st.seed = ri(1, 1e6); st._rs = st.seed;
+    for (let i = 0; i < 40; i++) this.genCol(st);
+    st.players.forEach((p, i) => Object.assign(p, { x: 200 + i * 60, y: 600, vx: 0, vy: 0, on: 0, jt: 0, stun: 0, inv: 0, lives: st.players.length === 1 ? 3 : 2, alive: 1, coins: 0, dist: 0, dead: 0 }));
+  },
+  rnd(st) { st._rs = (st._rs * 16807) % 2147483647; return st._rs / 2147483647; },
+  genCol(st) { // génère la colonne suivante par petits segments
+    const k = st.gen++, R = () => this.rnd(st);
+    if (!st.seg || st.seg.left <= 0) { const t = k < 12 ? 'flat' : ['flat', 'flat', 'gap', 'pipe', 'plat', 'stairs', 'coins', 'gap2'][Math.floor(R() * 8)]; st.seg = { t, left: { flat: 5, gap: 2 + Math.floor(R() * 2), gap2: 3, pipe: 4, plat: 6, stairs: 7, coins: 6 }[t], i: 0, h: 12 }; if (t === 'flat' && k >= 12 && R() < 0.5) st.en.push({ x: (k + 3) * SR_T, y: 12 * SR_T - 40, vx: -90, dead: 0 }); }
+    const S = st.seg, c = new Array(SR_ROWS).fill('.'), ground = (top) => { for (let y = top; y < SR_ROWS; y++) c[y] = 'G'; };
+    if (S.t === 'gap' || (S.t === 'gap2' && S.i === 1)) {} // trou
+    else if (S.t === 'gap2') { ground(12); }
+    else ground(12);
+    if (S.t === 'pipe' && (S.i === 1 || S.i === 2)) { c[10] = 'P'; c[11] = 'P'; if (R() < 0.4 && S.i === 1) c[9] = 'P'; }
+    if (S.t === 'plat' && S.i >= 1 && S.i <= 4) { c[8] = S.i === 2 ? 'Q' : 'B'; c[6] = S.i === 3 ? 'C' : '.'; if (S.i === 2) { for (let y = 12; y < SR_ROWS; y++) c[y] = '.'; } }
+    if (S.t === 'stairs') { const h = S.i < 4 ? S.i : 7 - S.i; for (let y = 12 - h; y < 12; y++) c[y] = 'G'; }
+    if (S.t === 'coins' && S.i >= 1 && S.i <= 4) c[9] = 'C';
+    if (S.t === 'gap' && S.i === 0) c[8] = 'C';
+    S.i++; S.left--; st.col[k] = c.join('');
+  },
+  tile(st, x, y) { const c = st.col[Math.floor(x / SR_T)]; if (!c) return '.'; const r = Math.floor(y / SR_T); return r < 0 || r >= SR_ROWS ? '.' : c[r]; },
+  solid(t) { return t === 'G' || t === 'B' || t === 'P' || t === 'Q'; },
+  kill(st, p, why) {
+    p.lives--; p.dead = 1; fx('fall'); p.fb = { txt: why, t: 1.2 };
+    if (p.lives <= 0) { p.alive = 0; const al = st.players.filter((q) => q.alive); if (st.players.length === 1) { st.over = true; win(st, [], Math.floor(p.dist / SR_T) + ' m · ' + p.coins + ' pièces', 3.5); return; } if (al.length <= 1) { win(st, al.map((q) => q.seat), al.length ? pname(st, al[0].seat) + ' est le dernier coureur !' : 'Égalité', 2.8); } return; }
+    // réapparition au milieu de l'écran, au-dessus du sol
+    let x = st.cam + 700; for (let k = 0; k < 20; k++) { const c = st.col[Math.floor(x / SR_T)]; if (c && c[12] === 'G') break; x += SR_T; }
+    Object.assign(p, { x, y: 200, vx: 0, vy: 0, inv: 1.6, dead: 0, stun: 0 });
+  },
+  update(st, dt, pr, held) {
+    if (!st.col || st.phase !== 'play') return;
+    st.t += dt;
+    const al = st.players.filter((q) => q.alive), lead = Math.max(...al.map((q) => q.x));
+    st.cam = Math.max(st.cam, lead - 650, st.cam + dt * Math.min(220, 60 + st.t * 4));
+    while (st.gen * SR_T < st.cam + 2200) this.genCol(st);
+    for (const k in st.col) if (+k * SR_T < st.cam - 400) delete st.col[k];
+    st.en = st.en.filter((e) => e.x > st.cam - 200 && !(e.dead > 1));
+    for (const e of st.en) { if (e.dead) { e.dead += dt * 2; continue; } const nx = e.x + e.vx * dt; if (this.solid(this.tile(st, nx + Math.sign(e.vx) * 26, e.y)) || !this.solid(this.tile(st, nx + Math.sign(e.vx) * 26, e.y + 40))) e.vx = -e.vx; else e.x = nx; }
+    for (const p of st.players) {
+      if (!p.alive) continue;
+      if (p.fb) { p.fb.t -= dt; if (p.fb.t <= 0) p.fb = null; }
+      p.inv = Math.max(0, p.inv - dt); p.stun = Math.max(0, p.stun - dt);
+      let jump = pr.includes(p.seat), hold = held[p.seat];
+      if (p.bot) { // regarde devant : trou, mur, champignon
+        const ahead = (d) => this.solid(this.tile(st, p.x + d, p.y + 10)), groundAt = (d) => this.solid(this.tile(st, p.x + d, p.y + 40));
+        const err = [0, 0.25, 0.1, 0.02][p.bot]; p._hold = Math.max(0, (p._hold || 0) - dt);
+        if (p.on) { const gap = !groundAt(55) || !groundAt(80), wall = ahead(70) || this.solid(this.tile(st, p.x + 70, p.y - 30)), foe = st.en.some((e) => !e.dead && e.x - p.x > 20 && e.x - p.x < 150 && Math.abs(e.y - p.y) < 50); if ((gap || wall || foe) && Math.random() > err) { jump = true; p._hold = gap || wall ? 0.3 : 0.08; } }
+        hold = p._hold > 0;
+      }
+      if (p.stun <= 0) p.vx = 400 + Math.min(120, st.t * 1.5); else p.vx = 0;
+      if (jump && p.on) { p.vy = -980; p.on = 0; p.jt = 0; fx('bounce'); }
+      p.jt += dt; const g = hold && p.vy < 0 && p.jt < 0.32 ? SR_G * 0.42 : SR_G; p.vy = Math.min(1500, p.vy + g * dt);
+      // déplacement horizontal
+      const hw = 18, hh = 50; let nx = p.x + p.vx * dt;
+      if (this.solid(this.tile(st, nx + hw, p.y - 4)) || this.solid(this.tile(st, nx + hw, p.y - hh + 4))) nx = Math.floor((nx + hw) / SR_T) * SR_T - hw - 0.1;
+      p.x = nx;
+      let ny = p.y + p.vy * dt; p.on = 0;
+      if (p.vy > 0) { if (this.solid(this.tile(st, p.x - hw + 2, ny)) || this.solid(this.tile(st, p.x + hw - 2, ny))) { ny = Math.floor(ny / SR_T) * SR_T; p.vy = 0; p.on = 1; } }
+      else if (this.solid(this.tile(st, p.x, ny - hh))) { const r = Math.floor((ny - hh) / SR_T), cx = Math.floor(p.x / SR_T); if (st.col[cx] && st.col[cx][r] === 'Q') { st.col[cx] = st.col[cx].slice(0, r) + 'B' + st.col[cx].slice(r + 1); p.coins += 3; fx('good'); } ny = (r + 1) * SR_T + hh; p.vy = 60; }
+      p.y = ny;
+      // pièces
+      for (const [ox, oy] of [[0, -10], [0, -40]]) { const cx = Math.floor((p.x + ox) / SR_T), r = Math.floor((p.y + oy) / SR_T), c = st.col[cx]; if (c && c[r] === 'C') { st.col[cx] = c.slice(0, r) + '.' + c.slice(r + 1); p.coins++; fx('pop'); } }
+      // champignons
+      for (const e of st.en) { if (e.dead || Math.abs(e.x - p.x) > 42 || Math.abs(e.y - (p.y - 25)) > 45) continue; if (p.vy > 100 && p.y - 25 < e.y - 10) { e.dead = 0.01; p.vy = -700; fx('hit'); p.coins++; } else if (!p.inv && !p.stun) { p.stun = 0.7; p.inv = 1; fx('bad'); } }
+      p.dist = Math.max(p.dist, p.x);
+      if (p.y > SR_ROWS * SR_T + 80) { this.kill(st, p, 'Tombé !'); if (st.phase !== 'play') return; }
+      else if (p.x < st.cam - 20) { this.kill(st, p, 'Distancé !'); if (st.phase !== 'play') return; }
+    }
+  },
+  draw(c, st) {
+    const g = c.createLinearGradient(0, 0, 0, 900); g.addColorStop(0, '#5ec8ff'); g.addColorStop(1, '#bfe9ff'); c.fillStyle = g; c.fillRect(0, 0, 1600, 900);
+    if (!st.col) return; const cam = st.cam;
+    c.fillStyle = 'rgba(255,255,255,.85)'; for (let i = 0; i < 6; i++) { const x = ((i * 420 - cam * 0.3) % 2400 + 2400) % 2400 - 300, y = 90 + (i % 3) * 70; c.beginPath(); c.arc(x, y, 40, 0, TAU); c.arc(x + 45, y - 15, 50, 0, TAU); c.arc(x + 95, y, 38, 0, TAU); c.fill(); }
+    c.fillStyle = '#7fd36b'; for (let i = 0; i < 5; i++) { const x = ((i * 520 - cam * 0.5) % 2600 + 2600) % 2600 - 400; c.beginPath(); c.ellipse(x, 760, 260, 200, 0, Math.PI, TAU); c.fill(); }
+    c.save(); c.translate(-cam, 0);
+    const c0 = Math.floor(cam / SR_T) - 1;
+    for (let k = c0; k < c0 + 30; k++) { const col = st.col[k]; if (!col) continue; for (let r = 0; r < SR_ROWS; r++) { const t = col[r], x = k * SR_T, y = r * SR_T; if (t === '.') continue;
+      if (t === 'G') { c.fillStyle = col[r - 1] === 'G' ? '#b5651d' : '#7fc241'; c.fillRect(x, y, SR_T, SR_T); if (col[r - 1] !== 'G') { c.fillStyle = '#b5651d'; c.fillRect(x, y + 16, SR_T, SR_T - 16); } c.strokeStyle = 'rgba(0,0,0,.12)'; c.strokeRect(x, y, SR_T, SR_T); }
+      else if (t === 'B') { c.fillStyle = '#c0582c'; c.fillRect(x, y, SR_T, SR_T); c.strokeStyle = '#7a2f12'; c.lineWidth = 3; c.strokeRect(x + 1, y + 1, SR_T - 2, SR_T - 2); c.beginPath(); c.moveTo(x, y + 30); c.lineTo(x + 60, y + 30); c.moveTo(x + 30, y); c.lineTo(x + 30, y + 30); c.stroke(); }
+      else if (t === 'Q') { c.fillStyle = '#f7c531'; c.fillRect(x, y, SR_T, SR_T); c.fillStyle = '#7a4a00'; c.font = `900 40px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('?', x + 30, y + 32); }
+      else if (t === 'P') { c.fillStyle = '#2fae3a'; c.fillRect(x + (col[r - 1] === 'P' ? 6 : 0), y, SR_T - (col[r - 1] === 'P' ? 12 : 0), SR_T); c.strokeStyle = '#176b1e'; c.lineWidth = 4; c.strokeRect(x + 3, y + 2, SR_T - 6, SR_T - 4); }
+      else if (t === 'C') { const s = Math.abs(Math.sin(st.time * 4 + k)); c.fillStyle = '#ffd23d'; c.beginPath(); c.ellipse(x + 30, y + 30, 16 * s + 4, 20, 0, 0, TAU); c.fill(); c.strokeStyle = '#c98f00'; c.lineWidth = 3; c.stroke(); } } }
+    for (const e of st.en) { const sq = e.dead ? 0.35 : 1; c.fillStyle = '#8b4a1f'; c.beginPath(); c.ellipse(e.x, e.y + 20 - 20 * sq, 28, 26 * sq, 0, Math.PI, TAU); c.fill(); c.fillStyle = '#f2d2a0'; c.fillRect(e.x - 16, e.y + 20 - 6 * sq, 32, 12 * sq); if (!e.dead) { c.fillStyle = '#fff'; c.beginPath(); c.arc(e.x - 9, e.y + 2, 6, 0, TAU); c.arc(e.x + 9, e.y + 2, 6, 0, TAU); c.fill(); c.fillStyle = '#000'; c.beginPath(); c.arc(e.x - 8, e.y + 3, 3, 0, TAU); c.arc(e.x + 8, e.y + 3, 3, 0, TAU); c.fill(); } }
+    for (const p of st.players) {
+      if (!p.alive) continue; if (p.inv > 0 && Math.floor(p.inv * 12) % 2) continue;
+      const col = SEATS[p.seat], x = p.x, y = p.y, run = p.on ? Math.sin(st.time * 22 + p.seat) : 0.6;
+      c.strokeStyle = '#2b2b4a'; c.lineWidth = 9; c.lineCap = 'round'; c.beginPath(); c.moveTo(x - 4, y - 18); c.lineTo(x - 4 - run * 12, y); c.moveTo(x + 4, y - 18); c.lineTo(x + 4 + run * 12, y); c.stroke();
+      c.fillStyle = col.c; rr(c, x - 16, y - 46, 32, 30, 10); c.fill(); c.fillStyle = '#f6d3b3'; c.beginPath(); c.arc(x + 2, y - 56, 15, 0, TAU); c.fill();
+      c.fillStyle = col.d; c.beginPath(); c.arc(x + 2, y - 62, 15, Math.PI, TAU); c.fill(); c.fillRect(x + 2, y - 64, 20, 6);
+      c.fillStyle = '#000'; c.beginPath(); c.arc(x + 8, y - 56, 2.5, 0, TAU); c.fill();
+      if (p.stun > 0) emoji(c, '💫', x, y - 90, 30, 0);
+      emoji(c, p.bot ? '🤖' : p.emo, x, y - 100, 26, 0);
+      if (p.fb) { c.fillStyle = '#fff'; c.font = `900 26px ${FONT}`; c.textAlign = 'center'; c.fillText(p.fb.txt, x, y - 130); }
+    }
+    c.restore();
+    st.players.forEach((p, i) => { const x = 330 + i * 240; c.fillStyle = p.alive ? SEATS[p.seat].c : 'rgba(0,0,0,.35)'; rr(c, x, 14, 225, 58, 18); c.fill(); emoji(c, p.alive ? (p.bot ? '🤖' : p.emo) : '💀', x + 30, 43, 32, 0); c.fillStyle = '#fff'; c.font = `900 24px ${FONT}`; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText('❤️'.repeat(Math.max(0, p.lives)) + ' 🪙' + p.coins, x + 56, 44); });
+    if (st.players.length === 1) { const p = st.players[0]; c.fillStyle = '#fff'; c.font = `900 34px ${FONT}`; c.textAlign = 'right'; c.fillText(Math.floor(p.dist / SR_T) + ' m', 1560, 44); }
+  },
+});
+
+/* ---------- TIRS AU BUT ---------- */
+defGame({
+  id: 'tirsaubut', name: 'Tirs au but', icon: '🥅', cat: 'sports', min: 2, max: 2, target: 1, input: 'raw', fixedView: true, noCorners: true,
+  grad: ['#2ecc71', '#145a32'],
+  tag: 'Le tireur et le gardien, au doigt',
+  how: 'Chacun tire à son tour et garde les buts à son tour, 5 tirs chacun puis mort subite. TIREUR : pose le doigt sur le ballon et lance-le vers le but d’un geste. La direction du geste vise ; plus il est rapide, plus la frappe est forte (mais moins précise) ; plus il est long, plus le ballon monte ; un geste courbé donne de l’EFFET au ballon. GARDIEN : fais un geste dans la zone du but pour plonger : la direction et la longueur décident jusqu’où et à quelle hauteur tu plonges. Tu peux anticiper… ou attendre le tir !',
+  init(st) { st.H = stretchH(40, 2); st.sc = [[], []]; st.k = 0; },
+  round(st) { st.shooter = st.k % 2; st.keeper = 1 - st.shooter; st.ball = null; st.kp = { u: 0, v: 0, tu: 0, tv: 0, t: -1 }; st.res = null; st.drag = {}; st._bt = rnd(1.2, 2); st._kb = null; },
+  geo(st) { const H = st.H || 1000, gl = Math.min(620, H * 0.36); return { gl, gw: 360, gh: 250, bx: 500, by: H - 300, H }; },
+  P(G, u, v) { return [G.bx + u * G.gw, G.gl - v * G.gh]; },
+  shoot(st, dx, dy, len, spd, dev) {
+    const pw = clamp(spd / 2600, 0.25, 1.2), err = 0.04 + Math.max(0, pw - 0.8) * 0.45, spin = clamp(dev * 2.6, -1, 1);
+    let u = clamp(dx / Math.max(60, -dy) * 1.25, -1.8, 1.8) + (Math.random() - 0.5) * 2 * err, v = clamp((len - 140) / 380, 0, 1.6) + pw * 0.12 + (Math.random() - 0.5) * 2 * err;
+    u += spin * 0.32; st.ball = { u, v, spin, T: 0.95 - pw * 0.42, t: 0, pw }; fx('hit');
+  },
+  dive(st, dx, dy) { if (st.kp.t >= 0) return; st.kp.tu = clamp(dx / 230, -1.15, 1.15); st.kp.tv = clamp(-dy / 260, 0, 1); st.kp.t = 0; fx('swish'); },
+  resolve(st) {
+    const b = st.ball, k = st.kp, kd = k.t >= 0 ? clamp(k.t / 0.38, 0, 1) : 0, ku = k.tu * kd, kv = k.tv * kd, d = Math.hypot((b.u - ku) * 1.1, b.v - (kv * 0.8 + 0.25));
+    let r; if (Math.abs(b.u) > 1.03 || b.v > 1.04) r = b.v > 1.04 ? 'Au-dessus !' : 'À côté !'; else if (Math.abs(b.u) > 0.96 || b.v > 0.97) r = 'Sur le poteau !'; else if (d < 0.36 + (k.t < 0 ? 0.05 : 0)) r = 'Arrêté !'; else r = 'BUT !';
+    const goal = r === 'BUT !'; st.sc[st.shooter].push(goal ? 1 : 0); st.res = { txt: r, t: 2.2, goal }; fx(goal ? 'goal' : r === 'Arrêté !' ? 'big' : 'bad');
+  },
+  over(st) {
+    const [a, b] = st.sc, na = a.length, nb = b.length, sa = a.reduce((x, y) => x + y, 0), sb = b.reduce((x, y) => x + y, 0);
+    if (na <= 5 && nb <= 5) { if (sa > sb + (5 - nb)) return 0; if (sb > sa + (5 - na)) return 1; if (na === 5 && nb === 5 && sa !== sb) return sa > sb ? 0 : 1; return -1; }
+    if (na === nb && sa !== sb) return sa > sb ? 0 : 1; return -1;
+  },
+  update(st, dt, pr, held, taps, sticks, flicks, touch, raw) {
+    if (!st.kp || st.phase !== 'play') return;
+    const G = this.geo(st), sh = st.players[st.shooter], kp = st.players[st.keeper];
+    if (st.res) { st.res.t -= dt; if (st.res.t <= 0) { const w = this.over(st); st.k++; if (w >= 0) { st.players[w].score = 1; st.over = true; win(st, [w], pname(st, w) + ' gagne la séance de tirs au but !', 4, false); return; } this.round(st); } return; }
+    if (st.kp.t >= 0) st.kp.t += dt;
+    for (const ev of raw) {
+      if (ev.ty[0] === 'k') continue; const key = ev.seat + ':' + ev.id;
+      if (ev.ty === 'd') { let role = ev.seat >= 0 ? (ev.seat === st.shooter ? 'S' : 'K') : (dist(ev.x, ev.y, G.bx, G.by) < 170 ? 'S' : ev.y < G.gl + 260 ? 'K' : null); if (role === 'S' && (sh.bot || st.ball || dist(ev.x, ev.y, G.bx, G.by) > 200)) role = null; if (role === 'K' && kp.bot) role = null; if (role) st.drag[key] = { role, pts: [[ev.x, ev.y]], t: st.time || 0, t0: performance.now() }; }
+      else if (ev.ty === 'm') { const d = st.drag[key]; if (d) d.pts.push([ev.x, ev.y]); }
+      else if (ev.ty === 'u') {
+        const d = st.drag[key]; delete st.drag[key]; if (!d) continue; d.pts.push([ev.x, ev.y]); const [x0, y0] = d.pts[0], dx = ev.x - x0, dy = ev.y - y0, len = Math.hypot(dx, dy);
+        if (d.role === 'S' && !st.ball && dy < -60) { const T = Math.max(0.05, (performance.now() - d.t0) / 1000); let dev = 0; for (const [x, y] of d.pts) { const c = ((x - x0) * dy - (y - y0) * dx) / Math.max(1, len); if (Math.abs(c) > Math.abs(dev)) dev = c; } this.shoot(st, dx, dy, len, len / T * 1.6, -dev / Math.max(1, len)); }
+        else if (d.role === 'K' && len > 25) this.dive(st, dx, dy);
+      }
+    }
+    // robots
+    if (sh.bot && !st.ball) { st._bt -= dt; if (st._bt <= 0) { const side = pick([-1, 1]), lv = sh.bot; const u = side * rnd(0.45, 0.85), v = rnd(0.1, 0.8), err = [0, 0.22, 0.13, 0.07][lv]; st.ball = { u: u + rnd(-err, err), v: v + rnd(-err, err), spin: rnd(-0.5, 0.5), T: rnd(0.5, 0.75), t: 0, pw: 0.8 }; fx('hit'); } }
+    if (kp.bot && st.ball && st.kp.t < 0) { if (st._kb === null) st._kb = rnd(...[[0, 0], [0.22, 0.38], [0.14, 0.26], [0.08, 0.16]][kp.bot]); st._kb -= dt; if (st._kb <= 0) { const read = Math.random() < [0, 0.4, 0.6, 0.75][kp.bot], b = st.ball, tu = read ? b.u : pick([-1, 1]) * rnd(0.3, 0.9), tv = read ? b.v : rnd(0, 0.6); st.kp.tu = clamp(tu + rnd(-0.15, 0.15), -1.15, 1.15); st.kp.tv = clamp(tv, 0, 1); st.kp.t = 0; } }
+    if (st.ball) { st.ball.t += dt; if (st.ball.t >= st.ball.T) this.resolve(st); }
+  },
+  draw(c, st) {
+    const G = this.geo(st), H = G.H; for (let i = 0; i < 14; i++) { c.fillStyle = i % 2 ? '#2e9e4e' : '#36ad57'; c.fillRect(0, i * H / 14, 1000, H / 14 + 1); }
+    if (!st.kp) return;
+    // but et filet
+    const [l, t] = this.P(G, -1, 1), [r, b0] = this.P(G, 1, 0); c.fillStyle = 'rgba(255,255,255,.12)'; c.fillRect(l, t, r - l, b0 - t);
+    c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 2; for (let x = l; x <= r; x += 30) { c.beginPath(); c.moveTo(x, t); c.lineTo(x, b0); c.stroke(); } for (let y = t; y <= b0; y += 30) { c.beginPath(); c.moveTo(l, y); c.lineTo(r, y); c.stroke(); }
+    c.strokeStyle = '#fff'; c.lineWidth = 14; c.lineCap = 'round'; c.beginPath(); c.moveTo(l, b0); c.lineTo(l, t); c.lineTo(r, t); c.lineTo(r, b0); c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 5; c.beginPath(); c.moveTo(60, b0 + 4); c.lineTo(940, b0 + 4); c.stroke(); c.strokeRect(220, b0 + 4, 560, 170);
+    c.fillStyle = '#fff'; c.beginPath(); c.arc(G.bx, G.by + 40, 8, 0, TAU); c.fill();
+    // gardien
+    const k = st.kp, kd = k.t >= 0 ? clamp(k.t / 0.38, 0, 1) : 0, [kx, ky] = this.P(G, k.tu * kd, k.tv * kd * 0.8), ang = Math.atan2(-k.tv, k.tu || 0.0001) * kd * (Math.abs(k.tu) > 0.2 ? 1 : 0.3), col = SEATS[st.players[st.keeper].seat];
+    c.save(); c.translate(kx, ky - 20); c.rotate(k.tu > 0 ? -ang * 0 + kd * Math.sign(k.tu) * Math.min(1.2, Math.abs(k.tu)) : kd * Math.sign(k.tu) * Math.min(1.2, Math.abs(k.tu)));
+    c.strokeStyle = col.d; c.lineWidth = 14; c.lineCap = 'round'; c.beginPath(); c.moveTo(-10, 30); c.lineTo(-16, 75); c.moveTo(10, 30); c.lineTo(16, 75); c.moveTo(-22, -20); c.lineTo(-60, -60); c.moveTo(22, -20); c.lineTo(60, -60); c.stroke();
+    c.fillStyle = col.c; rr(c, -26, -32, 52, 66, 14); c.fill(); c.fillStyle = '#f6d3b3'; c.beginPath(); c.arc(0, -52, 20, 0, TAU); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.arc(-62, -62, 13, 0, TAU); c.arc(62, -62, 13, 0, TAU); c.fill(); c.restore();
+    // ballon
+    const bl = st.ball; let bx = G.bx, by = G.by, bs = 44;
+    if (bl) { const q = clamp(bl.t / bl.T, 0, 1), [tx, ty] = this.P(G, bl.u, bl.v), cu = bl.spin * Math.sin(q * Math.PI) * 120; bx = lerp(G.bx, tx, q) - cu * (1 - q); by = lerp(G.by, ty, q) - Math.sin(q * Math.PI) * 60 * bl.v; bs = lerp(44, 24, q); c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.ellipse(lerp(G.bx, tx, q), lerp(G.by + 40, b0, q), bs, bs * 0.35, 0, 0, TAU); c.fill(); }
+    if (st.res && st.res.goal) { const [tx, ty] = this.P(G, bl.u, bl.v); bx = tx; by = ty; bs = 24; }
+    c.fillStyle = '#fff'; c.beginPath(); c.arc(bx, by, bs, 0, TAU); c.fill(); c.strokeStyle = '#222'; c.lineWidth = 3; c.stroke(); c.fillStyle = '#222'; c.beginPath(); c.arc(bx, by, bs * 0.35, 0, TAU); c.fill();
+    // trace du doigt du tireur
+    for (const k2 in st.drag) { const d = st.drag[k2]; if (d.pts.length < 2) continue; c.strokeStyle = d.role === 'S' ? 'rgba(255,255,255,.7)' : 'rgba(255,220,80,.7)'; c.lineWidth = 8; c.beginPath(); d.pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke(); }
+    // tableau
+    st.players.forEach((p, i) => { const y = 40 + i * 90; c.fillStyle = 'rgba(0,0,0,.4)'; rr(c, 30, y, 940, 76, 24); c.fill(); emoji(c, p.bot ? '🤖' : p.emo, 72, y + 38, 40, 0); c.fillStyle = '#fff'; c.font = `900 28px ${FONT}`; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(p.name.slice(0, 8), 104, y + 38); const s = st.sc[i]; for (let j = 0; j < Math.max(5, s.length); j++) emoji(c, j < s.length ? (s[j] ? '⚽' : '❌') : '⚪', 330 + j * 58, y + 38, 36, 0); });
+    const sh = st.players[st.shooter], kp = st.players[st.keeper];
+    if (st.res) say(c, st.res.txt, G.gl + 150 - H / 2, 70, st.res.goal ? '#ffe08a' : '#fff', { single: true, box: 'rgba(0,0,0,.45)' });
+    else if (!st.ball) { c.fillStyle = '#fff'; c.font = `900 30px ${FONT}`; c.textAlign = 'center'; c.fillText((sh.bot ? '🤖 ' : sh.emo + ' ') + sh.name + ' tire · ' + (kp.bot ? '🤖 ' : kp.emo + ' ') + kp.name + ' garde', 500, H - 120); if (!sh.bot) { c.font = `800 24px ${FONT}`; c.fillText('Lance le ballon d’un geste vers le but', 500, H - 80); } }
+  },
+});
+
+'use strict';
 /* ===== Moteur audio : musiques générées et bruitages synthétisés ===== */
 const AU = { ctx: null, out: null, sfx: null, mus: null, rev: null, noise: null, cache: {}, style: null, timer: null, next: 0, step: 0, bar: 0, gen: null, duck: 1 };
 function auInit() {
