@@ -31,15 +31,28 @@ defGame({
     if (!st.order || st.phase !== 'play') return;
     st.t += dt; if (st.fb) { st.fb.t -= dt; if (st.fb.t <= 0) st.fb = null; }
     if (st.pause > 0) { st.pause -= dt; if (st.pause <= 0) this.nextTurn(st); return; }
-    const p = st.players[st.turn]; st.gt += dt; const g = this.gauge(st); if (st.stg === 'h') st.gx = g; else st.gy = g;
+    const p = st.players[st.turn];
+    if (st.fly) { st.fly.t += dt; if (st.fly.t < st.fly.T) return; st.fly = null; this.land(st, p); return; }
+    st.gt += dt; const g = this.gauge(st); if (st.stg === 'h') st.gx = g; else st.gy = g;
     let fire = pr.includes(st.turn);
     if (p.bot) { const tgt = st.stg === 'h' ? 500 : 500 - 0.78 * 380; st._bt -= dt; if (st._bt <= 0 && (Math.abs(g - tgt) < [0, 70, 35, 14][p.bot] || st._bt < -3)) fire = true; }
     if (!fire) return;
     if (st.stg === 'h') { st.stg = 'v'; st.gt = rnd(0, 3); fx('tick'); st._bt = rnd(0.3, 0.7); return; }
     st.stg = 'h'; st.gt = rnd(0, 3); const w = rnd(0, 10) + (p.bot ? rnd(0, [0, 40, 24, 14][p.bot]) : 0), wa = rnd(0, TAU); st.aim = [st.gx + Math.cos(wa) * w, st.gy + Math.sin(wa) * w];
-    const [x, y] = st.aim, [v, lab] = dartScore(x, y); p.pts += v; st.darts.push({ x, y, s: p.seat }); st.fb = { lab: lab + (v ? ' : +' + v : ''), t: 1 }; fx(v >= 50 ? 'goal' : v ? 'hit' : 'bad');
+    st.fly = { t: 0, T: 0.42, s: p.seat, x0: 500 + (st.aim[0] - 500) * 0.3, y0: 1000 + Math.min(260, (E.OY || 0) + 120) }; fx('swish');
+  },
+  land(st, p) {
+    const [x, y] = st.aim, [v, lab] = dartScore(x, y); p.pts += v; st.darts.push({ x, y, s: p.seat }); st.fb = { lab: lab + (v ? ' : +' + v : ''), t: 1 }; fx(v >= 50 ? 'goal' : v ? 'knock' : 'bad'); st.shake = 0.15;
     st.dart++; st._bt = rnd(0.6, 1.4);
-    if (st.dart >= 3) st.pause = 1.1;
+    if (st.dart >= 3) st.pause = 1.3;
+  },
+  dart(c, x, y, k, col, a) { // fléchette : la pointe en (x, y), k = échelle
+    c.save(); c.translate(x, y); c.rotate(a || 0); c.scale(k, k);
+    c.fillStyle = '#c0c4c8'; c.beginPath(); c.moveTo(0, 0); c.lineTo(-3, 16); c.lineTo(3, 16); c.closePath(); c.fill();
+    c.fillStyle = '#444'; rr(c, -6, 16, 12, 38, 5); c.fill(); c.fillStyle = '#999'; for (let i = 0; i < 4; i++) c.fillRect(-6, 20 + i * 8, 12, 2);
+    c.fillStyle = '#ddd'; c.fillRect(-2, 54, 4, 34);
+    c.fillStyle = col; c.beginPath(); c.moveTo(0, 76); c.lineTo(-20, 104); c.lineTo(-4, 98); c.lineTo(0, 104); c.lineTo(4, 98); c.lineTo(20, 104); c.closePath(); c.fill(); c.strokeStyle = 'rgba(0,0,0,.3)'; c.lineWidth = 2; c.stroke();
+    c.restore();
   },
   nextTurn(st) {
     st.dart = 0; st.darts = []; st.ti++;
@@ -59,8 +72,9 @@ defGame({
     }
     c.fillStyle = '#2e9e4f'; c.beginPath(); c.arc(500, 500, 0.095 * 380, 0, TAU); c.fill(); c.fillStyle = '#d4343f'; c.beginPath(); c.arc(500, 500, 0.04 * 380, 0, TAU); c.fill();
     if (!st.order) return;
-    for (const d of st.darts) { c.strokeStyle = '#ddd'; c.lineWidth = 5; c.beginPath(); c.moveTo(d.x, d.y); c.lineTo(d.x + 18, d.y + 30); c.stroke(); c.fillStyle = SEATS[d.s].c; c.beginPath(); c.moveTo(d.x + 18, d.y + 30); c.lineTo(d.x + 34, d.y + 40); c.lineTo(d.x + 22, d.y + 50); c.closePath(); c.fill(); }
-    if (st.phase === 'play' && !(st.pause > 0)) {
+    for (const d of st.darts) { c.fillStyle = 'rgba(0,0,0,.35)'; c.beginPath(); c.ellipse(d.x + 14, d.y + 95, 13, 34, -0.4, 0, TAU); c.fill(); this.dart(c, d.x, d.y, 1.5, SEATS[d.s].c, -0.35); }
+    if (st.fly) { const f = st.fly, k = clamp(f.t / f.T, 0, 1), e = 1 - Math.pow(1 - k, 2), x = lerp(f.x0, st.aim[0], e), y = lerp(f.y0, st.aim[1], e) - Math.sin(k * Math.PI) * 140; this.dart(c, x, y, lerp(4.2, 1.5, e), SEATS[f.s].c, lerp(0.1, -0.35, e)); }
+    if (st.phase === 'play' && !(st.pause > 0) && !st.fly) {
       const col = SEATS[st.players[st.turn].seat].c, x = st.gx, y = st.gy;
       c.fillStyle = 'rgba(255,255,255,.15)'; rr(c, 90, 930, 820, 26, 13); c.fill(); rr(c, 944, 90, 26, 820, 13); c.fill();
       c.fillStyle = col; c.beginPath(); c.arc(x, 943, 22, 0, TAU); c.fill(); if (st.stg === 'v') { c.beginPath(); c.arc(957, y, 22, 0, TAU); c.fill(); }
