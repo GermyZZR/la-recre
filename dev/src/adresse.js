@@ -21,7 +21,7 @@ function dartScore(x, y) { // cible au centre, rayon 380
   if (r > 0.94) return [v * 2, 'Double ' + v]; if (r > 0.55 && r < 0.62) return [v * 3, 'Triple ' + v]; return [v, String(v)];
 }
 defGame({
-  id: 'flechettes', noCorners: true, name: 'Fléchettes', icon: '🎯', cat: 'adresse', min: 1, max: 4, target: 1, fixedView: true,
+  id: 'flechettes', vcenter: true, noCorners: true, name: 'Fléchettes', icon: '🎯', cat: 'adresse', min: 1, max: 4, target: 1, fixedView: true,
   grad: ['#e84a5f', '#2a363b'],
   tag: 'Vise le triple 20',
   how: 'Chacun son tour, 3 fléchettes. Le viseur tremble tout seul : appuie sur ton bouton pour lancer au bon moment. Anneau extérieur = double, anneau du milieu = triple, centre = 25 ou 50. 3 tours chacun : le meilleur total gagne.',
@@ -46,7 +46,7 @@ defGame({
     st.turn = st.order[st.ti]; st._bt = rnd(1, 1.8);
   },
   draw(c, st) {
-    c.fillStyle = '#20262b'; c.fillRect(0, 0, 1000, 1000);
+    c.fillStyle = '#20262b'; c.fillRect(0, -(E.OY || 0), 1000, 1000 + 2 * (E.OY || 0));
     c.fillStyle = '#111'; c.beginPath(); c.arc(500, 500, 420, 0, TAU); c.fill();
     for (let i = 0; i < 20; i++) {
       const a0 = (i - 0.5) / 20 * TAU - Math.PI / 2, a1 = a0 + TAU / 20, dark = i % 2 === 0;
@@ -68,7 +68,7 @@ defGame({
 
 /* ---------- TIR À L'ARC ---------- */
 defGame({
-  id: 'arc', noCorners: true, name: 'Tir à l’arc', icon: '🏹', cat: 'adresse', min: 1, max: 4, target: 1, input: 'flick', fixedView: true, sling: true,
+  id: 'arc', vcenter: true, noCorners: true, name: 'Tir à l’arc', icon: '🏹', cat: 'adresse', min: 1, max: 4, target: 1, input: 'flick', fixedView: true, sling: true,
   grad: ['#7fb800', '#2c5f2d'],
   tag: 'Bande l’arc, gare au vent',
   how: 'Chacun son tour. Pose le doigt n’importe où, tire vers l’arrière (vers le bas) pour bander l’arc, vise, et lâche. Plus tu tires loin, plus la flèche va loin : la cible est à mi-distance ! Le vent 🌬️ dévie la flèche, compense-le. 3 flèches par tour, 2 tours.',
@@ -95,7 +95,7 @@ defGame({
     for (const f of flicks) { if (f.seat !== st.turn || !isFinite(f.sx)) continue; this.shoot(st, f.sx - f.px, f.sy - f.py); return; }
   },
   draw(c, st) {
-    const g = c.createLinearGradient(0, 0, 0, 1000); g.addColorStop(0, '#9ad1ff'); g.addColorStop(0.25, '#d8f0ff'); g.addColorStop(0.26, '#7cc35a'); g.addColorStop(1, '#3c8a3a'); c.fillStyle = g; c.fillRect(0, 0, 1000, 1000);
+    const g = c.createLinearGradient(0, 0, 0, 1000); g.addColorStop(0, '#9ad1ff'); g.addColorStop(0.25, '#d8f0ff'); g.addColorStop(0.26, '#7cc35a'); g.addColorStop(1, '#3c8a3a'); c.fillStyle = g; c.fillRect(0, -(E.OY || 0), 1000, 1000 + 2 * (E.OY || 0));
     // cible (vue de dessus, au loin)
     for (let i = 10; i >= 1; i--) { c.fillStyle = ['#fff', '#fff', '#222', '#222', '#3aa0ff', '#3aa0ff', '#e8413c', '#e8413c', '#ffd84a', '#ffd84a'][10 - i]; c.beginPath(); c.arc(500, 330, i * 17, 0, TAU); c.fill(); }
     c.strokeStyle = 'rgba(0,0,0,.3)'; c.lineWidth = 2; for (let i = 1; i <= 10; i++) { c.beginPath(); c.arc(500, 330, i * 17, 0, TAU); c.stroke(); }
@@ -123,7 +123,7 @@ defGame({
 /* ---------- STAND DE TIR (cibles mouvantes) ---------- */
 const ST_T = [['🦆', 1], ['🦆', 1], ['🦆', 1], ['🐰', 2], ['⭐', 3], ['💣', -3]];
 defGame({
-  id: 'standtir', noCorners: true, name: 'Stand de tir', icon: '🔫', cat: 'adresse', min: 1, max: 4, target: 2,
+  id: 'standtir', vcenter: true, noCorners: true, name: 'Stand de tir', icon: '🔫', cat: 'adresse', min: 1, max: 4, target: 2,
   grad: ['#ff9966', '#c0392b'],
   tag: 'Tire sur les cibles qui défilent',
   how: 'Ton viseur (à ta couleur) se balade tout seul au-dessus du stand. Appuie sur ton bouton quand il est sur une cible ! Canard = 1, lapin = 2, étoile = 3, mais la bombe 💣 fait perdre 3 points. Après un tir, il faut recharger une demi-seconde. 40 secondes de tir.',
@@ -148,7 +148,7 @@ defGame({
     if (st.t <= 0) { const best = Math.max(...st.players.map((p) => p.pts)), ws = st.players.filter((p) => p.pts === best).map((p) => p.seat); win(st, ws, ws.length === 1 ? pname(st, ws[0]) + ' : ' + best + ' points !' : 'Égalité !', 2.4); }
   },
   draw(c, st) {
-    c.fillStyle = '#5a2a1a'; c.fillRect(0, 0, 1000, 1000);
+    c.fillStyle = '#5a2a1a'; c.fillRect(0, -(E.OY || 0), 1000, 1000 + 2 * (E.OY || 0));
     c.fillStyle = '#c0392b'; for (let i = 0; i < 10; i++) { c.fillStyle = i % 2 ? '#e74c3c' : '#fff'; c.beginPath(); c.moveTo(i * 100, 160); c.quadraticCurveTo(i * 100 + 50, 230, i * 100 + 100, 160); c.lineTo(i * 100 + 100, 140); c.lineTo(i * 100, 140); c.fill(); }
     for (let r = 0; r < 3; r++) { c.fillStyle = r % 2 ? '#2e86de' : '#48b0f7'; c.fillRect(0, 360 + r * 180, 1000, 26); }
     if (st.t === undefined) return;
@@ -166,7 +166,7 @@ defGame({
 /* ---------- LANCER DE COUTEAUX ---------- */
 const KN_R = 170;
 defGame({
-  id: 'couteaux', noCorners: true, name: 'Lancer de couteaux', icon: '🔪', cat: 'adresse', min: 1, max: 4, target: 2,
+  id: 'couteaux', vcenter: true, noCorners: true, name: 'Lancer de couteaux', icon: '🔪', cat: 'adresse', min: 1, max: 4, target: 2,
   grad: ['#c79a63', '#5d3a1a'],
   tag: 'Plante-les dans la bûche qui tourne',
   how: 'La bûche tourne au centre. Appuie pour lancer ton couteau : il se plante du côté de ton coin. S’il touche un couteau déjà planté, il rebondit (−2 points et 1 seconde de pause) ! Couteau planté = 1 point, pomme 🍎 touchée = 3 points. La bûche change de vitesse et de sens. 30 secondes.',
@@ -217,7 +217,7 @@ defGame({
 /* ---------- CORNHOLE ---------- */
 const CH_B = { x: 500, y: 300, w: 240, h: 400, hx: 500, hy: 190, hr: 42 };
 defGame({
-  id: 'cornhole', noCorners: true, name: 'Cornhole', icon: '🎒', cat: 'adresse', min: 1, max: 4, target: 1, input: 'flick', fixedView: true, sling: true,
+  id: 'cornhole', vcenter: true, noCorners: true, name: 'Cornhole', icon: '🎒', cat: 'adresse', min: 1, max: 4, target: 1, input: 'flick', fixedView: true, sling: true,
   grad: ['#f39c12', '#7e5109'],
   tag: 'Le sac dans le trou !',
   how: 'Chacun son tour, 4 sacs. Pose le doigt, tire vers le bas pour prendre de l’élan, vise et lâche : le sac vole puis glisse sur la planche. Sac dans le trou = 3 points, sur la planche = 1. Un sac peut en pousser un autre… dans le trou ! 2 manches.',
@@ -250,7 +250,7 @@ defGame({
     for (const f of flicks) { if (f.seat !== st.turn || !isFinite(f.sx)) continue; this.throwBag(st, f.sx - f.px, f.sy - f.py); return; }
   },
   draw(c, st) {
-    c.fillStyle = '#5fa04e'; c.fillRect(0, 0, 1000, 1000); c.fillStyle = 'rgba(255,255,255,.06)'; for (let i = 0; i < 1000; i += 80) c.fillRect(0, i, 1000, 40);
+    c.fillStyle = '#5fa04e'; c.fillRect(0, -(E.OY || 0), 1000, 1000 + 2 * (E.OY || 0)); c.fillStyle = 'rgba(255,255,255,.06)'; for (let i = 0; i < 1000; i += 80) c.fillRect(0, i, 1000, 40);
     c.fillStyle = 'rgba(0,0,0,.25)'; rr(c, CH_B.x - CH_B.w / 2 + 12, CH_B.y - CH_B.h / 2 + 16, CH_B.w, CH_B.h, 12); c.fill();
     c.fillStyle = '#d9a35b'; rr(c, CH_B.x - CH_B.w / 2, CH_B.y - CH_B.h / 2, CH_B.w, CH_B.h, 12); c.fill(); c.strokeStyle = '#8a5a2b'; c.lineWidth = 8; c.stroke();
     c.fillStyle = '#1e3a8a'; c.fillRect(CH_B.x - CH_B.w / 2 + 30, CH_B.y - 30, CH_B.w - 60, 60);
@@ -275,7 +275,7 @@ const GF_HOLES = [
   { s: [500, 880], h: [500, 150], w: [[150, 80, 700, 30], [150, 80, 30, 860], [820, 80, 30, 860], [150, 910, 700, 30], [300, 640, 140, 34], [560, 640, 140, 34], [430, 420, 140, 34]], mill: [500, 320] },
 ];
 defGame({
-  id: 'golf', noCorners: true, name: 'Mini-golf', icon: '⛳', cat: 'adresse', min: 1, max: 4, target: 1, input: 'flick', fixedView: true, sling: true,
+  id: 'golf', vcenter: true, noCorners: true, name: 'Mini-golf', icon: '⛳', cat: 'adresse', min: 1, max: 4, target: 1, input: 'flick', fixedView: true, sling: true,
   grad: ['#38ef7d', '#11998e'],
   tag: '3 trous, le moins de coups gagne',
   how: 'Chacun son tour. Pose le doigt, tire vers l’arrière comme une fronde (la flèche montre la direction et la force), puis lâche. La balle rebondit sur les bords. Le moins de coups sur les 3 trous gagne (6 coups maximum par trou). Attention au moulin du dernier trou !',
@@ -324,7 +324,7 @@ defGame({
     for (const f of flicks) { if (f.seat !== st.turn || !isFinite(f.sx)) continue; this.hit(st, p, f.sx - f.px, f.sy - f.py); return; }
   },
   draw(c, st) {
-    c.fillStyle = '#2d6a3e'; c.fillRect(0, 0, 1000, 1000);
+    c.fillStyle = '#2d6a3e'; c.fillRect(0, -(E.OY || 0), 1000, 1000 + 2 * (E.OY || 0));
     if (st.hole === undefined) return;
     const H = GF_HOLES[Math.min(st.hole, GF_HOLES.length - 1)];
     c.fillStyle = '#58c26b'; c.fillRect(H.w[0][0], H.w[0][1], H.w[0][2], H.w[3][1] - H.w[0][1] + 30);

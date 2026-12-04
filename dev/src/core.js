@@ -19,7 +19,7 @@ function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.fl
 const BC = [[0, 1000], [1000, 0], [0, 0], [1000, 1000]];
 const CORNER_ROT = [0, Math.PI, Math.PI, 0];
 const OPP = [1, 0, 3, 2];
-function anchor(seat, t) { return [lerp(BC[seat][0], 500, t), lerp(BC[seat][1], 500, t)]; }
+function anchor(seat, t) { const o = E.OY || 0, y = BC[seat][1] ? 1000 + o : -o; return [lerp(BC[seat][0], 500, t), lerp(y, 500, t)]; } // plateau centré : les coins s'étirent jusqu'aux bords de l'écran
 
 const GAMES = [];
 const GMAP = {};
@@ -100,6 +100,7 @@ function newState(g, players) {
     phase: 'count', pt: 0, time: 0, round: 0, target: g.target || 5, banner: '', endDur: 1.8, over: false, bseat: -1,
   };
   g.init && g.init(st);
+  if (g.vcenter && !st.H) st.H = stretchH(g.noCorners ? 40 : undefined);
   g.round(st);
   return st;
 }
@@ -272,6 +273,7 @@ function render() {
   c.save();
   c.translate(bx + bw / 2, by + bh / 2); c.rotate(E.V.rot); c.scale(k, k); c.translate(-BW / 2, -BH / 2);
   c.save(); rr(c, 0, 0, BW, BH, 46); c.clip();
+  if (E.OY) { c.fillStyle = g.bandBg || (g.grad ? g.grad[1] : '#111'); c.fillRect(0, 0, E.BW, E.BH); }
   c.save(); if (E.OY) c.translate(0, E.OY); E.inDraw = true;
   try { g.draw(c, st, E.view); } catch (e) { console.error(e); }
   E.inDraw = false; c.restore();
@@ -571,7 +573,7 @@ function initInput() {
   window.addEventListener('resize', resize);
 }
 /* Plateaux « plein écran » : coins du plateau haut (st.H) et bandeaux des joueurs autour d'un plateau centré */
-function anchorH(st, seat, t) { const H = st.H || 1000, c = [[0, H], [1000, 0], [0, 0], [1000, H]][seat]; return [lerp(c[0], 500, t), lerp(c[1], H / 2, t)]; }
+function anchorH(st, seat, t) { if (E.OY) return anchor(seat, t); const H = st.H || 1000, c = [[0, H], [1000, 0], [0, 0], [1000, H]][seat]; return [lerp(c[0], 500, t), lerp(c[1], H / 2, t)]; }
 function bandPanels(c, st, info, opts) { // à appeler dans draw d'un jeu vcenter : bandeaux au-dessus et au-dessous du plateau carré
   const oy = E.OY || 0, base = (E.g.board ? E.g.board[1] : 1000); if (oy < 70) return false;
   const h = Math.min(150, oy - 16);

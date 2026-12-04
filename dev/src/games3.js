@@ -5,7 +5,7 @@ function humansLocal(st) { return st.players.filter((p) => !p.bot).length; }
 
 /* ---------- 16. CHASSE AUX MOUCHES ---------- */
 defGame({
-  id: 'mouches', name: 'Chasse aux mouches', icon: '🪰', cat: 'reflexes', min: 2, max: 4, target: 10,
+  id: 'mouches', vcenter: true, name: 'Chasse aux mouches', icon: '🪰', cat: 'reflexes', min: 2, max: 4, target: 10,
   grad: ['#9be15d', '#2e8b57'],
   tag: 'Écrase, mais pas l’abeille',
   how: 'Quand une mouche se pose dans ton coin de table, appuie pour l’écraser (+1, la dorée vaut +3). Surtout pas l’abeille : −2 ! Le premier à 10 gagne.',
@@ -45,7 +45,7 @@ defGame({
     st.sp.forEach((q) => (q.t -= dt)); st.sp = st.sp.filter((q) => q.t > 0);
   },
   draw(c, st) {
-    c.fillStyle = '#fff8ec'; c.fillRect(0, 0, 1000, 1000);
+    c.fillStyle = '#fff8ec'; c.fillRect(0, -(E.OY || 0), 1000, 1000 + 2 * (E.OY || 0));
     c.fillStyle = 'rgba(220,60,60,.08)';
     for (let i = 0; i < 1000; i += 100) { c.fillRect(i, 0, 50, 1000); c.fillRect(0, i, 1000, 50); }
     for (const p of st.players) { const [qx, qy] = quadOf(p.seat); c.strokeStyle = SEATS[p.seat].c; c.lineWidth = 10; rr(c, qx + 16, qy + 16, 468, 468, 30); c.stroke(); }
@@ -63,7 +63,7 @@ defGame({
 /* ---------- 17. TOTEM ---------- */
 const TT_SH = ['●', '■', '▲', '★', '♥', '✚'], TT_COL = ['#e5484d', '#2f7ae5', '#22a85a', '#f2a20c'];
 defGame({
-  id: 'totem', name: 'Totem', icon: '🗿', cat: 'cartes', min: 2, max: 4, target: 7, quick: true,
+  id: 'totem', vcenter: true, name: 'Totem', icon: '🗿', cat: 'cartes', min: 2, max: 4, target: 7, quick: true,
   grad: ['#b9814a', '#6b3f1d'],
   tag: 'Même forme ? Attrape !',
   how: 'Chacun a une carte devant lui. Si ta carte a la même FORME qu’une autre (même de couleur différente), appuie avant ton adversaire. Carte « TOUS » : le premier qui appuie gagne. Appuyer à tort coûte un point.',
@@ -267,7 +267,7 @@ const MK_A = 370, MK_B = 330, MK_W = 100, MK_PHI0 = Math.PI / 2, MK_LAPS = 3;
 function mkR(phi) { const c = Math.abs(Math.cos(phi)) / MK_A, s = Math.abs(Math.sin(phi)) / MK_B; return 1 / Math.pow(c ** 4 + s ** 4, 0.25); }
 function mkPos(phi, off) { const r = mkR(phi) + (off || 0); return [500 + Math.cos(phi) * r, 500 + Math.sin(phi) * r]; }
 defGame({
-  id: 'kart', name: 'Mini-kart', icon: '🏎️', cat: 'agilite', min: 2, max: 4, target: 2,
+  id: 'kart', vcenter: true, name: 'Mini-kart', icon: '🏎️', cat: 'agilite', min: 2, max: 4, target: 2,
   grad: ['#ff4d5e', '#3a3a5a'],
   tag: '3 tours, à fond',
   how: 'Ton kart accélère tout seul. Maintiens ton bouton pour tourner dans les virages, lâche dans les lignes droites. Hors de la piste, tu ralentis. Le premier à faire 3 tours gagne.',
@@ -304,7 +304,7 @@ defGame({
     }
   },
   draw(c, st) {
-    c.fillStyle = '#3f9a4a'; c.fillRect(0, 0, 1000, 1000);
+    c.fillStyle = '#3f9a4a'; c.fillRect(0, -(E.OY || 0), 1000, 1000 + 2 * (E.OY || 0));
     for (let i = 0; i < 12; i++) { c.fillStyle = 'rgba(255,255,255,.04)'; c.fillRect(0, i * 90, 1000, 45); }
     const path = (off) => { c.moveTo(...mkPos(0, off)); for (let k = 1; k <= 120; k++) c.lineTo(...mkPos(k * TAU / 120, off)); c.closePath(); };
     c.beginPath(); path(MK_W + 14); path(-MK_W - 14); c.fillStyle = '#e8e8f0'; c.fill('evenodd');
@@ -421,6 +421,7 @@ defGame({
   grad: ['#bfe3ff', '#4a7fc4'],
   tag: 'Le bon timing',
   how: 'Tout le monde saute en même temps. Appuie pile au bord du tremplin pour t’envoler loin, puis appuie juste avant de toucher la neige pour un télémark (+5 m). Trop tôt, et c’est la chute !',
+  init(st) { st.H = stretchH(); },
   round(st) { st.t = 0; for (const p of st.players) { p.ph = 'ramp'; p.q = -1; p.m = 0; p.ft = 0; p.l2 = 0; p.res = ''; p._r1 = undefined; } },
   update(st, dt, pr) {
     st.t += dt;
@@ -449,7 +450,7 @@ defGame({
     }
   },
   draw(c, st) {
-    const n = st.players.length, H = 1000 / n;
+    const n = st.players.length, H = (st.H || 1000) / n;
     st.players.forEach((p, i) => {
       const y0 = i * H;
       c.save(); c.beginPath(); c.rect(0, y0, 1000, H); c.clip(); c.translate(0, y0);
@@ -490,7 +491,7 @@ function dmMoves(b, pi, only) {
   return caps.length ? caps : (only !== undefined ? [] : simple);
 }
 defGame({
-  id: 'dames', name: 'Dames', icon: '⚫', cat: 'strategie', min: 2, max: 2, target: 1, input: 'tap',
+  id: 'dames', vcenter: true, noCorners: true, name: 'Dames', icon: '⚫', cat: 'strategie', min: 2, max: 2, target: 1, input: 'tap',
   grad: ['#a0724a', '#4a2c16'],
   tag: 'Le grand classique',
   how: 'Touche un de tes pions puis une case en surbrillance. On avance en diagonale, on prend en sautant par-dessus (prise obligatoire, même en arrière). Arrivé au bout, ton pion devient une dame.',
@@ -529,7 +530,8 @@ defGame({
     }
   },
   draw(c, st) {
-    c.fillStyle = '#3a2414'; c.fillRect(0, 0, 1000, 1000);
+    c.fillStyle = '#3a2414'; c.fillRect(0, -(E.OY || 0), 1000, 1000 + 2 * (E.OY || 0));
+    bandPanels(c, st, (p) => p.seat === 0 ? 'Pions du bas' : 'Pions du haut', { active: st.phase === 'play' && st.players[st.turn] ? st.players[st.turn].seat : -1 });
     if (!st.b) return;
     const L = st.phase === 'play' && !st.players[st.turn].bot ? this.legal(st) : [];
     for (let r = 0; r < 8; r++) for (let k = 0; k < 8; k++) {
@@ -555,7 +557,7 @@ defGame({
 /* ---------- 23. BATAILLE NAVALE ---------- */
 const BN_O = 100, BN_S = 80;
 defGame({
-  id: 'navale', name: 'Bataille navale', icon: '🚢', cat: 'strategie', min: 1, max: 4, target: 99, input: 'tap', fixedView: true,
+  id: 'navale', vcenter: true, noCorners: true, name: 'Bataille navale', icon: '🚢', cat: 'strategie', min: 1, max: 4, target: 99, input: 'tap', fixedView: true,
   grad: ['#2fb8d8', '#14507a'],
   tag: 'Trouve la flotte cachée',
   how: 'Une flotte est cachée dans l’océan. Chacun son tour, touche une case pour tirer. Touché : +1 point et tu rejoues. Coulé : +2 en bonus. Celui qui a le plus de points quand tout est coulé gagne.',
@@ -610,7 +612,8 @@ defGame({
     }
   },
   draw(c, st) {
-    const g = c.createLinearGradient(0, 0, 0, 1000); g.addColorStop(0, '#1a7fb0'); g.addColorStop(1, '#0c3d63'); c.fillStyle = g; c.fillRect(0, 0, 1000, 1000);
+    const g = c.createLinearGradient(0, 0, 0, 1000); g.addColorStop(0, '#1a7fb0'); g.addColorStop(1, '#0c3d63'); c.fillStyle = g; c.fillRect(0, -(E.OY || 0), 1000, 1000 + 2 * (E.OY || 0));
+    bandPanels(c, st, (p) => '🎯 ' + p.score, { active: st.phase === 'play' && st.players[st.turn] ? st.players[st.turn].seat : -1 });
     if (!st.shot) return;
     c.strokeStyle = 'rgba(255,255,255,.18)'; c.lineWidth = 2;
     for (let k = 0; k <= 10; k++) { c.beginPath(); c.moveTo(BN_O + k * BN_S, BN_O); c.lineTo(BN_O + k * BN_S, BN_O + 800); c.moveTo(BN_O, BN_O + k * BN_S); c.lineTo(BN_O + 800, BN_O + k * BN_S); c.stroke(); }
@@ -744,7 +747,7 @@ defGame({
 const BM_N = 11, BM_C = 1000 / 11, BM_DIR = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 const BM_START = [[1, 9], [9, 1], [1, 1], [9, 9]];
 defGame({
-  id: 'bomber', name: 'Bomberman', icon: '💣', cat: 'modernes', min: 2, max: 4, target: 3,
+  id: 'bomber', vcenter: true, name: 'Bomberman', icon: '💣', cat: 'modernes', min: 2, max: 4, target: 3,
   grad: ['#ff7b54', '#7a1f3d'],
   tag: 'Pose et fuis !',
   how: 'Ton bonhomme avance tout seul dans le labyrinthe. Appuie pour poser une bombe : il fait aussitôt demi-tour pour fuir. Les bombes cassent les briques et éliminent les joueurs. Le dernier debout gagne.',

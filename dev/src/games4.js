@@ -34,7 +34,7 @@ function seatText(c, p, t, txt, size, col) {
 /* ---------- TÉLÉPHONE ---------- */
 const TEL_DECOY = [['⏰', 'DRIIIIN ?', 'alarm', 'Réveil !'], ['🔔', 'DING DONG', 'bell', 'Sonnette !'], ['🐓', 'COCORICO', 'n6', 'Cocorico !'], ['🦆', 'COIN COIN', 'pop', 'Coin coin !'], ['🚒', 'PIN PON', 'n4', 'Pin pon !'], ['📻', 'TUT TUT', 'tick', 'Radio !'], ['🍳', 'TIC TIC', 'click', 'Minuteur !']];
 defGame({
-  id: 'tel', name: 'Téléphone', icon: '☎️', cat: 'duel', min: 2, max: 4, target: 5,
+  id: 'tel', vcenter: true, name: 'Téléphone', icon: '☎️', cat: 'duel', min: 2, max: 4, target: 5,
   grad: ['#ff6b6b', '#8e2b4f'],
   tag: 'Décroche le premier',
   how: 'Plein de choses sonnent dans la maison ! Appuie seulement quand c’est le TÉLÉPHONE ☎️ qui sonne. Si tu décroches pour le réveil, la sonnette ou le coq, tu es éliminé pour la manche.',
@@ -108,7 +108,7 @@ function trPlay(st) { // musique calée sur l'horloge du jeu (chaque appareil la
   }
 }
 defGame({
-  id: 'traite', name: 'Traite de vache', icon: '🐄', cat: 'duel', min: 2, max: 4, target: 3, music: 'none',
+  id: 'traite', vcenter: true, name: 'Traite de vache', icon: '🐄', cat: 'duel', min: 2, max: 4, target: 3, music: 'none',
   grad: ['#9be15d', '#4d8b31'],
   tag: 'Trais en rythme',
   how: 'Un air de ferme démarre. Des gouttes de lait descendent vers le seau de chacun : appuie pile quand une goutte touche le pis, au rythme de la musique. Parfait = 3 points, Bien = 2, Ok = 1. Appuyer à côté fait gicler par terre ! Le seau le plus plein à la fin du morceau gagne la manche.',
@@ -188,7 +188,7 @@ defGame({
 
 /* ---------- SAMOURAÏ ---------- */
 defGame({
-  id: 'samourai', name: 'Samouraï', icon: '⚔️', cat: 'duel', min: 2, max: 4, target: 3,
+  id: 'samourai', vcenter: true, name: 'Samouraï', icon: '⚔️', cat: 'duel', min: 2, max: 4, target: 3,
   grad: ['#5b6cff', '#1b1f4a'],
   tag: 'Attrape la lame',
   how: 'Le maître lève son sabre… et frappe ! Appuie au moment exact où la lame s’abat pour l’attraper entre tes mains 👏. Trop tôt (il fait parfois semblant) ou trop tard : touché ! Le dernier samouraï debout gagne.',
@@ -236,7 +236,7 @@ defGame({
 
 /* ---------- DRAPEAUX ---------- */
 defGame({
-  id: 'drapeaux', name: 'Drapeaux', icon: '🚩', cat: 'duel', min: 2, max: 4, target: 3, input: 'stick',
+  id: 'drapeaux', vcenter: true, name: 'Drapeaux', icon: '🚩', cat: 'duel', min: 2, max: 4, target: 3, input: 'stick',
   grad: ['#ff5d73', '#3a63d6'],
   tag: 'Haut, bas… pas bas !',
   how: 'L’arbitre crie une direction : pousse vite ton stick dans ce sens (HAUT = vers le centre de l’écran pour toi). Attention aux « PAS… » : là, il ne faut surtout pas bouger dans ce sens ! 3 erreurs et tu es éliminé.',
@@ -299,7 +299,7 @@ defGame({
 /* ---------- BOXE ---------- */
 const BX = [['haut', 'DIRECT', '👊⬆️'], ['gauche', 'CROCHET GAUCHE', '🤛⬅️'], ['droite', 'CROCHET DROIT', '🤜➡️'], ['bas', 'ESQUIVE', '🙇⬇️']];
 defGame({
-  id: 'boxe', name: 'Boxe', icon: '🥊', cat: 'duel', min: 2, max: 4, target: 7, input: 'stick',
+  id: 'boxe', vcenter: true, name: 'Boxe', icon: '🥊', cat: 'duel', min: 2, max: 4, target: 7, input: 'stick',
   grad: ['#ff4d4d', '#7a1010'],
   tag: 'Frappe au signal',
   how: 'Le coach annonce un coup : DIRECT (pousse vers le centre), CROCHET GAUCHE ou DROIT (sur le côté), ESQUIVE (vers toi). Le premier à faire le bon geste marque. Un mauvais geste et tu es sonné un moment !',
@@ -340,7 +340,7 @@ defGame({
 
 /* ---------- COMPTE LES BILLES ---------- */
 defGame({
-  id: 'compte', name: 'Compte les billes', icon: '🔢', cat: 'duel', min: 2, max: 4, target: 3,
+  id: 'compte', vcenter: true, name: 'Compte les billes', icon: '🔢', cat: 'duel', min: 2, max: 4, target: 3,
   grad: ['#4fd1c5', '#2c5282'],
   tag: 'Combien dans la boîte ?',
   how: 'Des billes tombent dans la boîte : compte-les bien ! Ensuite, appuie sur ton bouton autant de fois qu’il y avait de billes. Le plus proche du bon nombre marque.',
@@ -414,7 +414,7 @@ function bbPerson(c, x, y, s, P, look) {
   c.restore();
 }
 defGame({
-  id: 'baseball', name: 'Baseball', icon: '⚾', cat: 'duel', min: 2, max: 4, target: 2,
+  id: 'baseball', vcenter: true, name: 'Baseball', icon: '⚾', cat: 'duel', min: 2, max: 4, target: 2,
   grad: ['#5fbf5f', '#1f5f2f'],
   tag: 'Chacun son tour à la batte',
   how: 'Chacun son tour à la batte : 3 lancers par joueur et par manche. Le lanceur prend son élan, puis la balle arrive, rapide, lente ou piégeuse. Un cercle se resserre sur la zone de frappe : appuie quand il touche le rond jaune (il devient vert). Simple = 1 point, double = 2, triple = 3, coup de circuit = 4 ! Le meilleur total gagne la manche.',
@@ -464,7 +464,7 @@ defGame({
     this.pitch(st);
   },
   draw(c, st) {
-    c.fillStyle = '#2f7d3a'; c.fillRect(0, 0, 1000, 1000);
+    c.fillStyle = '#2f7d3a'; c.fillRect(0, -(E.OY || 0), 1000, 1000 + 2 * (E.OY || 0));
     if (!st.order) return;
     const b = this.bat(st), rot = viewRot(b.seat);
     c.save(); c.translate(500, 500); c.rotate(rot); c.translate(-500, -500);
@@ -539,7 +539,7 @@ defGame({
 
 /* ---------- COFFRE-FORT ---------- */
 defGame({
-  id: 'coffre', name: 'Coffre-fort', icon: '🔐', cat: 'duel', min: 2, max: 4, target: 2, input: 'stick',
+  id: 'coffre', vcenter: true, name: 'Coffre-fort', icon: '🔐', cat: 'duel', min: 2, max: 4, target: 2, input: 'stick',
   grad: ['#9aa5b1', '#3b4450'],
   tag: 'Trouve la combinaison',
   how: 'Fais tourner la molette de ton coffre avec ton stick (fais le tour lentement). Quand le voyant passe au VERT, ne bouge plus : le cran se débloque. Trouve les 3 crans avant les autres !',
@@ -573,7 +573,7 @@ defGame({
 
 /* ---------- BOMBE DE SODA ---------- */
 defGame({
-  id: 'soda', name: 'Bombe de soda', icon: '🥤', cat: 'duel', min: 2, max: 4, target: 3,
+  id: 'soda', vcenter: true, name: 'Bombe de soda', icon: '🥤', cat: 'duel', min: 2, max: 4, target: 3,
   grad: ['#ff6b9a', '#6b2bd6'],
   tag: 'Secoue… mais pas trop',
   how: 'Chacun son tour, secoue la bouteille en appuyant au moins 3 fois sur ton bouton, puis arrête-toi pour la passer au suivant. Plus elle tremble, plus elle est prête à exploser. Celui qui la fait exploser perd : les autres marquent !',

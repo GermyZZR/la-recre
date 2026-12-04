@@ -177,7 +177,7 @@ function labPath(L, sx, sy) {
   const path = []; while (end !== null && end !== -1) { path.unshift(end); end = prev[end]; } return path;
 }
 defGame({
-  id: 'labyrinthe', name: 'Labyrinthe', icon: '🌀', cat: 'billes', min: 1, max: 1, onlineMax: 4, humans: [1, 1], target: 6, input: 'stick', tilt: true, fixedView: true,
+  id: 'labyrinthe', vcenter: true, name: 'Labyrinthe', icon: '🌀', cat: 'billes', min: 1, max: 1, onlineMax: 4, humans: [1, 1], target: 6, input: 'stick', tilt: true, fixedView: true,
   grad: ['#c89b63', '#6b4423'],
   tag: '6 plateaux en bois',
   onlineOnly: 'Ici en solo. Pour faire la course à plusieurs, chacun sur son appareil : menu En ligne.',
@@ -240,7 +240,7 @@ defGame({
   },
   draw(c, st) {
     const L = LAB_LEVELS[st.lv || 0];
-    const g = c.createLinearGradient(0, 0, 1000, 1000); g.addColorStop(0, '#e2b47a'); g.addColorStop(1, '#c48d52'); c.fillStyle = g; c.fillRect(0, 0, 1000, 1000);
+    const g = c.createLinearGradient(0, 0, 1000, 1000); g.addColorStop(0, '#e2b47a'); g.addColorStop(1, '#c48d52'); c.fillStyle = g; c.fillRect(0, -(E.OY || 0), 1000, 1000 + 2 * (E.OY || 0));
     c.strokeStyle = 'rgba(120,70,30,.12)'; c.lineWidth = 3; for (let i = 0; i < 40; i++) { c.beginPath(); c.moveTo(0, i * 26 + Math.sin(i) * 8); c.bezierCurveTo(300, i * 26 + 14, 700, i * 26 - 10, 1000, i * 26 + 6); c.stroke(); }
     for (let r = 0; r < 20; r++) for (let k = 0; k < 20; k++) {
       const ch = L.g[r][k], x = k * LB_C, y = r * LB_C;

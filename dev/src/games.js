@@ -2,7 +2,7 @@
 /* ===== Les mini-jeux ===== */
 function bgGrad(c, a, b) {
   const g = c.createRadialGradient(500, 420, 80, 500, 500, 760);
-  g.addColorStop(0, a); g.addColorStop(1, b); c.fillStyle = g; c.fillRect(0, 0, Math.max(1000, E.BW || 1000), Math.max(1000, E.BH || 1000));
+  g.addColorStop(0, a); g.addColorStop(1, b); c.fillStyle = g; const o = E.inDraw ? E.OY || 0 : 0; c.fillRect(0, -o, Math.max(1000, E.BW || 1000), Math.max(1000, E.BH || 1000));
 }
 function emoji(c, e, x, y, size, rot) {
   c.save(); c.translate(x, y); c.rotate(rot === undefined ? -E.V.rot : rot);
@@ -16,7 +16,7 @@ const BOTLV = ['', 'Facile', 'Moyen', 'Fort'];
 /* ---------- 1. DÉGAINE ---------- */
 const DG_DECOY = [['🍂', 'FEUILLE !'], ['🎉', 'FÊTE !'], ['🧚', 'FÉE !'], ['🐂', 'BŒUF !'], ['🖊️', 'FEUTRE !'], ['🔨', 'FER !'], ['🤏', 'PEU !'], ['🧶', 'FIL !'], ['🍌', 'BANANE !'], ['🐔', 'POULET !'], ['🥖', 'BAGUETTE !'], ['🎆', 'FEU d’artifice !'], ['🐸', 'GRENOUILLE !'], ['🎈', 'BALLON !'], ['🧀', 'FROMAGE !'], ['🦆', 'CANARD !'], ['🌋', 'FEUX… de joie ? Non !'], ['🚦', 'FEU rouge !'], ['🐟', 'FLEUVE !'], ['💐', 'FLEUR !']];
 defGame({
-  id: 'degaine', name: 'Dégaine', icon: '🤠', cat: 'reflexes', music: 'western', min: 2, max: 4, target: 5,
+  id: 'degaine', vcenter: true, name: 'Dégaine', icon: '🤠', cat: 'reflexes', music: 'western', min: 2, max: 4, target: 5,
   grad: ['#ff9a4d', '#c2412d'],
   tag: 'Tire au pistolet, pas au poulet',
   how: 'Le shérif annonce des mots (à voix haute si le son est activé). Tire UNIQUEMENT sur « FEU ! » avec le pistolet 🔫. FEUILLE, FÊTE, BŒUF, POULET… sont des pièges : tire dessus et tu es éliminé pour la manche.',
@@ -60,7 +60,7 @@ defGame({
     const fire = st.fire && st.phase !== 'count';
     const sky = c.createLinearGradient(0, 0, 0, 1000);
     sky.addColorStop(0, fire ? '#ff3b30' : '#ffb366'); sky.addColorStop(0.55, fire ? '#ff7a2f' : '#ff8a4c'); sky.addColorStop(1, '#8a3b22');
-    c.fillStyle = sky; c.fillRect(0, 0, 1000, 1000);
+    c.fillStyle = sky; c.fillRect(0, -(E.OY || 0), 1000, 1000 + 2 * (E.OY || 0));
     c.fillStyle = 'rgba(90,35,20,.45)';
     for (let i = 0; i < 6; i++) { c.beginPath(); c.ellipse(120 + i * 160, 880 + (i % 2) * 40, 140, 50, 0, 0, TAU); c.fill(); }
     emoji(c, '🌵', 150, 560, 80); emoji(c, '🌵', 860, 470, 64);
@@ -86,7 +86,7 @@ defGame({
 
 /* ---------- 2. TIR À LA CORDE ---------- */
 defGame({
-  id: 'corde', name: 'Tir à la corde', icon: '🪢', cat: 'reflexes', min: 2, max: 4, target: 3,
+  id: 'corde', vcenter: true, name: 'Tir à la corde', icon: '🪢', cat: 'reflexes', min: 2, max: 4, target: 3,
   grad: ['#c9a36b', '#7a5427'],
   tag: 'Tape, tape, tape !',
   how: 'Tape le plus vite possible sur ton bouton pour tirer le nœud jusque dans ta zone.',
@@ -134,7 +134,7 @@ defGame({
 /* ---------- 3. COULEUR PIÈGE ---------- */
 const CP = [['ROUGE', '#ff4d5e'], ['BLEU', '#3d8bff'], ['VERT', '#2fd27a'], ['JAUNE', '#ffd23d'], ['VIOLET', '#b06bff'], ['ORANGE', '#ff9a3c']];
 defGame({
-  id: 'couleur', name: 'Couleur piège', icon: '🎨', cat: 'reflexes', min: 2, max: 4, target: 7, quick: true, fixedView: true,
+  id: 'couleur', vcenter: true, name: 'Couleur piège', icon: '🎨', cat: 'reflexes', min: 2, max: 4, target: 7, quick: true, fixedView: true,
   grad: ['#a66bff', '#5a2bb0'],
   tag: 'Ne te fais pas piéger',
   how: 'Appuie seulement quand le mot est écrit dans SA couleur (VERT écrit en vert). Si tu appuies à tort, tu perds un point.',
@@ -182,11 +182,11 @@ defGame({
 });
 
 /* ---------- 4. SERPENTS ---------- */
-const SN_G = 200, SN_C = 5;
-function snCell(x, y) { const i = Math.floor(x / SN_C), j = Math.floor(y / SN_C); if (i < 0 || j < 0 || i >= SN_G || j >= SN_G) return -1; return j * SN_G + i; }
+const SN_G = 200, SN_C = 5, SN_GY = 400; // grille : 200 colonnes, jusqu'à 400 rangées (plateau haut)
+function snCell(x, y) { const i = Math.floor(x / SN_C), j = Math.floor(y / SN_C); if (i < 0 || j < 0 || i >= SN_G || j >= SN_GY) return -1; return j * SN_G + i; }
 function snRay(st, p, a, len) {
   for (let d = 14; d < len; d += 7) {
-    const x = (p.x + Math.cos(a) * d + 1000) % 1000, y = (p.y + Math.sin(a) * d + 1000) % 1000; // les bords communiquent
+    const x = (p.x + Math.cos(a) * d + 1000) % 1000, HH = st.H || 1000, y = (p.y + Math.sin(a) * d + HH) % HH; // les bords communiquent
     const k = snCell(x, y);
     if (st._go[k] && !(st._go[k] === p.seat + 1 && st.t - st._gt[k] < 0.35)) return d;
   }
@@ -197,11 +197,12 @@ defGame({
   grad: ['#38e1b0', '#0f7a6a'],
   tag: 'Le dernier en vie gagne',
   how: 'Ton serpent avance tout seul : pousse ton stick dans la direction où tu veux aller. Pas de murs : sors d’un côté et tu réapparais de l’autre. Évite les traînées. Le dernier en vie marque.',
+  init(st) { st.H = stretchH(); },
   round(st) {
-    st._go = new Int8Array(SN_G * SN_G); st._gt = new Float32Array(SN_G * SN_G); st.t = 0;
+    st._go = new Int8Array(SN_G * SN_GY); st._gt = new Float32Array(SN_G * SN_GY); st.t = 0;
     for (const p of st.players) {
-      const [x, y] = anchor(p.seat, 0.2);
-      p.x = x; p.y = y; p.a = Math.atan2(500 - y, 500 - x) + rnd(-0.3, 0.3); p.alive = 1; p.gap = 0; p._gn = rnd(1.5, 3); p._lc = -1; p._h = 0;
+      const [x, y] = anchorH(st, p.seat, 0.2);
+      p.x = x; p.y = y; p.a = Math.atan2((st.H || 1000) / 2 - y, 500 - x) + rnd(-0.3, 0.3); p.alive = 1; p.gap = 0; p._gn = rnd(1.5, 3); p._lc = -1; p._h = 0;
     }
   },
   idle(st) {},
@@ -225,7 +226,7 @@ defGame({
       p.x += Math.cos(p.a) * sp * dt; p.y += Math.sin(p.a) * sp * dt;
       // sortie d'un côté, retour par le côté opposé, même trajectoire
       if (p.x < 0) p.x += 1000; else if (p.x >= 1000) p.x -= 1000;
-      if (p.y < 0) p.y += 1000; else if (p.y >= 1000) p.y -= 1000;
+      const HH = st.H || 1000; if (p.y < 0) p.y += HH; else if (p.y >= HH) p.y -= HH;
       const k = snCell(p.x, p.y);
       if (k !== p._lc) {
         p._lc = k;
@@ -234,7 +235,7 @@ defGame({
         if (!p.gap) {
           const i0 = k % SN_G, j0 = (k / SN_G) | 0;
           for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
-            const i = i0 + di, j = j0 + dj; if (i < 0 || j < 0 || i >= SN_G || j >= SN_G) continue;
+            const i = i0 + di, j = j0 + dj; if (i < 0 || j < 0 || i >= SN_G || j >= SN_GY) continue;
             const kk = j * SN_G + i; if (!st._go[kk]) { st._go[kk] = p.seat + 1; st._gt[kk] = st.t; }
           }
         }
@@ -246,9 +247,9 @@ defGame({
   draw(c, st, view) {
     bgGrad(c, '#14324a', '#081521');
     c.strokeStyle = 'rgba(255,255,255,.04)'; c.lineWidth = 2;
-    for (let i = 50; i < 1000; i += 50) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i, 1000); c.moveTo(0, i); c.lineTo(1000, i); c.stroke(); }
+    const HH = st.H || 1000; for (let i = 50; i < Math.max(1000, HH); i += 50) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i, HH); c.moveTo(0, i); c.lineTo(1000, i); c.stroke(); }
     // bords « passages » : pointillés lumineux
-    c.strokeStyle = 'rgba(120,220,255,.35)'; c.lineWidth = 6; c.setLineDash([18, 16]); c.lineDashOffset = -((st.t || 0) * 40); c.strokeRect(3, 3, 994, 994); c.setLineDash([]); c.lineDashOffset = 0;
+    c.strokeStyle = 'rgba(120,220,255,.35)'; c.lineWidth = 6; c.setLineDash([18, 16]); c.lineDashOffset = -((st.t || 0) * 40); c.strokeRect(3, 3, 994, (st.H || 1000) - 6); c.setLineDash([]); c.lineDashOffset = 0;
     if (view.snr !== st.round || !view.tr) { view.snr = st.round; view.tr = st.players.map(() => [[]]); }
     for (const p of st.players) {
       const T = view.tr[p.seat];
@@ -394,7 +395,7 @@ defGame({
 
 /* ---------- 6. TIR AU BUT ---------- */
 defGame({
-  id: 'penalty', name: 'Tir au but', icon: '⚽', cat: 'sports', min: 2, max: 4, target: 5,
+  id: 'penalty', vcenter: true, name: 'Tir au but', icon: '⚽', cat: 'sports', min: 2, max: 4, target: 5,
   grad: ['#3fd68a', '#127a46'],
   tag: 'Trompe le gardien',
   how: 'Ta flèche de visée balaye toute seule. Appuie pour tirer vers le but au centre, sans toucher le gardien qui tourne. Le premier à 5 buts gagne.',
@@ -493,7 +494,7 @@ function p4Win(g, C, R, r, col, s) {
   return null;
 }
 defGame({
-  id: 'p4', name: 'Puissance 4', icon: '🔴', cat: 'strategie', min: 2, max: 4, target: 2, fixedView: true, input: 'tap',
+  id: 'p4', vcenter: true, noCorners: true, name: 'Puissance 4', icon: '🔴', cat: 'strategie', min: 2, max: 4, target: 2, fixedView: true, input: 'tap',
   grad: ['#4f7dff', '#1d3aa0'],
   tag: 'Aligne 4 jetons',
   how: 'Chacun son tour, touche la colonne où tu veux lâcher ton jeton. Le premier à aligner 4 jetons gagne la manche.',
@@ -548,6 +549,7 @@ defGame({
   },
   draw(c, st) {
     bgGrad(c, '#1c2453', '#0b1030');
+    bandPanels(c, st, (p) => '🏆 ' + p.score, { active: st.phase === 'play' && st.players[st.turn] ? st.players[st.turn].seat : -1 });
     if (!st.g) return;
     const { C, R } = st, cs = Math.min(880 / C, 700 / R), w = cs * C, h = cs * R, x0 = 500 - w / 2, y0 = 240;
     const cur = st.players[st.turn];
@@ -580,7 +582,7 @@ defGame({
 /* ---------- 8. TAPE LA PILE ---------- */
 const TR = ['A', 'R', 'D', 'V', '10', '9', '8', '7'], TS = ['♠', '♥', '♦', '♣'];
 defGame({
-  id: 'pile', name: 'Tape la pile', icon: '🃏', cat: 'cartes', min: 2, max: 4, target: 7, quick: true, fixedView: true,
+  id: 'pile', vcenter: true, name: 'Tape la pile', icon: '🃏', cat: 'cartes', min: 2, max: 4, target: 7, quick: true, fixedView: true,
   grad: ['#ff6b8a', '#9e1f4a'],
   tag: 'Bataille corse éclair',
   how: 'Les cartes tombent sur la pile. Tape dès que tu vois un DOUBLÉ (deux cartes de même valeur) ou un SANDWICH (même valeur avec une carte entre les deux). Tape à tort et tu perds un point.',
@@ -719,7 +721,7 @@ defGame({
 
 /* ---------- 10. SUMO ---------- */
 defGame({
-  id: 'sumo', name: 'Sumo', icon: '🥋', cat: 'sports', min: 2, max: 4, target: 3,
+  id: 'sumo', vcenter: true, name: 'Sumo', icon: '🥋', cat: 'sports', min: 2, max: 4, target: 3,
   grad: ['#ffd36b', '#c4731b'],
   tag: 'Pousse-les hors du cercle',
   how: 'Ton lutteur tourne sur lui-même. Appuie pour foncer dans la direction de sa flèche. Fais sortir les autres du cercle sans tomber. Le cercle rétrécit !',

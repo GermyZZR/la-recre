@@ -7,7 +7,7 @@
 
 /* ---------- 11. FEU ROUGE ---------- */
 defGame({
-  id: 'feu', name: 'Feu rouge', icon: '🚦', cat: 'reflexes', min: 2, max: 4, target: 3,
+  id: 'feu', vcenter: true, name: 'Feu rouge', icon: '🚦', cat: 'reflexes', min: 2, max: 4, target: 3,
   grad: ['#ff5d73', '#2f9e5b'],
   tag: '1, 2, 3… soleil !',
   how: 'Tape vite sur ton bouton pour courir vers le drapeau au centre, mais seulement quand le feu est vert. Si tu cours au rouge, tu recules !',
@@ -70,18 +70,19 @@ defGame({
   grad: ['#ff9f43', '#d63a7a'],
   tag: 'Ramasse et tamponne',
   how: 'Pilote ta voiture avec le stick, dans toutes les directions. Ramasse les étoiles. Fonce dans une autre voiture pour lui faire perdre une étoile. Le premier à 10 gagne.',
+  init(st) { st.H = stretchH(); },
   round(st) {
     st.stars = [];
     for (const p of st.players) {
-      const [x, y] = anchor(p.seat, 0.2);
-      p.x = x; p.y = y; p.a = Math.atan2(500 - y, 500 - x); p.bx = 0; p.by = 0; p.hit = 0; p.v = 0;
+      const [x, y] = anchorH(st, p.seat, 0.2);
+      p.x = x; p.y = y; p.a = Math.atan2((st.H || 1000) / 2 - y, 500 - x); p.bx = 0; p.by = 0; p.hit = 0; p.v = 0;
     }
     for (let i = 0; i < 2; i++) this.spawn(st);
     st._cd = {};
   },
   spawn(st, x, y) {
-    if (x === undefined) { x = rnd(150, 850); y = rnd(150, 850); }
-    st.stars.push({ x: clamp(x, 60, 940), y: clamp(y, 60, 940) });
+    const H = st.H || 1000; if (x === undefined) { x = rnd(150, 850); y = rnd(150, H - 150); }
+    st.stars.push({ x: clamp(x, 60, 940), y: clamp(y, 60, H - 60) });
   },
   update(st, dt, pr, held, taps, sticks) {
     const r = 42;
@@ -100,7 +101,7 @@ defGame({
       const f = Math.exp(-3 * dt); p.bx *= f; p.by *= f;
       p.x += (Math.cos(p.a) * sp + p.bx) * dt; p.y += (Math.sin(p.a) * sp + p.by) * dt;
       if (p.x < r) { p.x = r; p.bx = Math.abs(p.bx) + 200; } if (p.x > 1000 - r) { p.x = 1000 - r; p.bx = -Math.abs(p.bx) - 200; }
-      if (p.y < r) { p.y = r; p.by = Math.abs(p.by) + 200; } if (p.y > 1000 - r) { p.y = 1000 - r; p.by = -Math.abs(p.by) - 200; }
+      if (p.y < r) { p.y = r; p.by = Math.abs(p.by) + 200; } if (p.y > (st.H || 1000) - r) { p.y = (st.H || 1000) - r; p.by = -Math.abs(p.by) - 200; }
       for (let i = st.stars.length - 1; i >= 0; i--) {
         const s = st.stars[i];
         if (dist(p.x, p.y, s.x, s.y) < r + 26) {
@@ -124,9 +125,9 @@ defGame({
     }
   },
   draw(c, st) {
-    c.fillStyle = '#1e2140'; c.fillRect(0, 0, 1000, 1000);
-    for (let i = 0; i < 10; i++) for (let j = 0; j < 10; j++) if ((i + j) % 2) { c.fillStyle = '#23274b'; c.fillRect(i * 100, j * 100, 100, 100); }
-    c.strokeStyle = '#ffcf3d'; c.lineWidth = 14; c.setLineDash([40, 30]); rr(c, 8, 8, 984, 984, 40); c.stroke(); c.setLineDash([]);
+    c.fillStyle = '#1e2140'; c.fillRect(0, 0, 1000, Math.max(1000, st.H || 1000));
+    for (let i = 0; i < 10; i++) for (let j = 0; j < Math.ceil((st.H || 1000) / 100); j++) if ((i + j) % 2) { c.fillStyle = '#23274b'; c.fillRect(i * 100, j * 100, 100, 100); }
+    c.strokeStyle = '#ffcf3d'; c.lineWidth = 14; c.setLineDash([40, 30]); rr(c, 8, 8, 984, (st.H || 1000) - 16, 40); c.stroke(); c.setLineDash([]);
     if (st.stars) for (const s of st.stars) emoji(c, '⭐', s.x, s.y + Math.sin(st.time * 4 + s.x) * 4, 50);
     for (const p of st.players) {
       if (p.x === undefined) continue;
@@ -220,7 +221,7 @@ defGame({
 /* ---------- 14. JEU DES CARRÉS ---------- */
 const DB_N = 5, DB_S = 160, DB_O = 100;
 defGame({
-  id: 'carres', name: 'Jeu des carrés', icon: '🔲', cat: 'strategie', min: 2, max: 4, target: 99, input: 'tap', fixedView: true,
+  id: 'carres', vcenter: true, noCorners: true, name: 'Jeu des carrés', icon: '🔲', cat: 'strategie', min: 2, max: 4, target: 99, input: 'tap', fixedView: true,
   grad: ['#5ad1ff', '#2a6fdb'],
   tag: 'Ferme les carrés',
   how: 'Chacun son tour, touche un espace entre deux points pour tracer un trait. Si tu fermes un carré, il est à toi et tu rejoues. Le plus de carrés gagne.',
@@ -269,6 +270,7 @@ defGame({
   },
   draw(c, st) {
     bgGrad(c, '#f6f1e6', '#e2d8c3');
+    bandPanels(c, st, (p) => '▢ ' + p.score + ' carrés', { active: st.phase === 'play' && st.players[st.turn] ? st.players[st.turn].seat : -1 });
     if (!st.h) return;
     const cur = st.players[st.turn];
     if (st.phase !== 'end') say(c, (cur.bot ? '🤖 ' : cur.emo + ' ') + cur.name + ', à toi !', -455, 38, SEATS[cur.seat].d, { single: true, noStroke: true });
@@ -293,7 +295,7 @@ defGame({
 
 /* ---------- 15. CHAISES MUSICALES ---------- */
 defGame({
-  id: 'chaises', name: 'Chaises musicales', icon: '🪑', cat: 'modernes', min: 2, max: 4, target: 3,
+  id: 'chaises', vcenter: true, name: 'Chaises musicales', icon: '🪑', cat: 'modernes', min: 2, max: 4, target: 3,
   grad: ['#c86bff', '#5b2bb8'],
   tag: 'Quand la musique s’arrête…',
   how: 'Tout le monde tourne en musique. Dès qu’elle s’arrête, appuie pour foncer vers une chaise libre. Celui qui reste debout est éliminé. Appuie pendant la musique et tu es étourdi !',

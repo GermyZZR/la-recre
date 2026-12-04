@@ -29,7 +29,7 @@ function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.fl
 const BC = [[0, 1000], [1000, 0], [0, 0], [1000, 1000]];
 const CORNER_ROT = [0, Math.PI, Math.PI, 0];
 const OPP = [1, 0, 3, 2];
-function anchor(seat, t) { return [lerp(BC[seat][0], 500, t), lerp(BC[seat][1], 500, t)]; }
+function anchor(seat, t) { const o = E.OY || 0, y = BC[seat][1] ? 1000 + o : -o; return [lerp(BC[seat][0], 500, t), lerp(y, 500, t)]; } // plateau centré : les coins s'étirent jusqu'aux bords de l'écran
 
 const GAMES = [];
 const GMAP = {};
@@ -110,6 +110,7 @@ function newState(g, players) {
     phase: 'count', pt: 0, time: 0, round: 0, target: g.target || 5, banner: '', endDur: 1.8, over: false, bseat: -1,
   };
   g.init && g.init(st);
+  if (g.vcenter && !st.H) st.H = stretchH(g.noCorners ? 40 : undefined);
   g.round(st);
   return st;
 }
@@ -282,6 +283,7 @@ function render() {
   c.save();
   c.translate(bx + bw / 2, by + bh / 2); c.rotate(E.V.rot); c.scale(k, k); c.translate(-BW / 2, -BH / 2);
   c.save(); rr(c, 0, 0, BW, BH, 46); c.clip();
+  if (E.OY) { c.fillStyle = g.bandBg || (g.grad ? g.grad[1] : '#111'); c.fillRect(0, 0, E.BW, E.BH); }
   c.save(); if (E.OY) c.translate(0, E.OY); E.inDraw = true;
   try { g.draw(c, st, E.view); } catch (e) { console.error(e); }
   E.inDraw = false; c.restore();
@@ -581,7 +583,7 @@ function initInput() {
   window.addEventListener('resize', resize);
 }
 /* Plateaux « plein écran » : coins du plateau haut (st.H) et bandeaux des joueurs autour d'un plateau centré */
-function anchorH(st, seat, t) { const H = st.H || 1000, c = [[0, H], [1000, 0], [0, 0], [1000, H]][seat]; return [lerp(c[0], 500, t), lerp(c[1], H / 2, t)]; }
+function anchorH(st, seat, t) { if (E.OY) return anchor(seat, t); const H = st.H || 1000, c = [[0, H], [1000, 0], [0, 0], [1000, H]][seat]; return [lerp(c[0], 500, t), lerp(c[1], H / 2, t)]; }
 function bandPanels(c, st, info, opts) { // à appeler dans draw d'un jeu vcenter : bandeaux au-dessus et au-dessous du plateau carré
   const oy = E.OY || 0, base = (E.g.board ? E.g.board[1] : 1000); if (oy < 70) return false;
   const h = Math.min(150, oy - 16);
@@ -607,7 +609,7 @@ function bandPanels(c, st, info, opts) { // à appeler dans draw d'un jeu vcente
 /* ===== Les mini-jeux ===== */
 function bgGrad(c, a, b) {
   const g = c.createRadialGradient(500, 420, 80, 500, 500, 760);
-  g.addColorStop(0, a); g.addColorStop(1, b); c.fillStyle = g; c.fillRect(0, 0, Math.max(1000, E.BW || 1000), Math.max(1000, E.BH || 1000));
+  g.addColorStop(0, a); g.addColorStop(1, b); c.fillStyle = g; const o = E.inDraw ? E.OY || 0 : 0; c.fillRect(0, -o, Math.max(1000, E.BW || 1000), Math.max(1000, E.BH || 1000));
 }
 function emoji(c, e, x, y, size, rot) {
   c.save(); c.translate(x, y); c.rotate(rot === undefined ? -E.V.rot : rot);
@@ -621,7 +623,7 @@ const BOTLV = ['', 'Facile', 'Moyen', 'Fort'];
 /* ---------- 1. DÉGAINE ---------- */
 const DG_DECOY = [['🍂', 'FEUILLE !'], ['🎉', 'FÊTE !'], ['🧚', 'FÉE !'], ['🐂', 'BŒUF !'], ['🖊️', 'FEUTRE !'], ['🔨', 'FER !'], ['🤏', 'PEU !'], ['🧶', 'FIL !'], ['🍌', 'BANANE !'], ['🐔', 'POULET !'], ['🥖', 'BAGUETTE !'], ['🎆', 'FEU d’artifice !'], ['🐸', 'GRENOUILLE !'], ['🎈', 'BALLON !'], ['🧀', 'FROMAGE !'], ['🦆', 'CANARD !'], ['🌋', 'FEUX… de joie ? Non !'], ['🚦', 'FEU rouge !'], ['🐟', 'FLEUVE !'], ['💐', 'FLEUR !']];
 defGame({
-  id: 'degaine', name: 'Dégaine', icon: '🤠', cat: 'reflexes', music: 'western', min: 2, max: 4, target: 5,
+  id: 'degaine', vcenter: true, name: 'Dégaine', icon: '🤠', cat: 'reflexes', music: 'western', min: 2, max: 4, target: 5,
   grad: ['#ff9a4d', '#c2412d'],
   tag: 'Tire au pistolet, pas au poulet',
   how: 'Le shérif annonce des mots (à voix haute si le son est activé). Tire UNIQUEMENT sur « FEU ! » avec le pistolet 🔫. FEUILLE, FÊTE, BŒUF, POULET… sont des pièges : tire dessus et tu es éliminé pour la manche.',
@@ -665,7 +667,7 @@ defGame({
     const fire = st.fire && st.phase !== 'count';
     const sky = c.createLinearGradient(0, 0, 0, 1000);
     sky.addColorStop(0, fire ? '#ff3b30' : '#ffb366'); sky.addColorStop(0.55, fire ? '#ff7a2f' : '#ff8a4c'); sky.addColorStop(1, '#8a3b22');
-    c.fillStyle = sky; c.fillRect(0, 0, 1000, 1000);
+    c.fillStyle = sky; c.fillRect(0, -(E.OY || 0), 1000, 1000 + 2 * (E.OY || 0));
     c.fillStyle = 'rgba(90,35,20,.45)';
     for (let i = 0; i < 6; i++) { c.beginPath(); c.ellipse(120 + i * 160, 880 + (i % 2) * 40, 140, 50, 0, 0, TAU); c.fill(); }
     emoji(c, '🌵', 150, 560, 80); emoji(c, '🌵', 860, 470, 64);
@@ -691,7 +693,7 @@ defGame({
 
 /* ---------- 2. TIR À LA CORDE ---------- */
 defGame({
-  id: 'corde', name: 'Tir à la corde', icon: '🪢', cat: 'reflexes', min: 2, max: 4, target: 3,
+  id: 'corde', vcenter: true, name: 'Tir à la corde', icon: '🪢', cat: 'reflexes', min: 2, max: 4, target: 3,
   grad: ['#c9a36b', '#7a5427'],
   tag: 'Tape, tape, tape !',
   how: 'Tape le plus vite possible sur ton bouton pour tirer le nœud jusque dans ta zone.',
@@ -739,7 +741,7 @@ defGame({
 /* ---------- 3. COULEUR PIÈGE ---------- */
 const CP = [['ROUGE', '#ff4d5e'], ['BLEU', '#3d8bff'], ['VERT', '#2fd27a'], ['JAUNE', '#ffd23d'], ['VIOLET', '#b06bff'], ['ORANGE', '#ff9a3c']];
 defGame({
-  id: 'couleur', name: 'Couleur piège', icon: '🎨', cat: 'reflexes', min: 2, max: 4, target: 7, quick: true, fixedView: true,
+  id: 'couleur', vcenter: true, name: 'Couleur piège', icon: '🎨', cat: 'reflexes', min: 2, max: 4, target: 7, quick: true, fixedView: true,
   grad: ['#a66bff', '#5a2bb0'],
   tag: 'Ne te fais pas piéger',
   how: 'Appuie seulement quand le mot est écrit dans SA couleur (VERT écrit en vert). Si tu appuies à tort, tu perds un point.',
@@ -787,11 +789,11 @@ defGame({
 });
 
 /* ---------- 4. SERPENTS ---------- */
-const SN_G = 200, SN_C = 5;
-function snCell(x, y) { const i = Math.floor(x / SN_C), j = Math.floor(y / SN_C); if (i < 0 || j < 0 || i >= SN_G || j >= SN_G) return -1; return j * SN_G + i; }
+const SN_G = 200, SN_C = 5, SN_GY = 400; // grille : 200 colonnes, jusqu'à 400 rangées (plateau haut)
+function snCell(x, y) { const i = Math.floor(x / SN_C), j = Math.floor(y / SN_C); if (i < 0 || j < 0 || i >= SN_G || j >= SN_GY) return -1; return j * SN_G + i; }
 function snRay(st, p, a, len) {
   for (let d = 14; d < len; d += 7) {
-    const x = (p.x + Math.cos(a) * d + 1000) % 1000, y = (p.y + Math.sin(a) * d + 1000) % 1000; // les bords communiquent
+    const x = (p.x + Math.cos(a) * d + 1000) % 1000, HH = st.H || 1000, y = (p.y + Math.sin(a) * d + HH) % HH; // les bords communiquent
     const k = snCell(x, y);
     if (st._go[k] && !(st._go[k] === p.seat + 1 && st.t - st._gt[k] < 0.35)) return d;
   }
@@ -802,11 +804,12 @@ defGame({
   grad: ['#38e1b0', '#0f7a6a'],
   tag: 'Le dernier en vie gagne',
   how: 'Ton serpent avance tout seul : pousse ton stick dans la direction où tu veux aller. Pas de murs : sors d’un côté et tu réapparais de l’autre. Évite les traînées. Le dernier en vie marque.',
+  init(st) { st.H = stretchH(); },
   round(st) {
-    st._go = new Int8Array(SN_G * SN_G); st._gt = new Float32Array(SN_G * SN_G); st.t = 0;
+    st._go = new Int8Array(SN_G * SN_GY); st._gt = new Float32Array(SN_G * SN_GY); st.t = 0;
     for (const p of st.players) {
-      const [x, y] = anchor(p.seat, 0.2);
-      p.x = x; p.y = y; p.a = Math.atan2(500 - y, 500 - x) + rnd(-0.3, 0.3); p.alive = 1; p.gap = 0; p._gn = rnd(1.5, 3); p._lc = -1; p._h = 0;
+      const [x, y] = anchorH(st, p.seat, 0.2);
+      p.x = x; p.y = y; p.a = Math.atan2((st.H || 1000) / 2 - y, 500 - x) + rnd(-0.3, 0.3); p.alive = 1; p.gap = 0; p._gn = rnd(1.5, 3); p._lc = -1; p._h = 0;
     }
   },
   idle(st) {},
@@ -830,7 +833,7 @@ defGame({
       p.x += Math.cos(p.a) * sp * dt; p.y += Math.sin(p.a) * sp * dt;
       // sortie d'un côté, retour par le côté opposé, même trajectoire
       if (p.x < 0) p.x += 1000; else if (p.x >= 1000) p.x -= 1000;
-      if (p.y < 0) p.y += 1000; else if (p.y >= 1000) p.y -= 1000;
+      const HH = st.H || 1000; if (p.y < 0) p.y += HH; else if (p.y >= HH) p.y -= HH;
       const k = snCell(p.x, p.y);
       if (k !== p._lc) {
         p._lc = k;
@@ -839,7 +842,7 @@ defGame({
         if (!p.gap) {
           const i0 = k % SN_G, j0 = (k / SN_G) | 0;
           for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
-            const i = i0 + di, j = j0 + dj; if (i < 0 || j < 0 || i >= SN_G || j >= SN_G) continue;
+            const i = i0 + di, j = j0 + dj; if (i < 0 || j < 0 || i >= SN_G || j >= SN_GY) continue;
             const kk = j * SN_G + i; if (!st._go[kk]) { st._go[kk] = p.seat + 1; st._gt[kk] = st.t; }
           }
         }
@@ -851,9 +854,9 @@ defGame({
   draw(c, st, view) {
     bgGrad(c, '#14324a', '#081521');
     c.strokeStyle = 'rgba(255,255,255,.04)'; c.lineWidth = 2;
-    for (let i = 50; i < 1000; i += 50) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i, 1000); c.moveTo(0, i); c.lineTo(1000, i); c.stroke(); }
+    const HH = st.H || 1000; for (let i = 50; i < Math.max(1000, HH); i += 50) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i, HH); c.moveTo(0, i); c.lineTo(1000, i); c.stroke(); }
     // bords « passages » : pointillés lumineux
-    c.strokeStyle = 'rgba(120,220,255,.35)'; c.lineWidth = 6; c.setLineDash([18, 16]); c.lineDashOffset = -((st.t || 0) * 40); c.strokeRect(3, 3, 994, 994); c.setLineDash([]); c.lineDashOffset = 0;
+    c.strokeStyle = 'rgba(120,220,255,.35)'; c.lineWidth = 6; c.setLineDash([18, 16]); c.lineDashOffset = -((st.t || 0) * 40); c.strokeRect(3, 3, 994, (st.H || 1000) - 6); c.setLineDash([]); c.lineDashOffset = 0;
     if (view.snr !== st.round || !view.tr) { view.snr = st.round; view.tr = st.players.map(() => [[]]); }
     for (const p of st.players) {
       const T = view.tr[p.seat];
@@ -999,7 +1002,7 @@ defGame({
 
 /* ---------- 6. TIR AU BUT ---------- */
 defGame({
-  id: 'penalty', name: 'Tir au but', icon: '⚽', cat: 'sports', min: 2, max: 4, target: 5,
+  id: 'penalty', vcenter: true, name: 'Tir au but', icon: '⚽', cat: 'sports', min: 2, max: 4, target: 5,
   grad: ['#3fd68a', '#127a46'],
   tag: 'Trompe le gardien',
   how: 'Ta flèche de visée balaye toute seule. Appuie pour tirer vers le but au centre, sans toucher le gardien qui tourne. Le premier à 5 buts gagne.',
@@ -1098,7 +1101,7 @@ function p4Win(g, C, R, r, col, s) {
   return null;
 }
 defGame({
-  id: 'p4', name: 'Puissance 4', icon: '🔴', cat: 'strategie', min: 2, max: 4, target: 2, fixedView: true, input: 'tap',
+  id: 'p4', vcenter: true, noCorners: true, name: 'Puissance 4', icon: '🔴', cat: 'strategie', min: 2, max: 4, target: 2, fixedView: true, input: 'tap',
   grad: ['#4f7dff', '#1d3aa0'],
   tag: 'Aligne 4 jetons',
   how: 'Chacun son tour, touche la colonne où tu veux lâcher ton jeton. Le premier à aligner 4 jetons gagne la manche.',
@@ -1153,6 +1156,7 @@ defGame({
   },
   draw(c, st) {
     bgGrad(c, '#1c2453', '#0b1030');
+    bandPanels(c, st, (p) => '🏆 ' + p.score, { active: st.phase === 'play' && st.players[st.turn] ? st.players[st.turn].seat : -1 });
     if (!st.g) return;
     const { C, R } = st, cs = Math.min(880 / C, 700 / R), w = cs * C, h = cs * R, x0 = 500 - w / 2, y0 = 240;
     const cur = st.players[st.turn];
@@ -1185,7 +1189,7 @@ defGame({
 /* ---------- 8. TAPE LA PILE ---------- */
 const TR = ['A', 'R', 'D', 'V', '10', '9', '8', '7'], TS = ['♠', '♥', '♦', '♣'];
 defGame({
-  id: 'pile', name: 'Tape la pile', icon: '🃏', cat: 'cartes', min: 2, max: 4, target: 7, quick: true, fixedView: true,
+  id: 'pile', vcenter: true, name: 'Tape la pile', icon: '🃏', cat: 'cartes', min: 2, max: 4, target: 7, quick: true, fixedView: true,
   grad: ['#ff6b8a', '#9e1f4a'],
   tag: 'Bataille corse éclair',
   how: 'Les cartes tombent sur la pile. Tape dès que tu vois un DOUBLÉ (deux cartes de même valeur) ou un SANDWICH (même valeur avec une carte entre les deux). Tape à tort et tu perds un point.',
@@ -1324,7 +1328,7 @@ defGame({
 
 /* ---------- 10. SUMO ---------- */
 defGame({
-  id: 'sumo', name: 'Sumo', icon: '🥋', cat: 'sports', min: 2, max: 4, target: 3,
+  id: 'sumo', vcenter: true, name: 'Sumo', icon: '🥋', cat: 'sports', min: 2, max: 4, target: 3,
   grad: ['#ffd36b', '#c4731b'],
   tag: 'Pousse-les hors du cercle',
   how: 'Ton lutteur tourne sur lui-même. Appuie pour foncer dans la direction de sa flèche. Fais sortir les autres du cercle sans tomber. Le cercle rétrécit !',
@@ -1399,7 +1403,7 @@ defGame({
 
 /* ---------- 11. FEU ROUGE ---------- */
 defGame({
-  id: 'feu', name: 'Feu rouge', icon: '🚦', cat: 'reflexes', min: 2, max: 4, target: 3,
+  id: 'feu', vcenter: true, name: 'Feu rouge', icon: '🚦', cat: 'reflexes', min: 2, max: 4, target: 3,
   grad: ['#ff5d73', '#2f9e5b'],
   tag: '1, 2, 3… soleil !',
   how: 'Tape vite sur ton bouton pour courir vers le drapeau au centre, mais seulement quand le feu est vert. Si tu cours au rouge, tu recules !',
@@ -1462,18 +1466,19 @@ defGame({
   grad: ['#ff9f43', '#d63a7a'],
   tag: 'Ramasse et tamponne',
   how: 'Pilote ta voiture avec le stick, dans toutes les directions. Ramasse les étoiles. Fonce dans une autre voiture pour lui faire perdre une étoile. Le premier à 10 gagne.',
+  init(st) { st.H = stretchH(); },
   round(st) {
     st.stars = [];
     for (const p of st.players) {
-      const [x, y] = anchor(p.seat, 0.2);
-      p.x = x; p.y = y; p.a = Math.atan2(500 - y, 500 - x); p.bx = 0; p.by = 0; p.hit = 0; p.v = 0;
+      const [x, y] = anchorH(st, p.seat, 0.2);
+      p.x = x; p.y = y; p.a = Math.atan2((st.H || 1000) / 2 - y, 500 - x); p.bx = 0; p.by = 0; p.hit = 0; p.v = 0;
     }
     for (let i = 0; i < 2; i++) this.spawn(st);
     st._cd = {};
   },
   spawn(st, x, y) {
-    if (x === undefined) { x = rnd(150, 850); y = rnd(150, 850); }
-    st.stars.push({ x: clamp(x, 60, 940), y: clamp(y, 60, 940) });
+    const H = st.H || 1000; if (x === undefined) { x = rnd(150, 850); y = rnd(150, H - 150); }
+    st.stars.push({ x: clamp(x, 60, 940), y: clamp(y, 60, H - 60) });
   },
   update(st, dt, pr, held, taps, sticks) {
     const r = 42;
@@ -1492,7 +1497,7 @@ defGame({
       const f = Math.exp(-3 * dt); p.bx *= f; p.by *= f;
       p.x += (Math.cos(p.a) * sp + p.bx) * dt; p.y += (Math.sin(p.a) * sp + p.by) * dt;
       if (p.x < r) { p.x = r; p.bx = Math.abs(p.bx) + 200; } if (p.x > 1000 - r) { p.x = 1000 - r; p.bx = -Math.abs(p.bx) - 200; }
-      if (p.y < r) { p.y = r; p.by = Math.abs(p.by) + 200; } if (p.y > 1000 - r) { p.y = 1000 - r; p.by = -Math.abs(p.by) - 200; }
+      if (p.y < r) { p.y = r; p.by = Math.abs(p.by) + 200; } if (p.y > (st.H || 1000) - r) { p.y = (st.H || 1000) - r; p.by = -Math.abs(p.by) - 200; }
       for (let i = st.stars.length - 1; i >= 0; i--) {
         const s = st.stars[i];
         if (dist(p.x, p.y, s.x, s.y) < r + 26) {
@@ -1516,9 +1521,9 @@ defGame({
     }
   },
   draw(c, st) {
-    c.fillStyle = '#1e2140'; c.fillRect(0, 0, 1000, 1000);
-    for (let i = 0; i < 10; i++) for (let j = 0; j < 10; j++) if ((i + j) % 2) { c.fillStyle = '#23274b'; c.fillRect(i * 100, j * 100, 100, 100); }
-    c.strokeStyle = '#ffcf3d'; c.lineWidth = 14; c.setLineDash([40, 30]); rr(c, 8, 8, 984, 984, 40); c.stroke(); c.setLineDash([]);
+    c.fillStyle = '#1e2140'; c.fillRect(0, 0, 1000, Math.max(1000, st.H || 1000));
+    for (let i = 0; i < 10; i++) for (let j = 0; j < Math.ceil((st.H || 1000) / 100); j++) if ((i + j) % 2) { c.fillStyle = '#23274b'; c.fillRect(i * 100, j * 100, 100, 100); }
+    c.strokeStyle = '#ffcf3d'; c.lineWidth = 14; c.setLineDash([40, 30]); rr(c, 8, 8, 984, (st.H || 1000) - 16, 40); c.stroke(); c.setLineDash([]);
     if (st.stars) for (const s of st.stars) emoji(c, '⭐', s.x, s.y + Math.sin(st.time * 4 + s.x) * 4, 50);
     for (const p of st.players) {
       if (p.x === undefined) continue;
@@ -1612,7 +1617,7 @@ defGame({
 /* ---------- 14. JEU DES CARRÉS ---------- */
 const DB_N = 5, DB_S = 160, DB_O = 100;
 defGame({
-  id: 'carres', name: 'Jeu des carrés', icon: '🔲', cat: 'strategie', min: 2, max: 4, target: 99, input: 'tap', fixedView: true,
+  id: 'carres', vcenter: true, noCorners: true, name: 'Jeu des carrés', icon: '🔲', cat: 'strategie', min: 2, max: 4, target: 99, input: 'tap', fixedView: true,
   grad: ['#5ad1ff', '#2a6fdb'],
   tag: 'Ferme les carrés',
   how: 'Chacun son tour, touche un espace entre deux points pour tracer un trait. Si tu fermes un carré, il est à toi et tu rejoues. Le plus de carrés gagne.',
@@ -1661,6 +1666,7 @@ defGame({
   },
   draw(c, st) {
     bgGrad(c, '#f6f1e6', '#e2d8c3');
+    bandPanels(c, st, (p) => '▢ ' + p.score + ' carrés', { active: st.phase === 'play' && st.players[st.turn] ? st.players[st.turn].seat : -1 });
     if (!st.h) return;
     const cur = st.players[st.turn];
     if (st.phase !== 'end') say(c, (cur.bot ? '🤖 ' : cur.emo + ' ') + cur.name + ', à toi !', -455, 38, SEATS[cur.seat].d, { single: true, noStroke: true });
@@ -1685,7 +1691,7 @@ defGame({
 
 /* ---------- 15. CHAISES MUSICALES ---------- */
 defGame({
-  id: 'chaises', name: 'Chaises musicales', icon: '🪑', cat: 'modernes', min: 2, max: 4, target: 3,
+  id: 'chaises', vcenter: true, name: 'Chaises musicales', icon: '🪑', cat: 'modernes', min: 2, max: 4, target: 3,
   grad: ['#c86bff', '#5b2bb8'],
   tag: 'Quand la musique s’arrête…',
   how: 'Tout le monde tourne en musique. Dès qu’elle s’arrête, appuie pour foncer vers une chaise libre. Celui qui reste debout est éliminé. Appuie pendant la musique et tu es étourdi !',
@@ -1770,7 +1776,7 @@ function humansLocal(st) { return st.players.filter((p) => !p.bot).length; }
 
 /* ---------- 16. CHASSE AUX MOUCHES ---------- */
 defGame({
-  id: 'mouches', name: 'Chasse aux mouches', icon: '🪰', cat: 'reflexes', min: 2, max: 4, target: 10,
+  id: 'mouches', vcenter: true, name: 'Chasse aux mouches', icon: '🪰', cat: 'reflexes', min: 2, max: 4, target: 10,
   grad: ['#9be15d', '#2e8b57'],
   tag: 'Écrase, mais pas l’abeille',
   how: 'Quand une mouche se pose dans ton coin de table, appuie pour l’écraser (+1, la dorée vaut +3). Surtout pas l’abeille : −2 ! Le premier à 10 gagne.',
@@ -1810,7 +1816,7 @@ defGame({
     st.sp.forEach((q) => (q.t -= dt)); st.sp = st.sp.filter((q) => q.t > 0);
   },
   draw(c, st) {
-    c.fillStyle = '#fff8ec'; c.fillRect(0, 0, 1000, 1000);
+    c.fillStyle = '#fff8ec'; c.fillRect(0, -(E.OY || 0), 1000, 1000 + 2 * (E.OY || 0));
     c.fillStyle = 'rgba(220,60,60,.08)';
     for (let i = 0; i < 1000; i += 100) { c.fillRect(i, 0, 50, 1000); c.fillRect(0, i, 1000, 50); }
     for (const p of st.players) { const [qx, qy] = quadOf(p.seat); c.strokeStyle = SEATS[p.seat].c; c.lineWidth = 10; rr(c, qx + 16, qy + 16, 468, 468, 30); c.stroke(); }
@@ -1828,7 +1834,7 @@ defGame({
 /* ---------- 17. TOTEM ---------- */
 const TT_SH = ['●', '■', '▲', '★', '♥', '✚'], TT_COL = ['#e5484d', '#2f7ae5', '#22a85a', '#f2a20c'];
 defGame({
-  id: 'totem', name: 'Totem', icon: '🗿', cat: 'cartes', min: 2, max: 4, target: 7, quick: true,
+  id: 'totem', vcenter: true, name: 'Totem', icon: '🗿', cat: 'cartes', min: 2, max: 4, target: 7, quick: true,
   grad: ['#b9814a', '#6b3f1d'],
   tag: 'Même forme ? Attrape !',
   how: 'Chacun a une carte devant lui. Si ta carte a la même FORME qu’une autre (même de couleur différente), appuie avant ton adversaire. Carte « TOUS » : le premier qui appuie gagne. Appuyer à tort coûte un point.',
@@ -2032,7 +2038,7 @@ const MK_A = 370, MK_B = 330, MK_W = 100, MK_PHI0 = Math.PI / 2, MK_LAPS = 3;
 function mkR(phi) { const c = Math.abs(Math.cos(phi)) / MK_A, s = Math.abs(Math.sin(phi)) / MK_B; return 1 / Math.pow(c ** 4 + s ** 4, 0.25); }
 function mkPos(phi, off) { const r = mkR(phi) + (off || 0); return [500 + Math.cos(phi) * r, 500 + Math.sin(phi) * r]; }
 defGame({
-  id: 'kart', name: 'Mini-kart', icon: '🏎️', cat: 'agilite', min: 2, max: 4, target: 2,
+  id: 'kart', vcenter: true, name: 'Mini-kart', icon: '🏎️', cat: 'agilite', min: 2, max: 4, target: 2,
   grad: ['#ff4d5e', '#3a3a5a'],
   tag: '3 tours, à fond',
   how: 'Ton kart accélère tout seul. Maintiens ton bouton pour tourner dans les virages, lâche dans les lignes droites. Hors de la piste, tu ralentis. Le premier à faire 3 tours gagne.',
@@ -2069,7 +2075,7 @@ defGame({
     }
   },
   draw(c, st) {
-    c.fillStyle = '#3f9a4a'; c.fillRect(0, 0, 1000, 1000);
+    c.fillStyle = '#3f9a4a'; c.fillRect(0, -(E.OY || 0), 1000, 1000 + 2 * (E.OY || 0));
     for (let i = 0; i < 12; i++) { c.fillStyle = 'rgba(255,255,255,.04)'; c.fillRect(0, i * 90, 1000, 45); }
     const path = (off) => { c.moveTo(...mkPos(0, off)); for (let k = 1; k <= 120; k++) c.lineTo(...mkPos(k * TAU / 120, off)); c.closePath(); };
     c.beginPath(); path(MK_W + 14); path(-MK_W - 14); c.fillStyle = '#e8e8f0'; c.fill('evenodd');
@@ -2186,6 +2192,7 @@ defGame({
   grad: ['#bfe3ff', '#4a7fc4'],
   tag: 'Le bon timing',
   how: 'Tout le monde saute en même temps. Appuie pile au bord du tremplin pour t’envoler loin, puis appuie juste avant de toucher la neige pour un télémark (+5 m). Trop tôt, et c’est la chute !',
+  init(st) { st.H = stretchH(); },
   round(st) { st.t = 0; for (const p of st.players) { p.ph = 'ramp'; p.q = -1; p.m = 0; p.ft = 0; p.l2 = 0; p.res = ''; p._r1 = undefined; } },
   update(st, dt, pr) {
     st.t += dt;
@@ -2214,7 +2221,7 @@ defGame({
     }
   },
   draw(c, st) {
-    const n = st.players.length, H = 1000 / n;
+    const n = st.players.length, H = (st.H || 1000) / n;
     st.players.forEach((p, i) => {
       const y0 = i * H;
       c.save(); c.beginPath(); c.rect(0, y0, 1000, H); c.clip(); c.translate(0, y0);
@@ -2255,7 +2262,7 @@ function dmMoves(b, pi, only) {
   return caps.length ? caps : (only !== undefined ? [] : simple);
 }
 defGame({
-  id: 'dames', name: 'Dames', icon: '⚫', cat: 'strategie', min: 2, max: 2, target: 1, input: 'tap',
+  id: 'dames', vcenter: true, noCorners: true, name: 'Dames', icon: '⚫', cat: 'strategie', min: 2, max: 2, target: 1, input: 'tap',
   grad: ['#a0724a', '#4a2c16'],
   tag: 'Le grand classique',
   how: 'Touche un de tes pions puis une case en surbrillance. On avance en diagonale, on prend en sautant par-dessus (prise obligatoire, même en arrière). Arrivé au bout, ton pion devient une dame.',
@@ -2294,7 +2301,8 @@ defGame({
     }
   },
   draw(c, st) {
-    c.fillStyle = '#3a2414'; c.fillRect(0, 0, 1000, 1000);
+    c.fillStyle = '#3a2414'; c.fillRect(0, -(E.OY || 0), 1000, 1000 + 2 * (E.OY || 0));
+    bandPanels(c, st, (p) => p.seat === 0 ? 'Pions du bas' : 'Pions du haut', { active: st.phase === 'play' && st.players[st.turn] ? st.players[st.turn].seat : -1 });
     if (!st.b) return;
     const L = st.phase === 'play' && !st.players[st.turn].bot ? this.legal(st) : [];
     for (let r = 0; r < 8; r++) for (let k = 0; k < 8; k++) {
@@ -2320,7 +2328,7 @@ defGame({
 /* ---------- 23. BATAILLE NAVALE ---------- */
 const BN_O = 100, BN_S = 80;
 defGame({
-  id: 'navale', name: 'Bataille navale', icon: '🚢', cat: 'strategie', min: 1, max: 4, target: 99, input: 'tap', fixedView: true,
+  id: 'navale', vcenter: true, noCorners: true, name: 'Bataille navale', icon: '🚢', cat: 'strategie', min: 1, max: 4, target: 99, input: 'tap', fixedView: true,
   grad: ['#2fb8d8', '#14507a'],
   tag: 'Trouve la flotte cachée',
   how: 'Une flotte est cachée dans l’océan. Chacun son tour, touche une case pour tirer. Touché : +1 point et tu rejoues. Coulé : +2 en bonus. Celui qui a le plus de points quand tout est coulé gagne.',
@@ -2375,7 +2383,8 @@ defGame({
     }
   },
   draw(c, st) {
-    const g = c.createLinearGradient(0, 0, 0, 1000); g.addColorStop(0, '#1a7fb0'); g.addColorStop(1, '#0c3d63'); c.fillStyle = g; c.fillRect(0, 0, 1000, 1000);
+    const g = c.createLinearGradient(0, 0, 0, 1000); g.addColorStop(0, '#1a7fb0'); g.addColorStop(1, '#0c3d63'); c.fillStyle = g; c.fillRect(0, -(E.OY || 0), 1000, 1000 + 2 * (E.OY || 0));
+    bandPanels(c, st, (p) => '🎯 ' + p.score, { active: st.phase === 'play' && st.players[st.turn] ? st.players[st.turn].seat : -1 });
     if (!st.shot) return;
     c.strokeStyle = 'rgba(255,255,255,.18)'; c.lineWidth = 2;
     for (let k = 0; k <= 10; k++) { c.beginPath(); c.moveTo(BN_O + k * BN_S, BN_O); c.lineTo(BN_O + k * BN_S, BN_O + 800); c.moveTo(BN_O, BN_O + k * BN_S); c.lineTo(BN_O + 800, BN_O + k * BN_S); c.stroke(); }
@@ -2509,7 +2518,7 @@ defGame({
 const BM_N = 11, BM_C = 1000 / 11, BM_DIR = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 const BM_START = [[1, 9], [9, 1], [1, 1], [9, 9]];
 defGame({
-  id: 'bomber', name: 'Bomberman', icon: '💣', cat: 'modernes', min: 2, max: 4, target: 3,
+  id: 'bomber', vcenter: true, name: 'Bomberman', icon: '💣', cat: 'modernes', min: 2, max: 4, target: 3,
   grad: ['#ff7b54', '#7a1f3d'],
   tag: 'Pose et fuis !',
   how: 'Ton bonhomme avance tout seul dans le labyrinthe. Appuie pour poser une bombe : il fait aussitôt demi-tour pour fuir. Les bombes cassent les briques et éliminent les joueurs. Le dernier debout gagne.',
@@ -2724,7 +2733,7 @@ function seatText(c, p, t, txt, size, col) {
 /* ---------- TÉLÉPHONE ---------- */
 const TEL_DECOY = [['⏰', 'DRIIIIN ?', 'alarm', 'Réveil !'], ['🔔', 'DING DONG', 'bell', 'Sonnette !'], ['🐓', 'COCORICO', 'n6', 'Cocorico !'], ['🦆', 'COIN COIN', 'pop', 'Coin coin !'], ['🚒', 'PIN PON', 'n4', 'Pin pon !'], ['📻', 'TUT TUT', 'tick', 'Radio !'], ['🍳', 'TIC TIC', 'click', 'Minuteur !']];
 defGame({
-  id: 'tel', name: 'Téléphone', icon: '☎️', cat: 'duel', min: 2, max: 4, target: 5,
+  id: 'tel', vcenter: true, name: 'Téléphone', icon: '☎️', cat: 'duel', min: 2, max: 4, target: 5,
   grad: ['#ff6b6b', '#8e2b4f'],
   tag: 'Décroche le premier',
   how: 'Plein de choses sonnent dans la maison ! Appuie seulement quand c’est le TÉLÉPHONE ☎️ qui sonne. Si tu décroches pour le réveil, la sonnette ou le coq, tu es éliminé pour la manche.',
@@ -2798,7 +2807,7 @@ function trPlay(st) { // musique calée sur l'horloge du jeu (chaque appareil la
   }
 }
 defGame({
-  id: 'traite', name: 'Traite de vache', icon: '🐄', cat: 'duel', min: 2, max: 4, target: 3, music: 'none',
+  id: 'traite', vcenter: true, name: 'Traite de vache', icon: '🐄', cat: 'duel', min: 2, max: 4, target: 3, music: 'none',
   grad: ['#9be15d', '#4d8b31'],
   tag: 'Trais en rythme',
   how: 'Un air de ferme démarre. Des gouttes de lait descendent vers le seau de chacun : appuie pile quand une goutte touche le pis, au rythme de la musique. Parfait = 3 points, Bien = 2, Ok = 1. Appuyer à côté fait gicler par terre ! Le seau le plus plein à la fin du morceau gagne la manche.',
@@ -2878,7 +2887,7 @@ defGame({
 
 /* ---------- SAMOURAÏ ---------- */
 defGame({
-  id: 'samourai', name: 'Samouraï', icon: '⚔️', cat: 'duel', min: 2, max: 4, target: 3,
+  id: 'samourai', vcenter: true, name: 'Samouraï', icon: '⚔️', cat: 'duel', min: 2, max: 4, target: 3,
   grad: ['#5b6cff', '#1b1f4a'],
   tag: 'Attrape la lame',
   how: 'Le maître lève son sabre… et frappe ! Appuie au moment exact où la lame s’abat pour l’attraper entre tes mains 👏. Trop tôt (il fait parfois semblant) ou trop tard : touché ! Le dernier samouraï debout gagne.',
@@ -2926,7 +2935,7 @@ defGame({
 
 /* ---------- DRAPEAUX ---------- */
 defGame({
-  id: 'drapeaux', name: 'Drapeaux', icon: '🚩', cat: 'duel', min: 2, max: 4, target: 3, input: 'stick',
+  id: 'drapeaux', vcenter: true, name: 'Drapeaux', icon: '🚩', cat: 'duel', min: 2, max: 4, target: 3, input: 'stick',
   grad: ['#ff5d73', '#3a63d6'],
   tag: 'Haut, bas… pas bas !',
   how: 'L’arbitre crie une direction : pousse vite ton stick dans ce sens (HAUT = vers le centre de l’écran pour toi). Attention aux « PAS… » : là, il ne faut surtout pas bouger dans ce sens ! 3 erreurs et tu es éliminé.',
@@ -2989,7 +2998,7 @@ defGame({
 /* ---------- BOXE ---------- */
 const BX = [['haut', 'DIRECT', '👊⬆️'], ['gauche', 'CROCHET GAUCHE', '🤛⬅️'], ['droite', 'CROCHET DROIT', '🤜➡️'], ['bas', 'ESQUIVE', '🙇⬇️']];
 defGame({
-  id: 'boxe', name: 'Boxe', icon: '🥊', cat: 'duel', min: 2, max: 4, target: 7, input: 'stick',
+  id: 'boxe', vcenter: true, name: 'Boxe', icon: '🥊', cat: 'duel', min: 2, max: 4, target: 7, input: 'stick',
   grad: ['#ff4d4d', '#7a1010'],
   tag: 'Frappe au signal',
   how: 'Le coach annonce un coup : DIRECT (pousse vers le centre), CROCHET GAUCHE ou DROIT (sur le côté), ESQUIVE (vers toi). Le premier à faire le bon geste marque. Un mauvais geste et tu es sonné un moment !',
@@ -3030,7 +3039,7 @@ defGame({
 
 /* ---------- COMPTE LES BILLES ---------- */
 defGame({
-  id: 'compte', name: 'Compte les billes', icon: '🔢', cat: 'duel', min: 2, max: 4, target: 3,
+  id: 'compte', vcenter: true, name: 'Compte les billes', icon: '🔢', cat: 'duel', min: 2, max: 4, target: 3,
   grad: ['#4fd1c5', '#2c5282'],
   tag: 'Combien dans la boîte ?',
   how: 'Des billes tombent dans la boîte : compte-les bien ! Ensuite, appuie sur ton bouton autant de fois qu’il y avait de billes. Le plus proche du bon nombre marque.',
@@ -3104,7 +3113,7 @@ function bbPerson(c, x, y, s, P, look) {
   c.restore();
 }
 defGame({
-  id: 'baseball', name: 'Baseball', icon: '⚾', cat: 'duel', min: 2, max: 4, target: 2,
+  id: 'baseball', vcenter: true, name: 'Baseball', icon: '⚾', cat: 'duel', min: 2, max: 4, target: 2,
   grad: ['#5fbf5f', '#1f5f2f'],
   tag: 'Chacun son tour à la batte',
   how: 'Chacun son tour à la batte : 3 lancers par joueur et par manche. Le lanceur prend son élan, puis la balle arrive, rapide, lente ou piégeuse. Un cercle se resserre sur la zone de frappe : appuie quand il touche le rond jaune (il devient vert). Simple = 1 point, double = 2, triple = 3, coup de circuit = 4 ! Le meilleur total gagne la manche.',
@@ -3154,7 +3163,7 @@ defGame({
     this.pitch(st);
   },
   draw(c, st) {
-    c.fillStyle = '#2f7d3a'; c.fillRect(0, 0, 1000, 1000);
+    c.fillStyle = '#2f7d3a'; c.fillRect(0, -(E.OY || 0), 1000, 1000 + 2 * (E.OY || 0));
     if (!st.order) return;
     const b = this.bat(st), rot = viewRot(b.seat);
     c.save(); c.translate(500, 500); c.rotate(rot); c.translate(-500, -500);
@@ -3229,7 +3238,7 @@ defGame({
 
 /* ---------- COFFRE-FORT ---------- */
 defGame({
-  id: 'coffre', name: 'Coffre-fort', icon: '🔐', cat: 'duel', min: 2, max: 4, target: 2, input: 'stick',
+  id: 'coffre', vcenter: true, name: 'Coffre-fort', icon: '🔐', cat: 'duel', min: 2, max: 4, target: 2, input: 'stick',
   grad: ['#9aa5b1', '#3b4450'],
   tag: 'Trouve la combinaison',
   how: 'Fais tourner la molette de ton coffre avec ton stick (fais le tour lentement). Quand le voyant passe au VERT, ne bouge plus : le cran se débloque. Trouve les 3 crans avant les autres !',
@@ -3263,7 +3272,7 @@ defGame({
 
 /* ---------- BOMBE DE SODA ---------- */
 defGame({
-  id: 'soda', name: 'Bombe de soda', icon: '🥤', cat: 'duel', min: 2, max: 4, target: 3,
+  id: 'soda', vcenter: true, name: 'Bombe de soda', icon: '🥤', cat: 'duel', min: 2, max: 4, target: 3,
   grad: ['#ff6b9a', '#6b2bd6'],
   tag: 'Secoue… mais pas trop',
   how: 'Chacun son tour, secoue la bouteille en appuyant au moins 3 fois sur ton bouton, puis arrête-toi pour la passer au suivant. Plus elle tremble, plus elle est prête à exploser. Celui qui la fait exploser perd : les autres marquent !',
@@ -3486,7 +3495,7 @@ function labPath(L, sx, sy) {
   const path = []; while (end !== null && end !== -1) { path.unshift(end); end = prev[end]; } return path;
 }
 defGame({
-  id: 'labyrinthe', name: 'Labyrinthe', icon: '🌀', cat: 'billes', min: 1, max: 1, onlineMax: 4, humans: [1, 1], target: 6, input: 'stick', tilt: true, fixedView: true,
+  id: 'labyrinthe', vcenter: true, name: 'Labyrinthe', icon: '🌀', cat: 'billes', min: 1, max: 1, onlineMax: 4, humans: [1, 1], target: 6, input: 'stick', tilt: true, fixedView: true,
   grad: ['#c89b63', '#6b4423'],
   tag: '6 plateaux en bois',
   onlineOnly: 'Ici en solo. Pour faire la course à plusieurs, chacun sur son appareil : menu En ligne.',
@@ -3549,7 +3558,7 @@ defGame({
   },
   draw(c, st) {
     const L = LAB_LEVELS[st.lv || 0];
-    const g = c.createLinearGradient(0, 0, 1000, 1000); g.addColorStop(0, '#e2b47a'); g.addColorStop(1, '#c48d52'); c.fillStyle = g; c.fillRect(0, 0, 1000, 1000);
+    const g = c.createLinearGradient(0, 0, 1000, 1000); g.addColorStop(0, '#e2b47a'); g.addColorStop(1, '#c48d52'); c.fillStyle = g; c.fillRect(0, -(E.OY || 0), 1000, 1000 + 2 * (E.OY || 0));
     c.strokeStyle = 'rgba(120,70,30,.12)'; c.lineWidth = 3; for (let i = 0; i < 40; i++) { c.beginPath(); c.moveTo(0, i * 26 + Math.sin(i) * 8); c.bezierCurveTo(300, i * 26 + 14, 700, i * 26 - 10, 1000, i * 26 + 6); c.stroke(); }
     for (let r = 0; r < 20; r++) for (let k = 0; k < 20; k++) {
       const ch = L.g[r][k], x = k * LB_C, y = r * LB_C;
@@ -5979,7 +5988,7 @@ function dartScore(x, y) { // cible au centre, rayon 380
   if (r > 0.94) return [v * 2, 'Double ' + v]; if (r > 0.55 && r < 0.62) return [v * 3, 'Triple ' + v]; return [v, String(v)];
 }
 defGame({
-  id: 'flechettes', noCorners: true, name: 'Fléchettes', icon: '🎯', cat: 'adresse', min: 1, max: 4, target: 1, fixedView: true,
+  id: 'flechettes', vcenter: true, noCorners: true, name: 'Fléchettes', icon: '🎯', cat: 'adresse', min: 1, max: 4, target: 1, fixedView: true,
   grad: ['#e84a5f', '#2a363b'],
   tag: 'Vise le triple 20',
   how: 'Chacun son tour, 3 fléchettes. Le viseur tremble tout seul : appuie sur ton bouton pour lancer au bon moment. Anneau extérieur = double, anneau du milieu = triple, centre = 25 ou 50. 3 tours chacun : le meilleur total gagne.',
@@ -6004,7 +6013,7 @@ defGame({
     st.turn = st.order[st.ti]; st._bt = rnd(1, 1.8);
   },
   draw(c, st) {
-    c.fillStyle = '#20262b'; c.fillRect(0, 0, 1000, 1000);
+    c.fillStyle = '#20262b'; c.fillRect(0, -(E.OY || 0), 1000, 1000 + 2 * (E.OY || 0));
     c.fillStyle = '#111'; c.beginPath(); c.arc(500, 500, 420, 0, TAU); c.fill();
     for (let i = 0; i < 20; i++) {
       const a0 = (i - 0.5) / 20 * TAU - Math.PI / 2, a1 = a0 + TAU / 20, dark = i % 2 === 0;
@@ -6026,7 +6035,7 @@ defGame({
 
 /* ---------- TIR À L'ARC ---------- */
 defGame({
-  id: 'arc', noCorners: true, name: 'Tir à l’arc', icon: '🏹', cat: 'adresse', min: 1, max: 4, target: 1, input: 'flick', fixedView: true, sling: true,
+  id: 'arc', vcenter: true, noCorners: true, name: 'Tir à l’arc', icon: '🏹', cat: 'adresse', min: 1, max: 4, target: 1, input: 'flick', fixedView: true, sling: true,
   grad: ['#7fb800', '#2c5f2d'],
   tag: 'Bande l’arc, gare au vent',
   how: 'Chacun son tour. Pose le doigt n’importe où, tire vers l’arrière (vers le bas) pour bander l’arc, vise, et lâche. Plus tu tires loin, plus la flèche va loin : la cible est à mi-distance ! Le vent 🌬️ dévie la flèche, compense-le. 3 flèches par tour, 2 tours.',
@@ -6053,7 +6062,7 @@ defGame({
     for (const f of flicks) { if (f.seat !== st.turn || !isFinite(f.sx)) continue; this.shoot(st, f.sx - f.px, f.sy - f.py); return; }
   },
   draw(c, st) {
-    const g = c.createLinearGradient(0, 0, 0, 1000); g.addColorStop(0, '#9ad1ff'); g.addColorStop(0.25, '#d8f0ff'); g.addColorStop(0.26, '#7cc35a'); g.addColorStop(1, '#3c8a3a'); c.fillStyle = g; c.fillRect(0, 0, 1000, 1000);
+    const g = c.createLinearGradient(0, 0, 0, 1000); g.addColorStop(0, '#9ad1ff'); g.addColorStop(0.25, '#d8f0ff'); g.addColorStop(0.26, '#7cc35a'); g.addColorStop(1, '#3c8a3a'); c.fillStyle = g; c.fillRect(0, -(E.OY || 0), 1000, 1000 + 2 * (E.OY || 0));
     // cible (vue de dessus, au loin)
     for (let i = 10; i >= 1; i--) { c.fillStyle = ['#fff', '#fff', '#222', '#222', '#3aa0ff', '#3aa0ff', '#e8413c', '#e8413c', '#ffd84a', '#ffd84a'][10 - i]; c.beginPath(); c.arc(500, 330, i * 17, 0, TAU); c.fill(); }
     c.strokeStyle = 'rgba(0,0,0,.3)'; c.lineWidth = 2; for (let i = 1; i <= 10; i++) { c.beginPath(); c.arc(500, 330, i * 17, 0, TAU); c.stroke(); }
@@ -6081,7 +6090,7 @@ defGame({
 /* ---------- STAND DE TIR (cibles mouvantes) ---------- */
 const ST_T = [['🦆', 1], ['🦆', 1], ['🦆', 1], ['🐰', 2], ['⭐', 3], ['💣', -3]];
 defGame({
-  id: 'standtir', noCorners: true, name: 'Stand de tir', icon: '🔫', cat: 'adresse', min: 1, max: 4, target: 2,
+  id: 'standtir', vcenter: true, noCorners: true, name: 'Stand de tir', icon: '🔫', cat: 'adresse', min: 1, max: 4, target: 2,
   grad: ['#ff9966', '#c0392b'],
   tag: 'Tire sur les cibles qui défilent',
   how: 'Ton viseur (à ta couleur) se balade tout seul au-dessus du stand. Appuie sur ton bouton quand il est sur une cible ! Canard = 1, lapin = 2, étoile = 3, mais la bombe 💣 fait perdre 3 points. Après un tir, il faut recharger une demi-seconde. 40 secondes de tir.',
@@ -6106,7 +6115,7 @@ defGame({
     if (st.t <= 0) { const best = Math.max(...st.players.map((p) => p.pts)), ws = st.players.filter((p) => p.pts === best).map((p) => p.seat); win(st, ws, ws.length === 1 ? pname(st, ws[0]) + ' : ' + best + ' points !' : 'Égalité !', 2.4); }
   },
   draw(c, st) {
-    c.fillStyle = '#5a2a1a'; c.fillRect(0, 0, 1000, 1000);
+    c.fillStyle = '#5a2a1a'; c.fillRect(0, -(E.OY || 0), 1000, 1000 + 2 * (E.OY || 0));
     c.fillStyle = '#c0392b'; for (let i = 0; i < 10; i++) { c.fillStyle = i % 2 ? '#e74c3c' : '#fff'; c.beginPath(); c.moveTo(i * 100, 160); c.quadraticCurveTo(i * 100 + 50, 230, i * 100 + 100, 160); c.lineTo(i * 100 + 100, 140); c.lineTo(i * 100, 140); c.fill(); }
     for (let r = 0; r < 3; r++) { c.fillStyle = r % 2 ? '#2e86de' : '#48b0f7'; c.fillRect(0, 360 + r * 180, 1000, 26); }
     if (st.t === undefined) return;
@@ -6124,7 +6133,7 @@ defGame({
 /* ---------- LANCER DE COUTEAUX ---------- */
 const KN_R = 170;
 defGame({
-  id: 'couteaux', noCorners: true, name: 'Lancer de couteaux', icon: '🔪', cat: 'adresse', min: 1, max: 4, target: 2,
+  id: 'couteaux', vcenter: true, noCorners: true, name: 'Lancer de couteaux', icon: '🔪', cat: 'adresse', min: 1, max: 4, target: 2,
   grad: ['#c79a63', '#5d3a1a'],
   tag: 'Plante-les dans la bûche qui tourne',
   how: 'La bûche tourne au centre. Appuie pour lancer ton couteau : il se plante du côté de ton coin. S’il touche un couteau déjà planté, il rebondit (−2 points et 1 seconde de pause) ! Couteau planté = 1 point, pomme 🍎 touchée = 3 points. La bûche change de vitesse et de sens. 30 secondes.',
@@ -6175,7 +6184,7 @@ defGame({
 /* ---------- CORNHOLE ---------- */
 const CH_B = { x: 500, y: 300, w: 240, h: 400, hx: 500, hy: 190, hr: 42 };
 defGame({
-  id: 'cornhole', noCorners: true, name: 'Cornhole', icon: '🎒', cat: 'adresse', min: 1, max: 4, target: 1, input: 'flick', fixedView: true, sling: true,
+  id: 'cornhole', vcenter: true, noCorners: true, name: 'Cornhole', icon: '🎒', cat: 'adresse', min: 1, max: 4, target: 1, input: 'flick', fixedView: true, sling: true,
   grad: ['#f39c12', '#7e5109'],
   tag: 'Le sac dans le trou !',
   how: 'Chacun son tour, 4 sacs. Pose le doigt, tire vers le bas pour prendre de l’élan, vise et lâche : le sac vole puis glisse sur la planche. Sac dans le trou = 3 points, sur la planche = 1. Un sac peut en pousser un autre… dans le trou ! 2 manches.',
@@ -6208,7 +6217,7 @@ defGame({
     for (const f of flicks) { if (f.seat !== st.turn || !isFinite(f.sx)) continue; this.throwBag(st, f.sx - f.px, f.sy - f.py); return; }
   },
   draw(c, st) {
-    c.fillStyle = '#5fa04e'; c.fillRect(0, 0, 1000, 1000); c.fillStyle = 'rgba(255,255,255,.06)'; for (let i = 0; i < 1000; i += 80) c.fillRect(0, i, 1000, 40);
+    c.fillStyle = '#5fa04e'; c.fillRect(0, -(E.OY || 0), 1000, 1000 + 2 * (E.OY || 0)); c.fillStyle = 'rgba(255,255,255,.06)'; for (let i = 0; i < 1000; i += 80) c.fillRect(0, i, 1000, 40);
     c.fillStyle = 'rgba(0,0,0,.25)'; rr(c, CH_B.x - CH_B.w / 2 + 12, CH_B.y - CH_B.h / 2 + 16, CH_B.w, CH_B.h, 12); c.fill();
     c.fillStyle = '#d9a35b'; rr(c, CH_B.x - CH_B.w / 2, CH_B.y - CH_B.h / 2, CH_B.w, CH_B.h, 12); c.fill(); c.strokeStyle = '#8a5a2b'; c.lineWidth = 8; c.stroke();
     c.fillStyle = '#1e3a8a'; c.fillRect(CH_B.x - CH_B.w / 2 + 30, CH_B.y - 30, CH_B.w - 60, 60);
@@ -6233,7 +6242,7 @@ const GF_HOLES = [
   { s: [500, 880], h: [500, 150], w: [[150, 80, 700, 30], [150, 80, 30, 860], [820, 80, 30, 860], [150, 910, 700, 30], [300, 640, 140, 34], [560, 640, 140, 34], [430, 420, 140, 34]], mill: [500, 320] },
 ];
 defGame({
-  id: 'golf', noCorners: true, name: 'Mini-golf', icon: '⛳', cat: 'adresse', min: 1, max: 4, target: 1, input: 'flick', fixedView: true, sling: true,
+  id: 'golf', vcenter: true, noCorners: true, name: 'Mini-golf', icon: '⛳', cat: 'adresse', min: 1, max: 4, target: 1, input: 'flick', fixedView: true, sling: true,
   grad: ['#38ef7d', '#11998e'],
   tag: '3 trous, le moins de coups gagne',
   how: 'Chacun son tour. Pose le doigt, tire vers l’arrière comme une fronde (la flèche montre la direction et la force), puis lâche. La balle rebondit sur les bords. Le moins de coups sur les 3 trous gagne (6 coups maximum par trou). Attention au moulin du dernier trou !',
@@ -6282,7 +6291,7 @@ defGame({
     for (const f of flicks) { if (f.seat !== st.turn || !isFinite(f.sx)) continue; this.hit(st, p, f.sx - f.px, f.sy - f.py); return; }
   },
   draw(c, st) {
-    c.fillStyle = '#2d6a3e'; c.fillRect(0, 0, 1000, 1000);
+    c.fillStyle = '#2d6a3e'; c.fillRect(0, -(E.OY || 0), 1000, 1000 + 2 * (E.OY || 0));
     if (st.hole === undefined) return;
     const H = GF_HOLES[Math.min(st.hole, GF_HOLES.length - 1)];
     c.fillStyle = '#58c26b'; c.fillRect(H.w[0][0], H.w[0][1], H.w[0][2], H.w[3][1] - H.w[0][1] + 30);
@@ -6422,7 +6431,7 @@ const EQ_AN = [
 ];
 const EQ_PL = { x: 500, y: 640, w: 560 };
 defGame({
-  id: 'equilibre', name: 'Équilibre animal', icon: '🐘', cat: 'physique', min: 1, max: 4, target: 2, input: 'raw', fixedView: true, noCorners: true,
+  id: 'equilibre', vcenter: true, name: 'Équilibre animal', icon: '🐘', cat: 'physique', min: 1, max: 4, target: 2, input: 'raw', fixedView: true, noCorners: true,
   grad: ['#a8e063', '#56ab2f'],
   tag: 'Empile sans rien faire tomber',
   how: 'Chacun son tour, un animal arrive en haut. Fais-le glisser avec le doigt pour le placer, tourne-le avec ⟲ ⟳, puis lâche-le. Le plateau est posé sur un pivot : il penche ! Celui qui fait tomber un animal perd la manche ; les autres marquent. Seul, essaie d’en empiler le plus possible.',
@@ -6489,7 +6498,7 @@ defGame({
     emoji(c, e, 0, sh === 'dome' ? h * 0.1 : 0, Math.min(w, h) * 0.9 + 6, 0); c.restore();
   },
   draw(c, st) {
-    const g = c.createLinearGradient(0, 0, 0, 1000); g.addColorStop(0, '#bfe6ff'); g.addColorStop(1, '#e9f7d8'); c.fillStyle = g; c.fillRect(0, 0, 1000, 1000);
+    const g = c.createLinearGradient(0, 0, 0, 1000); g.addColorStop(0, '#bfe6ff'); g.addColorStop(1, '#e9f7d8'); c.fillStyle = g; c.fillRect(0, -(E.OY || 0), 1000, 1000 + 2 * (E.OY || 0));
     c.fillStyle = '#7cb35a'; c.fillRect(0, 900, 1000, 100);
     c.fillStyle = '#8a6a4a'; c.beginPath(); c.moveTo(EQ_PL.x, EQ_PL.y + 30); c.lineTo(EQ_PL.x - 80, EQ_PL.y + 150); c.lineTo(EQ_PL.x + 80, EQ_PL.y + 150); c.closePath(); c.fill();
     if (!st.plank) return;
@@ -6640,7 +6649,7 @@ defGame({
 /* ---------- FLIPPER ---------- */
 const FP = { lx: 330, rx: 670, y: 870, L: 135 };
 defGame({
-  id: 'flipper', name: 'Flipper', icon: '🕹️', cat: 'physique', min: 1, max: 4, target: 1, input: 'raw', fixedView: true, noCorners: true,
+  id: 'flipper', vcenter: true, name: 'Flipper', icon: '🕹️', cat: 'physique', min: 1, max: 4, target: 1, input: 'raw', fixedView: true, noCorners: true,
   grad: ['#8e2de2', '#4a00e0'],
   tag: 'Fais monter le score',
   how: 'Touche la moitié gauche de l’écran pour le flipper gauche, la moitié droite pour le droit (ou les deux en même temps). Fais rebondir la bille sur les champignons (100 points), les cibles (250) et les rampes. 3 billes chacun, à tour de rôle : le plus gros score gagne.',
@@ -6692,7 +6701,7 @@ defGame({
     }
   },
   draw(c, st) {
-    c.fillStyle = '#140a2e'; c.fillRect(0, 0, 1000, 1000);
+    c.fillStyle = '#140a2e'; c.fillRect(0, -(E.OY || 0), 1000, 1000 + 2 * (E.OY || 0));
     c.fillStyle = '#2a1460'; c.beginPath(); c.moveTo(90, 980); c.lineTo(90, 150); c.lineTo(300, 40); c.lineTo(700, 40); c.lineTo(910, 150); c.lineTo(910, 980); c.closePath(); c.fill();
     c.strokeStyle = '#b388ff'; c.lineWidth = 12; c.lineCap = 'round'; c.stroke();
     c.beginPath(); c.moveTo(90, 720); c.lineTo(FP.lx - 8, FP.y - 10); c.moveTo(910, 720); c.lineTo(FP.rx + 8, FP.y - 10); c.stroke();
