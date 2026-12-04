@@ -242,7 +242,7 @@ defGame({
 
 /* ---------- TIRS AU BUT ---------- */
 defGame({
-  id: 'tirsaubut', name: 'Tirs au but', icon: '🥅', cat: 'sports', min: 2, max: 2, target: 1, input: 'raw', fixedView: true, noCorners: true,
+  id: 'tirsaubut', name: 'Penalties', icon: '🥅', cat: 'sports', min: 2, max: 2, target: 1, input: 'raw', fixedView: true, noCorners: true,
   grad: ['#2ecc71', '#145a32'],
   tag: 'Le tireur et le gardien, au doigt',
   how: 'Chacun tire à son tour et garde les buts à son tour, 5 tirs chacun puis mort subite. TIREUR : pose le doigt sur le ballon et lance-le vers le but d’un geste. La direction du geste vise ; plus il est rapide, plus la frappe est forte (mais moins précise) ; plus il est long, plus le ballon monte ; un geste courbé donne de l’EFFET au ballon. GARDIEN : fais un geste dans la zone du but pour plonger : la direction et la longueur décident jusqu’où et à quelle hauteur tu plonges. Tu peux anticiper… ou attendre le tir !',
@@ -314,3 +314,6 @@ defGame({
     else if (!st.ball) { c.fillStyle = '#fff'; c.font = `900 30px ${FONT}`; c.textAlign = 'center'; c.fillText((sh.bot ? '🤖 ' : sh.emo + ' ') + sh.name + ' tire · ' + (kp.bot ? '🤖 ' : kp.emo + ' ') + kp.name + ' garde', 500, H - 120); if (!sh.bot) { c.font = `800 24px ${FONT}`; c.fillText('Lance le ballon d’un geste vers le but', 500, H - 80); } }
   },
 });
+
+// Penalties en tête de la rubrique Sports
+{ const g = GMAP.tirsaubut; GAMES.splice(GAMES.indexOf(g), 1); GAMES.splice(GAMES.findIndex((x) => x.cat === 'sports'), 0, g); }

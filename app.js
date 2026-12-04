@@ -1002,7 +1002,7 @@ defGame({
 
 /* ---------- 6. TIR AU BUT ---------- */
 defGame({
-  id: 'penalty', vcenter: true, name: 'Tir au but', icon: '⚽', cat: 'sports', min: 2, max: 4, target: 5,
+  id: 'penalty', vcenter: true, name: 'Tir tournant', icon: '⚽', cat: 'sports', min: 2, max: 4, target: 5,
   grad: ['#3fd68a', '#127a46'],
   tag: 'Trompe le gardien',
   how: 'Ta flèche de visée balaye toute seule. Appuie pour tirer vers le but au centre, sans toucher le gardien qui tourne. Le premier à 5 buts gagne.',
@@ -5991,17 +5991,19 @@ defGame({
   id: 'flechettes', vcenter: true, noCorners: true, name: 'Fléchettes', icon: '🎯', cat: 'adresse', min: 1, max: 4, target: 1, fixedView: true,
   grad: ['#e84a5f', '#2a363b'],
   tag: 'Vise le triple 20',
-  how: 'Chacun son tour, 3 fléchettes. Le viseur tremble tout seul : appuie sur ton bouton pour lancer au bon moment. Anneau extérieur = double, anneau du milieu = triple, centre = 25 ou 50. 3 tours chacun : le meilleur total gagne.',
-  round(st) { st.order = plOrder(st); st.ti = 0; st.turn = st.order[0]; st.dart = 0; st.end = 0; st.darts = []; st.t = 0; st.fb = null; st.players.forEach((p) => (p.pts = 0)); st._bt = rnd(1, 2); st.aim = [500, 500]; },
-  aimAt(st) { const t = st.t, k = 1 + st.end * 0.15; return [500 + Math.sin(t * 1.7 * k) * 170 + Math.sin(t * 4.3) * 45, 470 + Math.sin(t * 2.3 * k + 1) * 160 + Math.cos(t * 3.1) * 40]; },
+  how: 'Chacun son tour, 3 fléchettes. Une ligne verticale balaye la cible de gauche à droite : appuie pour la bloquer. Puis une ligne horizontale monte et descend : appuie encore pour lancer au croisement des deux lignes (la main tremble un tout petit peu). Anneau extérieur = double, anneau du milieu = triple, centre = 25 ou 50. 3 tours chacun : le meilleur total gagne.',
+  round(st) { st.order = plOrder(st); st.ti = 0; st.turn = st.order[0]; st.dart = 0; st.end = 0; st.darts = []; st.t = 0; st.fb = null; st.players.forEach((p) => (p.pts = 0)); st._bt = rnd(1, 2); st.aim = [500, 500]; st.stg = 'h'; st.gx = 500; st.gy = 500; st.gt = 0; },
+  gauge(st) { const k = 1.6 + st.end * 0.25; return 500 + Math.sin(st.gt * k) * 400; }, // va-et-vient de la jauge
   update(st, dt, pr) {
     if (!st.order || st.phase !== 'play') return;
     st.t += dt; if (st.fb) { st.fb.t -= dt; if (st.fb.t <= 0) st.fb = null; }
     if (st.pause > 0) { st.pause -= dt; if (st.pause <= 0) this.nextTurn(st); return; }
-    const p = st.players[st.turn]; st.aim = this.aimAt(st);
+    const p = st.players[st.turn]; st.gt += dt; const g = this.gauge(st); if (st.stg === 'h') st.gx = g; else st.gy = g;
     let fire = pr.includes(st.turn);
-    if (p.bot) { const [ax, ay] = st.aim, near = dist(ax, ay, 500, 500 - 0.78 * 380); st._bt -= dt; if (st._bt <= 0 && (near < [0, 220, 120, 60][p.bot] || st._bt < -2.5)) fire = true; }
+    if (p.bot) { const tgt = st.stg === 'h' ? 500 : 500 - 0.78 * 380; st._bt -= dt; if (st._bt <= 0 && (Math.abs(g - tgt) < [0, 70, 35, 14][p.bot] || st._bt < -3)) fire = true; }
     if (!fire) return;
+    if (st.stg === 'h') { st.stg = 'v'; st.gt = rnd(0, 3); fx('tick'); st._bt = rnd(0.3, 0.7); return; }
+    st.stg = 'h'; st.gt = rnd(0, 3); const w = rnd(0, 10), wa = rnd(0, TAU); st.aim = [st.gx + Math.cos(wa) * w, st.gy + Math.sin(wa) * w];
     const [x, y] = st.aim, [v, lab] = dartScore(x, y); p.pts += v; st.darts.push({ x, y, s: p.seat }); st.fb = { lab: lab + (v ? ' : +' + v : ''), t: 1 }; fx(v >= 50 ? 'goal' : v ? 'hit' : 'bad');
     st.dart++; st._bt = rnd(0.6, 1.4);
     if (st.dart >= 3) st.pause = 1.1;
@@ -6025,8 +6027,15 @@ defGame({
     c.fillStyle = '#2e9e4f'; c.beginPath(); c.arc(500, 500, 0.095 * 380, 0, TAU); c.fill(); c.fillStyle = '#d4343f'; c.beginPath(); c.arc(500, 500, 0.04 * 380, 0, TAU); c.fill();
     if (!st.order) return;
     for (const d of st.darts) { c.strokeStyle = '#ddd'; c.lineWidth = 5; c.beginPath(); c.moveTo(d.x, d.y); c.lineTo(d.x + 18, d.y + 30); c.stroke(); c.fillStyle = SEATS[d.s].c; c.beginPath(); c.moveTo(d.x + 18, d.y + 30); c.lineTo(d.x + 34, d.y + 40); c.lineTo(d.x + 22, d.y + 50); c.closePath(); c.fill(); }
-    if (st.phase === 'play' && !(st.pause > 0)) { const [x, y] = st.aim, col = SEATS[st.players[st.turn].seat].c; c.strokeStyle = col; c.lineWidth = 6; c.beginPath(); c.arc(x, y, 26, 0, TAU); c.moveTo(x - 44, y); c.lineTo(x - 12, y); c.moveTo(x + 12, y); c.lineTo(x + 44, y); c.moveTo(x, y - 44); c.lineTo(x, y - 12); c.moveTo(x, y + 12); c.lineTo(x, y + 44); c.stroke(); }
-    scoreLine(c, st, 960, (p) => p.pts);
+    if (st.phase === 'play' && !(st.pause > 0)) {
+      const col = SEATS[st.players[st.turn].seat].c, x = st.gx, y = st.gy;
+      c.fillStyle = 'rgba(255,255,255,.15)'; rr(c, 90, 930, 820, 26, 13); c.fill(); rr(c, 944, 90, 26, 820, 13); c.fill();
+      c.fillStyle = col; c.beginPath(); c.arc(x, 943, 22, 0, TAU); c.fill(); if (st.stg === 'v') { c.beginPath(); c.arc(957, y, 22, 0, TAU); c.fill(); }
+      c.strokeStyle = col; c.lineWidth = 5; c.setLineDash(st.stg === 'h' ? [14, 10] : []); c.beginPath(); c.moveTo(x, 80); c.lineTo(x, 920); c.stroke(); c.setLineDash([]);
+      if (st.stg === 'v') { c.setLineDash([14, 10]); c.beginPath(); c.moveTo(80, y); c.lineTo(930, y); c.stroke(); c.setLineDash([]); c.lineWidth = 6; c.beginPath(); c.arc(x, y, 22, 0, TAU); c.stroke(); }
+      say(c, st.stg === 'h' ? '① Appuie pour bloquer la ligne verticale' : '② Appuie pour lancer !', 440, 28, '#fff', { single: true, box: 'rgba(0,0,0,.5)' });
+    }
+    scoreLine(c, st, 1000 + Math.min(90, Math.max(0, (E.OY || 0) - 20)), (p) => p.pts);
     const cur = st.players[st.turn];
     say(c, (cur.bot ? '🤖 ' : cur.emo + ' ') + cur.name + ' · fléchette ' + Math.min(3, st.dart + 1) + '/3 · tour ' + (st.end + 1) + '/3', -465, 28, '#fff', { single: true });
     if (st.fb) say(c, st.fb.lab, -300, 46, '#ffd84a', { single: true, box: 'rgba(0,0,0,.55)' });
@@ -6075,12 +6084,12 @@ defGame({
     const d = myDrag(st); let aimX = 0, aimY = -1, pull = 0;
     if (d) { aimX = d.sx - d.x; aimY = d.sy - d.y; pull = Math.min(1.3, Math.hypot(aimX, aimY) / 520); const L = Math.hypot(aimX, aimY) || 1; c.strokeStyle = 'rgba(255,255,255,.75)'; c.setLineDash([12, 12]); c.lineWidth = 5; c.beginPath(); c.moveTo(500, 900); c.lineTo(500 + aimX / L * pull * 900, 900 + aimY / L * pull * 900); c.stroke(); c.setLineDash([]); }
     const ang = Math.atan2(aimY, aimX) + Math.PI / 2;
-    c.save(); c.translate(500, 900); c.rotate(ang); c.strokeStyle = '#7a4a24'; c.lineWidth = 12; c.beginPath(); c.arc(0, 40, 90, -Math.PI * 0.85, -Math.PI * 0.15); c.stroke();
-    c.strokeStyle = '#eee'; c.lineWidth = 3; c.beginPath(); c.moveTo(Math.cos(-Math.PI * 0.85) * 90, 40 + Math.sin(-Math.PI * 0.85) * 90); c.lineTo(0, -10 + pull * 60); c.lineTo(Math.cos(-Math.PI * 0.15) * 90, 40 + Math.sin(-Math.PI * 0.15) * 90); c.stroke();
-    if (!st.fly) { c.strokeStyle = '#4a2f1c'; c.lineWidth = 5; c.beginPath(); c.moveTo(0, -10 + pull * 60); c.lineTo(0, -110 + pull * 60); c.stroke(); }
+    c.save(); c.translate(500, 930 + Math.min(60, (E.OY || 0) * 0.4)); c.rotate(ang); c.scale(2.4, 2.4); c.strokeStyle = '#7a4a24'; c.lineWidth = 12; c.beginPath(); c.arc(0, 40, 90, -Math.PI * 0.85, -Math.PI * 0.15); c.stroke();
+    c.strokeStyle = '#eee'; c.lineWidth = 2; c.beginPath(); c.moveTo(Math.cos(-Math.PI * 0.85) * 90, 40 + Math.sin(-Math.PI * 0.85) * 90); c.lineTo(0, -10 + pull * 60); c.lineTo(Math.cos(-Math.PI * 0.15) * 90, 40 + Math.sin(-Math.PI * 0.15) * 90); c.stroke();
+    if (!st.fly) { c.strokeStyle = '#4a2f1c'; c.lineWidth = 4; c.beginPath(); c.moveTo(0, -10 + pull * 60); c.lineTo(0, -110 + pull * 60); c.stroke(); c.fillStyle = '#c0c0c0'; c.beginPath(); c.moveTo(0, -124 + pull * 60); c.lineTo(-6, -108 + pull * 60); c.lineTo(6, -108 + pull * 60); c.fill(); c.fillStyle = '#e8413c'; c.fillRect(-5, -16 + pull * 60, 10, 12); }
     c.restore();
-    if (st.fly) { const f = st.fly, k = clamp(f.t / f.T, 0, 1), x = lerp(f.x0, f.x1, k), y = lerp(f.y0, f.y1, k) - Math.sin(k * Math.PI) * 120; c.strokeStyle = '#4a2f1c'; c.lineWidth = 6 - k * 3; c.beginPath(); c.moveTo(x, y); c.lineTo(x - (f.x1 - f.x0) * 0.05, y + 40 - k * 20); c.stroke(); }
-    scoreLine(c, st, 960, (p) => p.pts);
+    if (st.fly) { const f = st.fly, k = clamp(f.t / f.T, 0, 1), x = lerp(f.x0, f.x1, k), y = lerp(f.y0, f.y1, k) - Math.sin(k * Math.PI) * 120; c.strokeStyle = '#4a2f1c'; c.lineWidth = 12 - k * 7; c.beginPath(); c.moveTo(x, y); c.lineTo(x - (f.x1 - f.x0) * 0.08, y + 110 - k * 70); c.stroke(); }
+    scoreLine(c, st, 1000 + Math.min(90, Math.max(0, (E.OY || 0) - 20)), (p) => p.pts);
     const cur = st.players[st.turn];
     say(c, (cur.bot ? '🤖 ' : cur.emo + ' ') + cur.name + ' · flèche ' + Math.min(3, st.n + 1) + '/3 · tour ' + (st.end + 1) + '/2', -390, 26, '#203040', { single: true, noStroke: true });
     if (st.fb) say(c, st.fb.lab, -60, 46, '#ffd84a', { single: true, box: 'rgba(0,0,0,.55)' });
@@ -9807,7 +9816,7 @@ defGame({
 
 /* ---------- TIRS AU BUT ---------- */
 defGame({
-  id: 'tirsaubut', name: 'Tirs au but', icon: '🥅', cat: 'sports', min: 2, max: 2, target: 1, input: 'raw', fixedView: true, noCorners: true,
+  id: 'tirsaubut', name: 'Penalties', icon: '🥅', cat: 'sports', min: 2, max: 2, target: 1, input: 'raw', fixedView: true, noCorners: true,
   grad: ['#2ecc71', '#145a32'],
   tag: 'Le tireur et le gardien, au doigt',
   how: 'Chacun tire à son tour et garde les buts à son tour, 5 tirs chacun puis mort subite. TIREUR : pose le doigt sur le ballon et lance-le vers le but d’un geste. La direction du geste vise ; plus il est rapide, plus la frappe est forte (mais moins précise) ; plus il est long, plus le ballon monte ; un geste courbé donne de l’EFFET au ballon. GARDIEN : fais un geste dans la zone du but pour plonger : la direction et la longueur décident jusqu’où et à quelle hauteur tu plonges. Tu peux anticiper… ou attendre le tir !',
@@ -9879,6 +9888,9 @@ defGame({
     else if (!st.ball) { c.fillStyle = '#fff'; c.font = `900 30px ${FONT}`; c.textAlign = 'center'; c.fillText((sh.bot ? '🤖 ' : sh.emo + ' ') + sh.name + ' tire · ' + (kp.bot ? '🤖 ' : kp.emo + ' ') + kp.name + ' garde', 500, H - 120); if (!sh.bot) { c.font = `800 24px ${FONT}`; c.fillText('Lance le ballon d’un geste vers le but', 500, H - 80); } }
   },
 });
+
+// Penalties en tête de la rubrique Sports
+{ const g = GMAP.tirsaubut; GAMES.splice(GAMES.indexOf(g), 1); GAMES.splice(GAMES.findIndex((x) => x.cat === 'sports'), 0, g); }
 
 'use strict';
 /* ===== Moteur audio : musiques générées et bruitages synthétisés ===== */

@@ -395,7 +395,7 @@ defGame({
 
 /* ---------- 6. TIR AU BUT ---------- */
 defGame({
-  id: 'penalty', vcenter: true, name: 'Tir au but', icon: '⚽', cat: 'sports', min: 2, max: 4, target: 5,
+  id: 'penalty', vcenter: true, name: 'Tir tournant', icon: '⚽', cat: 'sports', min: 2, max: 4, target: 5,
   grad: ['#3fd68a', '#127a46'],
   tag: 'Trompe le gardien',
   how: 'Ta flèche de visée balaye toute seule. Appuie pour tirer vers le but au centre, sans toucher le gardien qui tourne. Le premier à 5 buts gagne.',
