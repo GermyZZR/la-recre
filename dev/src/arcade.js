@@ -78,11 +78,12 @@ defGame({
   grad: ['#5a7d3a', '#2a3d1a'],
   tag: 'Un seul bouton : avance, tourne, tire',
   how: 'Ton tank tourne sur lui-même tant que tu ne touches à rien. Garde ton bouton appuyé pour avancer tout droit, et LÂCHE pour tirer. Les obus rebondissent sur les murs (attention aux tiens !). Le dernier tank debout gagne la manche.',
+  init(st) { st.H = stretchH(); const k = (st.H || 1000) / 1000; st.walls = TK_WALLS.map(([x, y, w, h]) => [x, Math.round(y * k), w, Math.round(h * k)]); },
   round(st) {
     st.t = 0; st.sh = [];
-    st.players.forEach((p) => { const [x, y] = anchor(p.seat, 0.12); p.x = x; p.y = y; p.a = Math.atan2(500 - y, 500 - x); p.alive = 1; p.dir = 1; p.cd = 0; p.was = 0; p._bt = rnd(0.5, 1.2); });
+    st.players.forEach((p) => { const [x, y] = anchorH(st, p.seat, 0.12); p.x = x; p.y = y; p.a = Math.atan2((st.H || 1000) / 2 - y, 500 - x); p.alive = 1; p.dir = 1; p.cd = 0; p.was = 0; p._bt = rnd(0.5, 1.2); });
   },
-  wallHit(x, y, r) { if (x < r + 20 || x > 980 - r || y < r + 20 || y > 980 - r) return true; return TK_WALLS.some(([wx, wy, w, h]) => x > wx - r && x < wx + w + r && y > wy - r && y < wy + h + r); },
+  wallHit(x, y, r) { const st = E.st || {}, H = st.H || 1000; if (x < r + 20 || x > 980 - r || y < r + 20 || y > H - 20 - r) return true; return (st.walls || TK_WALLS).some(([wx, wy, w, h]) => x > wx - r && x < wx + w + r && y > wy - r && y < wy + h + r); },
   fire(st, p) { if (p.cd > 0 || st.sh.filter((b) => b.s === p.seat).length >= 3) return; st.sh.push({ x: p.x + Math.cos(p.a) * 46, y: p.y + Math.sin(p.a) * 46, vx: Math.cos(p.a) * 560, vy: Math.sin(p.a) * 560, s: p.seat, life: 3.5 }); p.cd = 0.45; fx('shot'); },
   update(st, dt, pr, held) {
     if (st.t === undefined || st.phase !== 'play') return;
@@ -115,9 +116,9 @@ defGame({
     lastAlive(st, (p) => p.alive, 'est le dernier tank debout !');
   },
   draw(c, st) {
-    c.fillStyle = '#b8a47a'; c.fillRect(0, 0, 1000, 1000); c.fillStyle = 'rgba(0,0,0,.05)'; for (let i = 0; i < 1000; i += 50) { c.fillRect(i, 0, 2, 1000); c.fillRect(0, i, 1000, 2); }
-    c.strokeStyle = '#5a4a2a'; c.lineWidth = 20; c.strokeRect(10, 10, 980, 980);
-    c.fillStyle = '#6b5a3a'; for (const [x, y, w, h] of TK_WALLS) { rr(c, x, y, w, h, 8); c.fill(); }
+    const H = st.H || 1000; c.fillStyle = '#b8a47a'; c.fillRect(0, 0, 1000, H); c.fillStyle = 'rgba(0,0,0,.05)'; for (let i = 0; i < Math.max(1000, H); i += 50) { c.fillRect(i, 0, 2, H); c.fillRect(0, i, 1000, 2); }
+    c.strokeStyle = '#5a4a2a'; c.lineWidth = 20; c.strokeRect(10, 10, 980, H - 20);
+    c.fillStyle = '#6b5a3a'; for (const [x, y, w, h] of st.walls || TK_WALLS) { rr(c, x, y, w, h, 8); c.fill(); }
     if (st.t === undefined) return;
     for (const p of st.players) {
       if (!p.alive) { emoji(c, '💥', p.x, p.y, 70, 0); continue; }

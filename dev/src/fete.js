@@ -253,6 +253,7 @@ function dbHit(card, cx, cy, R, rot, x, y) { // symbole touché sur une carte
 const dbCommon = (a, b) => DB_CARDS[a].find((s) => DB_CARDS[b].includes(s));
 defGame({
   id: 'dobble', name: 'Dobble', icon: '🔍', cat: 'cartes', min: 1, max: 4, target: 2, input: 'tap', noCorners: true,
+  init(st) { st.H = stretchH(40, 1.9); },
   grad: ['#ff9f43', '#ee5253'],
   tag: 'Trouve le symbole commun',
   how: 'Ta carte et la carte du milieu ont TOUJOURS exactement un symbole en commun. Trouve-le et touche-le sur TA carte ! Le plus rapide marque un point et reçoit une nouvelle carte. Une erreur te bloque une seconde. Le premier à 5 points gagne la manche.',
@@ -261,7 +262,7 @@ defGame({
     st.players.forEach((p) => { p.card = st.deck.pop(); p.pts = 0; p.frz = 0; p.ok = 0; this.botT(p); });
   },
   botT(p) { if (p.bot) p._t = rnd(...[[0, 0], [4.5, 8], [3, 5.5], [1.8, 3.4]][p.bot]); },
-  cardPos(st, s) { const [x, y] = anchor(s, 0.34); return [x, y, 150]; },
+  cardPos(st, s) { const H = st.H || 1000, [x, y] = anchorH(st, s, H > 1300 ? 0.3 : 0.34); return [x, y, H > 1300 ? 185 : 150]; },
   score(st, p) {
     p.pts++; p.ok = 0.6; fx('good'); st.fl = { s: p.seat, sym: dbCommon(p.card, st.mid), t: 0.6 };
     const old = p.card; st.mid = old; p.card = st.deck.length ? st.deck.pop() : ri(0, 56);
@@ -286,14 +287,14 @@ defGame({
   draw(c, st) {
     bgGrad(c, '#ffd18a', '#f08a4b');
     if (st.mid === undefined) return;
-    dbDraw(c, st.mid, 500, 500, 200, -E.V.rot + (st.time || 0) * 0.05, st.fl ? st.fl.sym : -1);
+    dbDraw(c, st.mid, 500, (st.H || 1000) / 2, (st.H || 1000) > 1300 ? 230 : 200, -E.V.rot + (st.time || 0) * 0.05, st.fl ? st.fl.sym : -1);
     for (const p of st.players) {
       const [x, y, R] = this.cardPos(st, p.seat), rot = viewRot(p.seat);
       c.fillStyle = SEATS[p.seat].c; c.beginPath(); c.arc(x, y, R + 12, 0, TAU); c.fill();
       dbDraw(c, p.card, x, y, R, rot, st.fl && st.fl.s === p.seat ? -1 : -1);
       if (p.frz > 0) { c.fillStyle = 'rgba(40,0,0,.45)'; c.beginPath(); c.arc(x, y, R, 0, TAU); c.fill(); emoji(c, '❌', x, y, 90, rot); }
       if (p.ok > 0) emoji(c, '✅', x, y, 90 * (1 + (0.6 - p.ok)), rot);
-      const [tx, ty] = anchor(p.seat, 0.03); c.save(); c.translate(tx, ty); c.rotate(rot); c.font = `900 34px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 6; c.strokeStyle = 'rgba(0,0,0,.5)'; c.fillStyle = '#fff'; const txt = (p.bot ? '🤖' : p.emo) + ' ' + (p.pts || 0) + ' / ' + st.need; c.strokeText(txt, 0, 0); c.fillText(txt, 0, 0); c.restore();
+      const [tx, ty] = anchorH(st, p.seat, 0.03); c.save(); c.translate(tx, ty); c.rotate(rot); c.font = `900 34px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 6; c.strokeStyle = 'rgba(0,0,0,.5)'; c.fillStyle = '#fff'; const txt = (p.bot ? '🤖' : p.emo) + ' ' + (p.pts || 0) + ' / ' + st.need; c.strokeText(txt, 0, 0); c.fillText(txt, 0, 0); c.restore();
     }
   },
 });
@@ -313,6 +314,7 @@ function mqMake(lv) {
 }
 defGame({
   id: 'quizmaths', name: 'Quiz de maths', icon: '🧮', cat: 'reflexes', min: 1, max: 4, target: 2,
+  init(st) { st.H = stretchH(); },
   grad: ['#4fc3f7', '#1565c0'],
   tag: 'Vrai ou faux ? Calcule vite',
   how: 'Un calcul s’affiche avec un résultat. Appuie sur ton bouton seulement si c’est VRAI ! Le plus rapide à répondre juste gagne 2 points, les autres bonnes réponses 1 point. Appuyer sur un calcul FAUX coûte 1 point. 10 calculs par manche.',
@@ -334,8 +336,8 @@ defGame({
     bgGrad(c, '#3b8fd8', '#123a78');
     if (!st.q) return;
     const k = clamp(1 - st.qt / st.T, 0, 1);
-    c.fillStyle = 'rgba(255,255,255,.15)'; c.beginPath(); c.arc(500, 500, 250, 0, TAU); c.fill();
-    c.strokeStyle = k > 0.3 ? '#7CFFB2' : '#ff6b6b'; c.lineWidth = 16; c.lineCap = 'round'; c.beginPath(); c.arc(500, 500, 250, -Math.PI / 2, -Math.PI / 2 + k * TAU); c.stroke();
+    const cy = (st.H || 1000) / 2; c.fillStyle = 'rgba(255,255,255,.15)'; c.beginPath(); c.arc(500, cy, 250, 0, TAU); c.fill();
+    c.strokeStyle = k > 0.3 ? '#7CFFB2' : '#ff6b6b'; c.lineWidth = 16; c.lineCap = 'round'; c.beginPath(); c.arc(500, cy, 250, -Math.PI / 2, -Math.PI / 2 + k * TAU); c.stroke();
     say(c, st.q.txt, 0, 74, '#fff', { box: 'rgba(0,0,0,.25)' });
     if (st.res) say(c, st.res, 110, 64, st.res === 'VRAI' ? '#7CFFB2' : '#ff8a8a');
     else say(c, 'Vrai ? Appuie !', 110, 34, '#cfe9ff', { noStroke: true });

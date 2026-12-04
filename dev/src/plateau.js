@@ -44,50 +44,52 @@ function plDiceDraw(c, st, x, y, s) {
 }
 
 /* ---------- PETITS CHEVAUX ---------- */
-const PC_PATH = (() => {
+// plateau 11×11 : 4 bras de 3 cases de large, écuries dans les coins, 36 cases de parcours + 4 marches d'escalier
+const PC_G = 11, PC_PATH = (() => {
   const p = [];
-  for (let x = 1; x <= 5; x++) p.push([x, 6]);
-  for (let y = 5; y >= 0; y--) p.push([6, y]);
-  p.push([7, 0]);
-  for (let y = 0; y <= 5; y++) p.push([8, y]);
-  for (let x = 9; x <= 14; x++) p.push([x, 6]);
-  p.push([14, 7]);
-  for (let x = 14; x >= 9; x--) p.push([x, 8]);
-  for (let y = 9; y <= 14; y++) p.push([8, y]);
-  p.push([7, 14]);
-  for (let y = 14; y >= 9; y--) p.push([6, y]);
-  for (let x = 5; x >= 0; x--) p.push([x, 8]);
-  p.push([0, 7]); p.push([0, 6]);
-  return p; // 52 cases
+  for (let x = 1; x <= 3; x++) p.push([x, 4]);
+  for (let y = 3; y >= 0; y--) p.push([4, y]);
+  p.push([5, 0]);
+  for (let y = 0; y <= 3; y++) p.push([6, y]);
+  for (let x = 7; x <= 10; x++) p.push([x, 4]);
+  p.push([10, 5]);
+  for (let x = 10; x >= 7; x--) p.push([x, 6]);
+  for (let y = 7; y <= 10; y++) p.push([6, y]);
+  p.push([5, 10]);
+  for (let y = 10; y >= 7; y--) p.push([4, y]);
+  for (let x = 3; x >= 0; x--) p.push([x, 6]);
+  p.push([0, 5]); p.push([0, 4]);
+  return p; // 36 cases
 })();
-const PC_START = { 2: 0, 1: 13, 3: 26, 0: 39 };
-const PC_HOME = { 2: (i) => [1 + i, 7], 1: (i) => [7, 1 + i], 3: (i) => [13 - i, 7], 0: (i) => [7, 13 - i] };
-const PC_YARD = { 2: [2.5, 2.5], 1: [11.5, 2.5], 3: [11.5, 11.5], 0: [2.5, 11.5] };
-const PC_N = 2, PC_CELL = 1000 / 15;
+const PC_START = { 2: 0, 1: 9, 3: 18, 0: 27 }, PC_LAST = 34, PC_END = 39;
+const PC_HOME = { 2: (i) => [1 + i, 5], 1: (i) => [5, 1 + i], 3: (i) => [9 - i, 5], 0: (i) => [5, 9 - i] };
+const PC_YARD = { 2: [2, 2], 1: [9, 2], 3: [9, 9], 0: [2, 9] };
+const PC_N = 2, PC_CELL = 1000 / PC_G;
 defGame({
-  id: 'chevaux', name: 'Petits chevaux', icon: '🐴', cat: 'plateau', min: 2, max: 4, target: 1, input: 'tap', fixedView: true,
+  id: 'chevaux', name: 'Petits chevaux', icon: '🐴', cat: 'plateau', min: 2, max: 4, target: 1, input: 'tap', fixedView: true, vcenter: true, noCorners: true,
   grad: ['#ffb347', '#d6573a'],
   tag: 'Course de chevaux au dé',
-  how: 'Chacun son tour, touche le dé. Il faut un 1 ou un 6 pour sortir un cheval de l’écurie, et un 6 fait rejouer. Touche ensuite le cheval à avancer. Tomber sur un adversaire le renvoie à l’écurie ! Fais le tour du plateau puis monte l’escalier de ta couleur, au point près. Le premier à rentrer ses 2 chevaux gagne.',
+  how: 'Chacun son tour, touche l’écran pour lancer le dé. Il faut un 1 ou un 6 pour sortir un cheval de l’écurie, et un 6 fait rejouer. Touche ensuite le cheval à avancer. Tomber sur un adversaire le renvoie à l’écurie ! Fais le tour du plateau puis monte l’escalier de ta couleur, au point près. Le premier à rentrer ses 2 chevaux gagne.',
+  init(st) { st.H = stretchH(40, 2); },
   round(st) {
     st.turn = plOrder(st)[0]; st.need = 'roll'; st.roll = 0; st.wait = 0; st.die = 0; st._bt = 0.8; st.msg = '';
-    st.players.forEach((p) => { p.h = Array(PC_N).fill(-1); }); // -1 écurie, 0..55 parcours (50 = dernière case, 51..55 escalier, 56 arrivé)
+    st.players.forEach((p) => { p.h = Array(PC_N).fill(-1); }); // -1 écurie, 0..PC_LAST parcours, puis escalier, PC_END arrivé
   },
-  cell(seat, k) { if (k <= 50) return PC_PATH[(PC_START[seat] + k) % 52]; if (k <= 55) return PC_HOME[seat](k - 51); return [7, 7]; },
+  cell(seat, k) { if (k <= PC_LAST) return PC_PATH[(PC_START[seat] + k) % PC_PATH.length]; if (k < PC_END) return PC_HOME[seat](k - PC_LAST - 1); return [5, 5]; },
   moves(st, p) {
     const d = st.die, out = [];
-    p.h.forEach((k, i) => { if (k < 0) { if (d === 6 || d === 1) out.push(i); } else if (k < 56 && k + d <= 56) out.push(i); });
+    p.h.forEach((k, i) => { if (k < 0) { if (d === 6 || d === 1) out.push(i); } else if (k < PC_END && k + d <= PC_END) out.push(i); });
     return out;
   },
   move(st, p, i) {
     const d = st.die; let k = p.h[i];
     k = k < 0 ? 0 : k + d; p.h[i] = k; fx('pop');
-    if (k <= 50) { // prise
+    if (k <= PC_LAST) { // prise
       const [x, y] = this.cell(p.seat, k);
-      for (const q of st.players) if (q !== p) q.h.forEach((kk, j) => { if (kk >= 0 && kk <= 50) { const [a, b] = this.cell(q.seat, kk); if (a === x && b === y) { q.h[j] = -1; st.msg = pname(st, p.seat) + ' renvoie un cheval de ' + q.name + ' !'; st.mt = 1.8; fx('boom'); } } });
+      for (const q of st.players) if (q !== p) q.h.forEach((kk, j) => { if (kk >= 0 && kk <= PC_LAST) { const [a, b] = this.cell(q.seat, kk); if (a === x && b === y) { q.h[j] = -1; st.msg = pname(st, p.seat) + ' renvoie un cheval de ' + q.name + ' !'; st.mt = 1.8; fx('boom'); } } });
     }
-    if (k === 56) { st.msg = 'Un cheval de ' + p.name + ' est arrivé !'; st.mt = 1.6; fx('goal'); }
-    if (p.h.every((v) => v === 56)) { win(st, [p.seat], pname(st, p.seat) + ' gagne la course !', 3); return; }
+    if (k === PC_END) { st.msg = 'Un cheval de ' + p.name + ' est arrivé !'; st.mt = 1.6; fx('goal'); }
+    if (p.h.every((v) => v === PC_END)) { win(st, [p.seat], pname(st, p.seat) + ' gagne la course !', 3); return; }
     this.endTurn(st);
   },
   endTurn(st) { if (st.die !== 6) plNext(st); else { st.msg = (st.msg || '') + (st.msg ? ' · ' : '') + '6 : on rejoue !'; st.mt = 1.4; } st.need = 'roll'; st._bt = rnd(0.35, 0.6); st.wait = 0.25; },
@@ -109,9 +111,9 @@ defGame({
       let best = m[0], bv = -1e9;
       for (const i of m) {
         const k = cur.h[i] < 0 ? 0 : cur.h[i] + st.die; let v = k;
-        if (k <= 50) { const [x, y] = this.cell(cur.seat, k); if (st.players.some((q) => q !== cur && q.h.some((kk) => kk >= 0 && kk <= 50 && this.cell(q.seat, kk)[0] === x && this.cell(q.seat, kk)[1] === y))) v += 200 * (cur.bot / 3); }
-        if (k === 56) v += 150; if (cur.h[i] < 0) v += 80;
-        v += rnd(-30, 30) * (4 - cur.bot);
+        if (k <= PC_LAST) { const [x, y] = this.cell(cur.seat, k); if (st.players.some((q) => q !== cur && q.h.some((kk) => kk >= 0 && kk <= PC_LAST && this.cell(q.seat, kk)[0] === x && this.cell(q.seat, kk)[1] === y))) v += 200 * (cur.bot / 3); }
+        if (k === PC_END) v += 150; if (cur.h[i] < 0) v += 80;
+        v += rnd(-20, 20) * (4 - cur.bot);
         if (v > bv) { bv = v; best = i; }
       }
       this.move(st, cur, best); return;
@@ -119,39 +121,47 @@ defGame({
     if (st._auto > 0) { st._auto -= dt; if (st._auto <= 0) this.move(st, cur, m[0]); return; }
     for (const t of taps) {
       if (t.seat >= 0 && t.seat !== cur.seat) continue;
-      for (const i of m) { const [x, y] = this.pawnXY(st, cur, i); if (dist(t.x, t.y, x, y) < PC_CELL * 0.75) { this.move(st, cur, i); return; } }
+      for (const i of m) { const [x, y] = this.pawnXY(st, cur, i); if (dist(t.x, t.y, x, y) < PC_CELL * 0.8) { this.move(st, cur, i); return; } }
     }
   },
   pawnXY(st, p, i) {
     const k = p.h[i];
-    if (k < 0) { const [yx, yy] = PC_YARD[p.seat]; return [(yx + (i ? 0.9 : -0.9)) * PC_CELL + PC_CELL / 2, yy * PC_CELL + PC_CELL / 2]; }
-    const [x, y] = this.cell(p.seat, k), off = k === 56 ? (PL_ORDER.indexOf(p.seat) - 1.5) * 14 : i * 8;
+    if (k < 0) { const [yx, yy] = PC_YARD[p.seat]; return [(yx + (i ? 0.75 : -0.75)) * PC_CELL, yy * PC_CELL]; }
+    const [x, y] = this.cell(p.seat, k), off = k === PC_END ? (PL_ORDER.indexOf(p.seat) - 1.5) * 16 : i * 10;
     return [x * PC_CELL + PC_CELL / 2 + off, y * PC_CELL + PC_CELL / 2 - off * 0.5];
   },
   draw(c, st) {
-    c.fillStyle = '#f6ecd8'; c.fillRect(0, 0, 1000, 1000);
-    const C = PC_CELL, S = (s) => SEATS[s].c;
+    const C = PC_CELL, S = (s) => SEATS[s].c, on = (s) => !!st.players[s], oy = E.OY || 0;
+    c.fillStyle = '#163a24'; c.fillRect(0, -oy, 1000, 1000 + 2 * oy);
+    c.fillStyle = '#2b6b3f'; rr(c, 4, 4, 992, 992, 30); c.fill();
     // écuries
-    for (const s of [2, 1, 3, 0]) { const [yx, yy] = PC_YARD[s]; c.fillStyle = st.players[s] ? S(s) : '#cbbfa8'; rr(c, (yx - 2.5) * C + 6, (yy - 2.5) * C + 6, 6 * C - 12, 6 * C - 12, 30); c.fill(); c.fillStyle = 'rgba(255,255,255,.75)'; rr(c, (yx - 1.8) * C, (yy - 1.3) * C, 3.6 * C, 2.6 * C, 26); c.fill(); }
-    // parcours
+    for (const s of [2, 1, 3, 0]) { const [yx, yy] = PC_YARD[s]; c.fillStyle = on(s) ? S(s) : '#56705c'; rr(c, (yx - 2) * C + 10, (yy - 2) * C + 10, 4 * C - 20, 4 * C - 20, 34); c.fill(); c.fillStyle = 'rgba(255,255,255,.85)'; rr(c, (yx - 1.55) * C, (yy - 0.8) * C, 3.1 * C, 1.6 * C, 30); c.fill(); }
+    // parcours : cases blanches bien bordées
     PC_PATH.forEach(([x, y], i) => {
-      let col = '#fffaf0'; for (const s of [2, 1, 3, 0]) if (PC_START[s] === i && st.players[s]) col = S(s);
-      c.fillStyle = col; c.fillRect(x * C + 2, y * C + 2, C - 4, C - 4);
+      let col = '#ffffff', st0 = -1; for (const s of [2, 1, 3, 0]) if (PC_START[s] === i) st0 = s;
+      if (st0 >= 0 && on(st0)) col = S(st0);
+      c.fillStyle = col; rr(c, x * C + 4, y * C + 4, C - 8, C - 8, 12); c.fill();
+      c.lineWidth = 4; c.strokeStyle = '#0d2616'; c.stroke();
+      if (st0 >= 0) emoji(c, '🚩', x * C + C / 2, y * C + C / 2, C * 0.45, 0);
     });
-    for (const s of [2, 1, 3, 0]) for (let i = 0; i < 5; i++) { const [x, y] = PC_HOME[s](i); c.fillStyle = st.players[s] ? S(s) : '#e3d8c2'; c.globalAlpha = 0.55 + i * 0.08; c.fillRect(x * C + 2, y * C + 2, C - 4, C - 4); c.globalAlpha = 1; }
-    c.fillStyle = '#fff'; c.fillRect(6 * C, 6 * C, 3 * C, 3 * C);
-    for (const [s, a] of [[2, Math.PI], [1, -Math.PI / 2], [3, 0], [0, Math.PI / 2]]) { c.fillStyle = st.players[s] ? S(s) : '#ddd'; c.beginPath(); c.moveTo(7.5 * C, 7.5 * C); c.arc(7.5 * C, 7.5 * C, 1.5 * C * 1.41, a - Math.PI / 4, a + Math.PI / 4); c.closePath(); c.save(); c.clip(); c.fillRect(6 * C, 6 * C, 3 * C, 3 * C); c.restore(); }
+    // escaliers numérotés
+    for (const s of [2, 1, 3, 0]) for (let i = 0; i < 4; i++) {
+      const [x, y] = PC_HOME[s](i); c.fillStyle = on(s) ? S(s) : '#8aa392'; rr(c, x * C + 4, y * C + 4, C - 8, C - 8, 12); c.fill(); c.lineWidth = 4; c.strokeStyle = '#0d2616'; c.stroke();
+      c.fillStyle = 'rgba(255,255,255,.9)'; c.font = `900 ${C * 0.42}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(i + 1, x * C + C / 2, y * C + C / 2 + 2);
+    }
+    // centre
+    for (const [s, a] of [[2, Math.PI], [1, -Math.PI / 2], [3, 0], [0, Math.PI / 2]]) { c.fillStyle = on(s) ? S(s) : '#8aa392'; c.beginPath(); c.moveTo(5.5 * C, 5.5 * C); c.arc(5.5 * C, 5.5 * C, 0.5 * C * 1.41, a - Math.PI / 4, a + Math.PI / 4); c.closePath(); c.save(); rr(c, 5 * C + 4, 5 * C + 4, C - 8, C - 8, 12); c.clip(); c.fill(); c.restore(); }
     if (!st.players[0] || !st.players[0].h) return;
-    // pions
     const cur = plCur(st), m = st.need === 'pick' && !cur.bot ? this.moves(st, cur) : [];
+    bandPanels(c, st, (p) => '🐴 ' + p.h.filter((v) => v === PC_END).length + ' / ' + PC_N + ' arrivés', { active: st.phase === 'play' ? cur.seat : -1 });
     for (const p of st.players) p.h.forEach((k, i) => {
       const [x, y] = this.pawnXY(st, p, i), glow = p === cur && m.includes(i);
-      if (glow) { c.strokeStyle = '#fff'; c.lineWidth = 6; c.beginPath(); c.arc(x, y, C * 0.48 + Math.sin(st.time * 8) * 4, 0, TAU); c.stroke(); }
-      drawPawn(c, x, y, C * 0.34, SEATS[p.seat], '🐴');
+      if (glow) { c.strokeStyle = '#fff'; c.lineWidth = 7; c.beginPath(); c.arc(x, y, C * 0.5 + Math.sin(st.time * 8) * 5, 0, TAU); c.stroke(); }
+      drawPawn(c, x, y, C * 0.36, SEATS[p.seat], '🐴');
     });
-    plDiceDraw(c, st, 7.5 * C, 7.5 * C, 80);
-    if (st.mt > 0 && st.msg) say(c, st.msg, 0, 34, '#fff', { single: true, box: 'rgba(0,0,0,.6)' });
-    else if (st.phase === 'play' && !cur.bot) say(c, cur.emo + ' ' + cur.name + (st.need === 'roll' ? ' : touche le dé' : st.need === 'pick' ? ' : touche un cheval' : ''), 150, 30, '#fff', { single: true, box: 'rgba(0,0,0,.45)' });
+    plDiceDraw(c, st, 5.5 * C, 5.5 * C, 86);
+    if (st.mt > 0 && st.msg) say(c, st.msg, 0, 34, '#fff', { single: true, box: 'rgba(0,0,0,.7)' });
+    else if (st.phase === 'play' && !cur.bot) say(c, cur.emo + ' ' + cur.name + (st.need === 'roll' ? ' : touche l’écran (dé)' : st.need === 'pick' ? ' : touche un cheval' : ''), 150, 30, '#fff', { single: true, box: 'rgba(0,0,0,.6)' });
   },
 });
 
@@ -159,6 +169,21 @@ defGame({
 function snakeXY(i, cols, rows, x0, y0, w, h) { // case i (0..cols*rows-1) en partant d'en bas à gauche
   const r = Math.floor(i / cols), k = i % cols, col = r % 2 ? cols - 1 - k : k;
   return [x0 + (col + 0.5) * w / cols, y0 + h - (r + 0.5) * h / rows];
+}
+function raceLay(st, N) { // grille en serpentin qui remplit l'écran (bandeau de 150 en haut)
+  const H = st.H || 1000, w = 960, h = H - 235; let best = null;
+  for (let c = 5; c <= 10; c++) { const r = Math.ceil(N / c), cw = Math.min(w / c, h / r); if (!best || cw > best.cw + 0.5) best = { cols: c, rows: r, cw }; }
+  const W = best.cols * best.cw, Hh = best.rows * best.cw; return Object.assign(best, { x0: 500 - W / 2, y0: 70 + (h - Hh) / 2, W, Hh });
+}
+function raceHud(c, st, dice) { // bandeau du bas
+  const Y = (st.H || 1000) - 150; // joueurs à gauche et à droite, dé(s) au centre
+  const n = st.players.length, cur = plCur(st);
+  st.players.forEach((p, i) => {
+    const left = i % 2 === 0, k = (i / 2) | 0, x = left ? 20 + k * 165 : 980 - 160 - k * 165, act = p === cur && st.phase === 'play';
+    c.fillStyle = act ? SEATS[p.seat].c : 'rgba(0,0,0,.35)'; rr(c, x, Y, 160, 106, 24); c.fill(); if (act) { c.strokeStyle = '#fff'; c.lineWidth = 5; c.stroke(); }
+    emoji(c, p.bot ? '🤖' : p.emo, x + 42, Y + 53, 46, 0); c.fillStyle = '#fff'; c.font = `900 34px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(p.pos, x + 115, Y + 55);
+  });
+  void n; dice();
 }
 function raceTokens(c, st, xy, R) {
   const at = {}; st.players.forEach((p) => { (at[p.pos] = at[p.pos] || []).push(p); });
@@ -176,12 +201,13 @@ function raceStep(st, dt, done) {
 const OIE_GEESE = [5, 9, 14, 18, 23, 27, 32, 36, 41, 45, 50, 54, 59];
 const OIE_SPEC = { 6: ['🌉', 'Le pont !'], 19: ['🏨', 'L’hôtel'], 31: ['🕳️', 'Le puits'], 42: ['🌀', 'Le labyrinthe'], 52: ['⛓️', 'La prison'], 58: ['💀', 'La mort'], 63: ['🏆', 'Arrivée'] };
 defGame({
-  id: 'oie', name: 'Jeu de l’oie', icon: '🪿', cat: 'plateau', min: 2, max: 4, target: 1, input: 'tap', fixedView: true,
+  id: 'oie', name: 'Jeu de l’oie', icon: '🪿', cat: 'plateau', min: 2, max: 4, target: 1, input: 'tap', fixedView: true, noCorners: true,
+  init(st) { st.H = stretchH(40, 2.1); },
   grad: ['#ffe08a', '#c98a2b'],
   tag: 'Le grand classique au dé',
   how: 'Chacun son tour, touche le dé (2 dés). Sur une oie 🪿, tu avances encore d’autant. Le pont mène à la case 12, l’hôtel fait passer 1 tour, le puits et la prison retiennent jusqu’à ce qu’un autre joueur y arrive, le labyrinthe ramène à la 30 et la mort… au départ ! Il faut tomber pile sur la case 63, sinon on recule de l’excédent.',
   round(st) { st.turn = plOrder(st)[0]; st.need = 'roll'; st.roll = 0; st.wait = 0; st.die = 0; st.die2 = 0; st._bt = 0.8; st.msg = ''; st.mover = null; st.last = 63; st.players.forEach((p) => { p.pos = 0; p.skip = 0; p.stuck = 0; }); },
-  xy(i) { return snakeXY(i, 8, 8, 120, 135, 760, 760); },
+  xy(i) { const L = raceLay(E.st || {}, 64); return snakeXY(i, L.cols, L.rows, L.x0, L.y0, L.W, L.Hh); },
   land(st, p) {
     const k = p.pos, tot = st.die + st.die2;
     const say2 = (t) => { st.msg = t; st.mt = 1.8; };
@@ -209,35 +235,39 @@ defGame({
   },
   draw(c, st) {
     bgGrad(c, '#fff2c9', '#f0c97a');
+    const L = raceLay(st, 64), z = L.cw * 0.47;
     for (let i = 0; i <= 63; i++) {
       const [x, y] = this.xy(i), sp = OIE_SPEC[i], goose = OIE_GEESE.includes(i);
       c.fillStyle = i === 0 ? '#8fd18f' : sp ? '#ffb05a' : goose ? '#fff7d6' : i % 2 ? '#fde7b0' : '#fbd98c';
-      rr(c, x - 45, y - 45, 90, 90, 12); c.fill(); c.strokeStyle = 'rgba(120,70,10,.35)'; c.lineWidth = 3; c.stroke();
-      c.font = `800 ${i === 0 ? 17 : 20}px ${FONT}`; c.fillStyle = 'rgba(90,50,10,.65)'; c.textAlign = 'left'; c.textBaseline = 'top'; c.fillText(i === 0 ? 'Départ' : i, x - 40, y - 40);
-      if (sp) emoji(c, sp[0], x + 6, y + 8, 40, 0); else if (goose) emoji(c, '🪿', x + 6, y + 8, 40, 0);
+      rr(c, x - z, y - z, z * 2, z * 2, 12); c.fill(); c.strokeStyle = 'rgba(120,70,10,.45)'; c.lineWidth = 3; c.stroke();
+      c.font = `800 ${z * (i === 0 ? 0.36 : 0.44)}px ${FONT}`; c.fillStyle = 'rgba(90,50,10,.7)'; c.textAlign = 'left'; c.textBaseline = 'top'; c.fillText(i === 0 ? 'Départ' : i, x - z * 0.88, y - z * 0.88);
+      if (sp) emoji(c, sp[0], x + z * 0.12, y + z * 0.18, z * 0.9, 0); else if (goose) emoji(c, '🪿', x + z * 0.12, y + z * 0.18, z * 0.9, 0);
     }
     if (st.players[0].pos === undefined) return;
-    raceTokens(c, st, (k) => this.xy(k), 24);
+    raceTokens(c, st, (k) => this.xy(k), z * 0.52);
     const cur = plCur(st);
-    // dés
-    c.fillStyle = 'rgba(0,0,0,.35)'; rr(c, 360, 18, 280, 96, 30); c.fill();
-    const sp = st.roll > 0 ? st.roll * 20 : 0, v1 = st.roll > 0 ? 1 + (Math.floor(st.roll * 30) % 6) : st.die || 1, v2 = st.roll > 0 ? 1 + (Math.floor(st.roll * 37) % 6) : st.die2 || 1;
-    drawDie(c, 450, 66, 70, v1, sp); drawDie(c, 550, 66, 70, v2, -sp);
-    if (st.need === 'roll' && !cur.bot && st.phase === 'play') { c.strokeStyle = SEATS[cur.seat].c; c.lineWidth = 6; rr(c, 360, 18, 280, 96, 30); c.stroke(); }
+    raceHud(c, st, () => {
+      c.fillStyle = 'rgba(0,0,0,.35)'; rr(c, 360, E.BH - 150, 280, 106, 30); c.fill();
+      const sp = st.roll > 0 ? st.roll * 20 : 0, v1 = st.roll > 0 ? 1 + (Math.floor(st.roll * 30) % 6) : st.die || 1, v2 = st.roll > 0 ? 1 + (Math.floor(st.roll * 37) % 6) : st.die2 || 1;
+      drawDie(c, 445, E.BH - 97, 74, v1, sp); drawDie(c, 555, E.BH - 97, 74, v2, -sp);
+      if (st.need === 'roll' && !cur.bot && st.phase === 'play') { c.strokeStyle = SEATS[cur.seat].c; c.lineWidth = 6; rr(c, 360, E.BH - 150, 280, 106, 30); c.stroke(); }
+    });
     if (st.mt > 0 && st.msg) say(c, st.msg, 0, 40, '#fff', { single: true, box: 'rgba(0,0,0,.6)' });
     else if (st.phase === 'play' && !cur.bot && st.need === 'roll') say(c, cur.emo + ' ' + cur.name + ' : touche l’écran pour lancer', 0, 32, '#fff', { single: true, box: 'rgba(0,0,0,.45)' });
   },
 });
 
 /* ---------- SERPENTS ET ÉCHELLES ---------- */
+const SE_SPEC = { 13: ['⭐', 'Étoile : rejoue !'], 23: ['🚀', 'Fusée : avance de 5'], 31: ['💣', 'Bombe : recule de 4'], 42: ['🧊', 'Glaçon : passe ton prochain tour'], 57: ['⭐', 'Étoile : rejoue !'], 68: ['🚀', 'Fusée : avance de 5'], 74: ['🌀', 'Tornade : échange ta place avec le premier'], 81: ['💣', 'Bombe : recule de 4'], 89: ['🧊', 'Glaçon : passe ton prochain tour'], 94: ['💣', 'Bombe : recule de 4'] };
 const SE_JUMP = { 3: 21, 8: 30, 27: 83, 35: 43, 50: 66, 70: 90, 79: 98, 16: 6, 46: 25, 48: 11, 62: 18, 64: 60, 86: 53, 92: 72, 95: 75, 97: 78 };
 defGame({
-  id: 'serpentsechelles', name: 'Serpents et échelles', icon: '🪜', cat: 'plateau', min: 2, max: 4, target: 1, input: 'tap', fixedView: true,
+  id: 'serpentsechelles', name: 'Serpents et échelles', icon: '🪜', cat: 'plateau', min: 2, max: 4, target: 1, input: 'tap', fixedView: true, noCorners: true,
+  init(st) { st.H = stretchH(40, 2.1); },
   grad: ['#7ed957', '#2f8a3a'],
   tag: 'Monte aux échelles, glisse sur les serpents',
-  how: 'Chacun son tour, touche le dé et avance. Au pied d’une échelle, tu grimpes ; sur la tête d’un serpent, tu glisses jusqu’à sa queue. Il faut arriver pile sur la case 100 : sinon tu recules de l’excédent. Un 6 fait rejouer.',
-  round(st) { st.turn = plOrder(st)[0]; st.need = 'roll'; st.roll = 0; st.wait = 0; st.die = 0; st._bt = 0.8; st.msg = ''; st.mover = null; st.last = 100; st.players.forEach((p) => { p.pos = 0; }); },
-  xy(i) { return snakeXY(Math.max(0, i - 1), 10, 10, 120, 120, 760, 760); },
+  how: 'Chacun son tour, touche le dé et avance. Au pied d’une échelle, tu grimpes ; sur la tête d’un serpent, tu glisses jusqu’à sa queue. Cases spéciales : ⭐ rejoue, 🚀 avance de 5, 💣 recule de 4, 🧊 passe ton prochain tour, 🌀 échange ta place avec le premier ! Il faut arriver pile sur la case 100 : sinon tu recules de l’excédent. Un 6 fait rejouer.',
+  round(st) { st.turn = plOrder(st)[0]; st.need = 'roll'; st.roll = 0; st.wait = 0; st.die = 0; st._bt = 0.8; st.msg = ''; st.mover = null; st.last = 100; st.bonus = 0; st.players.forEach((p) => { p.pos = 0; p.skip = 0; }); },
+  xy(i) { const L = raceLay(E.st || {}, 100); return snakeXY(Math.max(0, i - 1), L.cols, L.rows, L.x0, L.y0, L.W, L.Hh); },
   update(st, dt, pr, held, taps) {
     if (st.players[0].pos === undefined) return;
     st.mt = Math.max(0, (st.mt || 0) - dt);
@@ -245,39 +275,53 @@ defGame({
     if (raceStep(st, dt, (p) => {
       const to = SE_JUMP[p.pos];
       if (to) { st.slide = { p, from: p.pos, to, t: 0 }; st.msg = to > p.pos ? 'Une échelle ! ⬆️' : 'Un serpent ! 🐍'; st.mt = 1.2; fx(to > p.pos ? 'goal' : 'fall'); return; }
+      if (this.special(st, p)) return;
       this.after(st, p);
     })) return;
     plDiceUpdate(st, dt, taps, () => { const p = plCur(st); st.mover = p; st.steps = st.die; st.dir = 1; st.stepT = 0.15; });
   },
+  special(st, p) { // cases pièges et bonus (seulement en y arrivant au dé)
+    const sp = SE_SPEC[p.pos]; if (!sp || st.chain) return false;
+    st.msg = sp[1]; st.mt = 1.6; st.chain = 1;
+    if (sp[0] === '⭐') { st.bonus = 1; fx('good'); return false; }
+    if (sp[0] === '🚀') { st.mover = p; st.steps = 5; st.dir = 1; st.stepT = 0.35; fx('goal'); return true; }
+    if (sp[0] === '💣') { st.mover = p; st.steps = 4; st.dir = -1; st.stepT = 0.4; fx('boom'); return true; }
+    if (sp[0] === '🧊') { p.skip = 1; fx('bad'); return false; }
+    if (sp[0] === '🌀') { const lead = st.players.filter((q) => q !== p && q.pos > p.pos).sort((a, b) => b.pos - a.pos)[0]; if (lead) { const t = lead.pos; lead.pos = p.pos; p.pos = t; fx('swish'); } else { st.msg = 'Tornade… mais tu es déjà premier !'; } return false; }
+    return false;
+  },
   after(st, p) {
+    st.chain = 0;
     if (p.pos === 100) { win(st, [p.seat], pname(st, p.seat) + ' atteint la case 100 !', 3); fx('goal'); return; }
-    if (st.die !== 6) plNext(st); else { st.msg = '6 : on rejoue !'; st.mt = 1.2; }
-    st.need = 'roll'; st._bt = rnd(0.5, 0.9); st.wait = 0.25;
+    if (st.die === 6 || st.bonus) { st.msg = (st.msg && st.mt > 0 ? st.msg + ' · ' : '') + 'On rejoue !'; st.mt = 1.4; }
+    else { for (let k = 0; k < 6; k++) { plNext(st); const q = plCur(st); if (q.skip) { q.skip = 0; continue; } break; } }
+    st.bonus = 0; st.need = 'roll'; st._bt = rnd(0.5, 0.9); st.wait = 0.25;
   },
   draw(c, st) {
-    c.fillStyle = '#204a2a'; c.fillRect(0, 0, 1000, 1000);
-    for (let i = 1; i <= 100; i++) { const [x, y] = this.xy(i); c.fillStyle = (Math.floor((i - 1) / 10) + (i - 1)) % 2 ? '#fff3c9' : '#ffe28a'; c.fillRect(x - 38, y - 38, 76, 76); c.font = `800 18px ${FONT}`; c.fillStyle = 'rgba(90,60,10,.6)'; c.textAlign = 'left'; c.textBaseline = 'top'; c.fillText(i, x - 35, y - 36); }
+    const L = raceLay(st, 100), z = L.cw / 2, q = L.cw / 76;
+    c.fillStyle = '#204a2a'; c.fillRect(0, 0, 1000, Math.max(1000, st.H || 1000));
+    for (let i = 1; i <= 100; i++) { const [x, y] = this.xy(i), sp = SE_SPEC[i]; c.fillStyle = sp ? (sp[0] === '💣' || sp[0] === '🧊' ? '#ffb3a8' : '#b8f0c0') : (Math.floor((i - 1) / L.cols) + (i - 1)) % 2 ? '#fff3c9' : '#ffe28a'; c.fillRect(x - z + 1, y - z + 1, z * 2 - 2, z * 2 - 2); c.font = `800 ${18 * q}px ${FONT}`; c.fillStyle = 'rgba(90,60,10,.65)'; c.textAlign = 'left'; c.textBaseline = 'top'; c.fillText(i, x - z + 4, y - z + 3); if (sp) emoji(c, sp[0], x + z * 0.15, y + z * 0.2, z * 0.95, 0); }
     // échelles et serpents
     for (const a in SE_JUMP) {
-      const b = SE_JUMP[a], [x1, y1] = this.xy(+a), [x2, y2] = this.xy(b);
+      const b = SE_JUMP[a], [x1, y1] = this.xy(+a), [x2, y2] = this.xy(b), q = raceLay(st, 100).cw / 76;
       if (b > a) { // échelle
-        const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy), nx = -dy / L * 16, ny = dx / L * 16;
-        c.strokeStyle = '#8a5a2b'; c.lineWidth = 8; c.lineCap = 'round';
+        const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy), nx = -dy / L * 16 * q, ny = dx / L * 16 * q;
+        c.strokeStyle = '#8a5a2b'; c.lineWidth = 8 * q; c.lineCap = 'round';
         c.beginPath(); c.moveTo(x1 + nx, y1 + ny); c.lineTo(x2 + nx, y2 + ny); c.moveTo(x1 - nx, y1 - ny); c.lineTo(x2 - nx, y2 - ny); c.stroke();
         c.lineWidth = 6; for (let k = 0.1; k < 1; k += 0.12) { c.beginPath(); c.moveTo(x1 + dx * k + nx, y1 + dy * k + ny); c.lineTo(x1 + dx * k - nx, y1 + dy * k - ny); c.stroke(); }
       } else { // serpent ondulé
         const col = ['#e8413c', '#7b3fe4', '#1e88e5', '#ff8f00'][a % 4];
-        c.strokeStyle = col; c.lineWidth = 16; c.lineCap = 'round'; c.beginPath();
-        for (let k = 0; k <= 1.001; k += 0.04) { const x = x1 + (x2 - x1) * k, y = y1 + (y2 - y1) * k, dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy), w = Math.sin(k * 10) * 22 * (1 - k * 0.5); const px = x - dy / L * w, py = y + dx / L * w; k ? c.lineTo(px, py) : c.moveTo(px, py); }
-        c.stroke(); c.fillStyle = col; c.beginPath(); c.arc(x1, y1, 20, 0, TAU); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.arc(x1 - 7, y1 - 5, 5, 0, TAU); c.arc(x1 + 7, y1 - 5, 5, 0, TAU); c.fill();
+        c.strokeStyle = col; c.lineWidth = 16 * q; c.lineCap = 'round'; c.beginPath();
+        for (let k = 0; k <= 1.001; k += 0.04) { const x = x1 + (x2 - x1) * k, y = y1 + (y2 - y1) * k, dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy), w = Math.sin(k * 10) * 22 * q * (1 - k * 0.5); const px = x - dy / L * w, py = y + dx / L * w; k ? c.lineTo(px, py) : c.moveTo(px, py); }
+        c.stroke(); c.fillStyle = col; c.beginPath(); c.arc(x1, y1, 20 * q, 0, TAU); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.arc(x1 - 7 * q, y1 - 5 * q, 5 * q, 0, TAU); c.arc(x1 + 7 * q, y1 - 5 * q, 5 * q, 0, TAU); c.fill();
       }
     }
     if (st.players[0].pos === undefined) return;
-    if (st.slide) { const s = st.slide, k = clamp(s.t / 0.7, 0, 1), [x1, y1] = this.xy(s.from), [x2, y2] = this.xy(s.to); drawPawn(c, lerp(x1, x2, k), lerp(y1, y2, k), 24, SEATS[s.p.seat], s.p.bot ? '🤖' : s.p.emo); }
+    if (st.slide) { const s = st.slide, k = clamp(s.t / 0.7, 0, 1), [x1, y1] = this.xy(s.from), [x2, y2] = this.xy(s.to); drawPawn(c, lerp(x1, x2, k), lerp(y1, y2, k), 24 * raceLay(st, 100).cw / 76, SEATS[s.p.seat], s.p.bot ? '🤖' : s.p.emo); }
     const save = st.slide && st.slide.p.pos; if (st.slide) st.slide.p.pos = -99;
-    raceTokens(c, Object.assign({}, st, { players: st.players.filter((p) => p.pos >= 0) }), (k) => this.xy(k), 22);
+    raceTokens(c, Object.assign({}, st, { players: st.players.filter((p) => p.pos >= 0) }), (k) => this.xy(k), 22 * raceLay(st, 100).cw / 76);
     if (st.slide) st.slide.p.pos = save;
-    plDiceDraw(c, st, 500, 500, 90);
+    raceHud(c, st, () => plDiceDraw(c, st, 500, E.BH - 97, 84));
     const cur = plCur(st);
     if (st.mt > 0 && st.msg) say(c, st.msg, -120, 40, '#fff', { single: true, box: 'rgba(0,0,0,.6)' });
     else if (st.phase === 'play' && !cur.bot && st.need === 'roll') say(c, cur.emo + ' ' + cur.name + ' : touche le dé', -120, 32, '#fff', { single: true, box: 'rgba(0,0,0,.45)' });
@@ -350,7 +394,8 @@ function bdSearch(b, side, depth, alpha, beta) {
   return best;
 }
 defGame({
-  id: 'brandubh', name: 'Échecs celtiques', icon: '👑', cat: 'plateau', min: 2, max: 2, target: 1, input: 'tap',
+  id: 'brandubh', name: 'Échecs celtiques', icon: '👑', cat: 'plateau', min: 2, max: 2, target: 1, input: 'tap', vcenter: true, noCorners: true,
+  init(st) { st.H = stretchH(40, 1.8); },
   grad: ['#4f8a5b', '#1f3b2a'],
   tag: 'Brandubh : le roi doit s’échapper',
   how: 'Jeu celte (Brandubh). Un joueur défend le roi 👑 avec 4 gardes, l’autre l’assiège avec 8 attaquants. Toutes les pièces glissent en ligne droite comme une tour. On capture une pièce en la prenant en sandwich entre deux des siennes (les coins et le trône vide comptent comme alliés). Le roi gagne en atteignant un coin ; les attaquants gagnent en l’encerclant (des 4 côtés s’il est sur ou près du trône).',
@@ -384,9 +429,10 @@ defGame({
     }
   },
   draw(c, st) {
-    bgGrad(c, '#2c5a38', '#14281b');
+    c.fillStyle = '#14281b'; c.fillRect(0, -(E.OY || 0), 1000, 1000 + 2 * (E.OY || 0)); bgGrad(c, '#2c5a38', '#14281b');
     c.fillStyle = '#c9a86a'; rr(c, BD_O - 20, BD_O - 20, 7 * BD_S + 40, 7 * BD_S + 40, 24); c.fill();
     if (!st.b) return;
+    bandPanels(c, st, (p) => this.role(st, p.seat) === 'D' ? '👑 Défend le roi' : '⚔️ Attaque', { active: st.phase === 'play' && this.mover(st) ? this.mover(st).seat : -1 });
     const cur = this.mover(st), ms = st.sel >= 0 ? bdMoves(st.b, st.side).filter(([f]) => f === st.sel).map(([, t]) => t) : [];
     for (let i = 0; i < 49; i++) {
       const x = BD_O + (i % 7) * BD_S, y = BD_O + Math.floor(i / 7) * BD_S;

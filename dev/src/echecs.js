@@ -134,7 +134,8 @@ function chBotMove(pos, lv) {
 const chName = (t) => ({ q: 'Dame', r: 'Tour', b: 'Fou', n: 'Cavalier' }[t]);
 
 defGame({
-  id: 'echecs', name: 'Échecs', icon: '♟️', cat: 'strategie', min: 2, max: 2, target: 1, input: 'tap',
+  id: 'echecs', name: 'Échecs', icon: '♟️', cat: 'strategie', min: 2, max: 2, target: 1, input: 'tap', vcenter: true, noCorners: true,
+  init(st) { st.H = stretchH(40, 1.8); },
   grad: ['#5b6b7a', '#1c2430'],
   tag: 'Le roi des jeux',
   how: 'Les blancs commencent. Touche une de tes pièces : ses coups possibles s’allument, touche la case d’arrivée. Toutes les règles y sont : roque, prise en passant, promotion (tu choisis la pièce), échec et mat, pat et nulles. Le robot réfléchit plus ou moins selon son niveau.',
@@ -185,8 +186,9 @@ defGame({
     }
   },
   draw(c, st) {
-    c.fillStyle = '#1c2430'; c.fillRect(0, 0, 1000, 1000);
+    c.fillStyle = '#1c2430'; c.fillRect(0, -(E.OY || 0), 1000, 1000 + 2 * (E.OY || 0));
     if (!st.b) return;
+    bandPanels(c, st, (p) => p.seat === 0 ? '♔ Blancs' : '♚ Noirs', { active: st.phase === 'play' ? this.mover(st).seat : -1 });
     const pos = this.pos(st), cur = this.mover(st), mine = st.phase === 'play' && !cur.bot;
     const L = mine ? chLegal(pos) : [], king = st.check ? chKing(st.b, st.w) : -1;
     c.fillStyle = '#0d1219'; rr(c, CH_O - 14, CH_O - 14, 8 * CH_S + 28, 8 * CH_S + 28, 14); c.fill();

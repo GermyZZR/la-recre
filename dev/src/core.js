@@ -213,6 +213,7 @@ function resize() {
   if (E.st && E.st.H) BH = E.st.H; // plateau réellement plus haut (choisi par l'hôte au début de la partie)
   if (g && g.stretch && !(E.st && E.st.H) && H > W * 1.08) { E.SY = clamp((H - 210) / (W - 12), 1, 1.9); BH = Math.round(1000 * E.SY); }
   E.BW = BW; E.BH = BH;
+  E.OY = g && g.vcenter && E.st && E.st.H ? (E.st.H - (g.board ? g.board[1] : 1000)) / 2 : 0; // plateau centré dans un écran plus haut
   cv.width = Math.round(rw * dpr); cv.height = Math.round(rh * dpr);
   cv.style.width = rw + 'px'; cv.style.height = rh + 'px';
   const m = Math.min(W, H), full = g && g.layout === 'full';
@@ -239,7 +240,7 @@ function say(c, text, y, size, col, opts) {
   c.save();
   c.font = `${opts.weight || 900} ${size}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle';
   for (const r of rots) {
-    c.save(); c.translate(E.BW / 2, E.BH / 2); c.rotate(r);
+    c.save(); c.translate(E.BW / 2, E.BH / 2 - (E.inDraw ? E.OY || 0 : 0)); c.rotate(r);
     if (opts.box) {
       const w = c.measureText(text).width + size * 1.1, h = size * 1.6;
       c.fillStyle = opts.box; rr(c, -w / 2, y - h / 2, w, h, h / 2); c.fill();
@@ -271,7 +272,9 @@ function render() {
   c.save();
   c.translate(bx + bw / 2, by + bh / 2); c.rotate(E.V.rot); c.scale(k, k); c.translate(-BW / 2, -BH / 2);
   c.save(); rr(c, 0, 0, BW, BH, 46); c.clip();
+  c.save(); if (E.OY) c.translate(0, E.OY); E.inDraw = true;
   try { g.draw(c, st, E.view); } catch (e) { console.error(e); }
+  E.inDraw = false; c.restore();
   // surcouches
   if (st.phase === 'count') {
     const n = 3 - Math.floor(st.pt / 0.7);
@@ -364,7 +367,7 @@ function toBoard(x, y) {
   const L = E.L, k = L.k;
   let dx = (x - (L.bx + L.bw / 2)) / k, dy = (y - (L.by + L.bh / 2)) / k;
   const r = -E.V.rot, cs = Math.cos(r), sn = Math.sin(r);
-  return [dx * cs - dy * sn + E.BW / 2, (dx * sn + dy * cs + E.BH / 2) / (E.SY || 1)];
+  return [dx * cs - dy * sn + E.BW / 2, (dx * sn + dy * cs + E.BH / 2) / (E.SY || 1) - (E.OY || 0)];
 }
 function seatAt(x, y) {
   const st = E.st, L = E.L; let best = -1, bd = 1e9;
@@ -377,7 +380,7 @@ function seatAt(x, y) {
   // zone généreuse : le quart d'écran du joueur
   return bd < Math.max(L.R * 2.2, Math.min(L.W, L.H) * 0.42) ? best : -1;
 }
-function inBoard(x, y) { const [bx, by] = toBoard(x, y); return bx >= 0 && bx <= E.BW && by >= 0 && by <= E.BH / (E.SY || 1); }
+function inBoard(x, y) { const [bx, by] = toBoard(x, y); return bx >= 0 && bx <= E.BW && by >= -(E.OY || 0) && by <= E.BH / (E.SY || 1) - (E.OY || 0); }
 
 function pDown(x, y, id) {
   au();
@@ -566,4 +569,26 @@ function initInput() {
   window.addEventListener('blur', () => KB.reset());
   cv.addEventListener('pointerleave', () => { if (E.hover !== undefined && E.g && E.g.input === 'touch') { E.touch[E.hover].on = 0; sendTouch(E.hover, 1); E.hover = undefined; } });
   window.addEventListener('resize', resize);
+}
+/* Plateaux « plein écran » : coins du plateau haut (st.H) et bandeaux des joueurs autour d'un plateau centré */
+function anchorH(st, seat, t) { const H = st.H || 1000, c = [[0, H], [1000, 0], [0, 0], [1000, H]][seat]; return [lerp(c[0], 500, t), lerp(c[1], H / 2, t)]; }
+function bandPanels(c, st, info, opts) { // à appeler dans draw d'un jeu vcenter : bandeaux au-dessus et au-dessous du plateau carré
+  const oy = E.OY || 0, base = (E.g.board ? E.g.board[1] : 1000); if (oy < 70) return false;
+  const h = Math.min(150, oy - 16);
+  for (const p of st.players) {
+    const top = p.seat === 1 || p.seat === 2, left = p.seat === 0 || p.seat === 2, duo = st.players.length === 2;
+    const w = duo ? 640 : 470, x = duo ? 180 : left ? 15 : 515, y = top ? -oy + (oy - h) / 2 : base + (oy - h) / 2;
+    const act = opts && opts.active === p.seat, col = SEATS[p.seat];
+    c.save(); c.translate(x + w / 2, y + h / 2); if (E.mode === 'local' && top) c.rotate(Math.PI);
+    if (act) { c.shadowColor = col.c; c.shadowBlur = 30; }
+    c.fillStyle = act ? col.c : col.d; rr(c, -w / 2, -h / 2, w, h, 28); c.fill(); c.shadowBlur = 0;
+    c.lineWidth = 5; c.strokeStyle = act ? '#fff' : col.c; c.stroke();
+    const e = h * 0.55; emoji(c, p.bot ? '🤖' : p.emo, -w / 2 + e * 0.9, 0, e, 0);
+    c.fillStyle = '#fff'; c.textAlign = 'left'; c.textBaseline = 'middle';
+    const sub = info ? info(p) : '';
+    c.font = `900 ${Math.min(40, h * 0.3)}px ${FONT}`; c.fillText(p.name.slice(0, 10), -w / 2 + e * 1.8, sub ? -h * 0.17 : 0);
+    if (sub) { c.font = `800 ${Math.min(30, h * 0.22)}px ${FONT}`; c.globalAlpha = 0.9; c.fillText(sub, -w / 2 + e * 1.8, h * 0.2); c.globalAlpha = 1; }
+    c.restore();
+  }
+  return true;
 }

@@ -20,13 +20,13 @@ function playerStick(st, p, sticks) { // stick dans le repère du joueur (haut =
 function stickDir(v) { if (v.m < 0.6) return null; return Math.abs(v.x) > Math.abs(v.y) ? (v.x > 0 ? 'droite' : 'gauche') : (v.y > 0 ? 'bas' : 'haut'); }
 function centerDisc(c, col, r) { c.fillStyle = col; c.shadowColor = 'rgba(0,0,0,.35)'; c.shadowBlur = 22; c.beginPath(); c.arc(500, 500, r || 220, 0, TAU); c.fill(); c.shadowBlur = 0; }
 function seatToken(c, st, p, t, sz, emo) {
-  const [x, y] = anchor(p.seat, t);
+  const [x, y] = anchorH(st, p.seat, t);
   c.fillStyle = SEATS[p.seat].c; c.beginPath(); c.arc(x, y, sz, 0, TAU); c.fill(); c.lineWidth = 6; c.strokeStyle = '#fff'; c.stroke();
   emoji(c, emo || (p.bot ? '🤖' : p.emo), x, y, sz * 1.15, viewRot(p.seat));
   return [x, y];
 }
 function seatText(c, p, t, txt, size, col) {
-  const [x, y] = anchor(p.seat, t);
+  const [x, y] = anchorH(E.st || {}, p.seat, t);
   c.save(); c.translate(x, y); c.rotate(viewRot(p.seat)); c.font = `900 ${size}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle';
   c.lineWidth = size * 0.18; c.strokeStyle = 'rgba(0,0,0,.5)'; c.strokeText(txt, 0, 0); c.fillStyle = col || '#fff'; c.fillText(txt, 0, 0); c.restore();
 }

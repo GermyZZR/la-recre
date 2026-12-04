@@ -90,6 +90,14 @@ function podiumStrip() {
   return `<div class="stars-strip">${ps.map((p, i) => `<div class="sp"><span>${p.emo}</span><b>${esc(p.name)}</b><small>⭐ ${p.stars || 0}</small>${i === 0 && p.stars ? '<i>👑</i>' : ''}</div>`).join('')}</div>`;
 }
 
+const CTRL_HINT = { tap: '👆 On touche directement le plateau, chacun son tour.', stick: '🕹️ Chaque joueur a un stick dans son coin : pose le doigt et fais-le glisser.', flick: '👉 On lance d’un geste du doigt, depuis sa zone.', button: '🔘 Chaque joueur a un gros bouton dans son coin de l’écran.', touch: '✋ Pose le doigt sur ta moitié ou ton coin de l’écran : ton personnage suit ton doigt.', raw: '👆 On touche et on fait glisser directement sur le plateau.' };
+function rulesHtml(g) { return `<p class="how">${g.how}</p>${CTRL_HINT[g.input] ? `<p class="hint">${CTRL_HINT[g.input]}</p>` : ''}${isPC() && KB_HINT[g.input] ? `<p class="hint kb">⌨️ ${KB_HINT[g.input]}</p>` : ''}`; }
+function showRules(back) {
+  const g = E.g; if (!g) return;
+  const s = sheet(`<div class="sh-head" style="--a:${g.grad[0]};--b:${g.grad[1]}"><span class="he">${g.icon}</span><div><h3>${g.name}</h3><p>${g.tag}</p></div></div>${rulesHtml(g)}<div class="btns"><button class="go" id="bk">Retour</button></div>`);
+  $('#bk', s).onclick = () => { closeSheet(); back(); };
+  const t0 = performance.now(); s.addEventListener('click', (e) => { if (e.target === s && performance.now() - t0 > 450) back(); });
+}
 const isPC = () => { try { return matchMedia('(hover: hover) and (pointer: fine)').matches; } catch (e) { return false; } };
 const KB_HINT = {
   button: 'Au clavier : joueur 1 Espace, joueur 2 Entrée, joueur 3 H, joueur 4 0 du pavé numérique. Seul : clic n’importe où.',
@@ -171,9 +179,7 @@ function openGame(gid) {
   const g = GMAP[gid];
   const w = sheet(`
     <div class="sh-head" style="--a:${g.grad[0]};--b:${g.grad[1]}"><span class="he">${g.icon}</span><div><h3>${g.name}</h3><p>${g.tag}</p></div><button class="x" data-close>✕</button></div>
-    <p class="how">${g.how}</p>
-    <p class="hint">${{ tap: '👆 On touche directement le plateau, chacun son tour.', stick: '🕹️ Chaque joueur a un stick dans son coin : pose le doigt et fais-le glisser.', flick: '👉 Chaque joueur lance ses billes depuis son coin d’une pichenette du doigt.', button: '🔘 Chaque joueur a un gros bouton dans son coin de l’écran.' }[g.input]}</p>
-    ${isPC() ? `<p class="hint kb">⌨️ ${KB_HINT[g.input] || ''}</p>` : ''}
+    ${rulesHtml(g)}
     ${g.tilt ? `<div class="seg" id="tl"><span>Contrôle</span><button data-t="1" class="${DB.tilt !== false ? 'on' : ''}">📱 Gyroscope</button><button data-t="0" class="${DB.tilt !== false ? '' : 'on'}">🕹️ Stick</button></div>` : ''}
     ${g.onlineOnly ? `<p class="hint">👥 ${g.onlineOnly}</p>` : ''}
     <h4>Joueurs</h4><div id="lu"></div>
@@ -242,18 +248,20 @@ function matchOver(rk) {
 UI.pause = function () {
   if (!E.running) return;
   if (E.mode !== 'local') {
-    const s = sheet(`<h3 class="ttl">Quitter la partie en ligne ?</h3><div class="btns"><button class="go" id="stay">Rester</button><button class="ghost" id="quit">Quitter</button></div>`, 'center');
+    const s = sheet(`<h3 class="ttl">Partie en ligne</h3><div class="btns col"><button class="go" id="stay">Continuer</button><button class="ghost" id="rul">📖 Règles et contrôles</button><button class="ghost" id="quit">Quitter la partie</button></div>`, 'center');
     $('#stay', s).onclick = closeSheet;
+    $('#rul', s).onclick = () => { closeSheet(); showRules(() => {}); };
     $('#quit', s).onclick = () => { closeSheet(); netLeave(); };
     return;
   }
   E.paused = true;
   const s = sheet(`<h3 class="ttl">Pause</h3><div class="btns col">
-    <button class="go" id="res">Reprendre</button><button class="ghost" id="rst">Recommencer</button><button class="ghost" id="quit">Quitter</button></div>`, 'center');
+    <button class="go" id="res">Reprendre</button><button class="ghost" id="rul">📖 Règles et contrôles</button><button class="ghost" id="rst">Recommencer</button><button class="ghost" id="quit">Quitter</button></div>`, 'center');
   const resume = () => { closeSheet(); E.paused = false; E.lastT = performance.now(); };
   const t1 = performance.now();
   s.addEventListener('click', (e) => { if (e.target === s && performance.now() - t1 > 450) resume(); });
   $('#res', s).onclick = resume;
+  $('#rul', s).onclick = () => { closeSheet(); showRules(() => { E.paused = false; UI.pause(); }); };
   $('#rst', s).onclick = () => { closeSheet(); stopEngine(); playLocal(CUR.gid, CUR.players.filter((p) => !p.temp), CUR.party); };
   $('#quit', s).onclick = () => { closeSheet(); stopEngine(); PARTY = null; renderHub(); };
 };
