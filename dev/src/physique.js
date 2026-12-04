@@ -182,11 +182,12 @@ defGame({
 });
 
 /* ---------- CHAMBOULE-TOUT ---------- */
+const SL = { x: 260, y: 600, max: 170 }, SL_KIND = ['mouton', 'trio', 'belier', 'petard'], SL_EMO = { mouton: '🐑', trio: '🐑', belier: '🐏', petard: '🧨' };
 defGame({
-  id: 'chamboule', name: 'Smash démolition', icon: '🏰', cat: 'physique', min: 1, max: 4, target: 1, input: 'flick', fixedView: true, sling: true, orient: 'landscape', board: [1600, 900], layout: 'full',
+  id: 'chamboule', name: 'Catapulte à moutons', icon: '🐑', cat: 'physique', min: 1, max: 4, target: 1, input: 'raw', fixedView: true, orient: 'landscape', board: [1600, 900], layout: 'full',
   grad: ['#f7971e', '#6b2a8a'],
-  tag: 'Vise, tire, regarde tout s’écrouler',
-  how: 'Chacun son tour, le même château apparaît avec des rois 👑 cachés dedans. Pose le doigt, tire vers l’arrière pour viser au canon (les points montrent la trajectoire) et lâche. 2 boulets puis une BOMBE qui explose. Bois, pierre et verre cassent plus ou moins facilement. Roi éliminé (touché fort ou tombé par terre) = 100 points, bloc cassé = 10. 2 tours chacun, le meilleur total gagne.',
+  tag: 'Tire l’élastique, renverse les loups',
+  how: 'Des loups 🐺 se cachent dans leur château. Pose le doigt sur le mouton du lance-pierre, tire vers l’arrière comme un élastique (les points montrent la trajectoire) et lâche ! 4 moutons par tour, chacun avec son pouvoir : TOUCHE l’écran pendant son vol pour l’activer. 🐑 Mouton simple · 🐑🐑🐑 Trio : se sépare en trois · 🐏 Bélier : fonce tout droit, très lourd · 🧨 Mouton pétard : explose (tout seul après l’impact, ou quand tu touches). Loup éliminé = 100 points, bloc cassé = 10, bonus si tous les loups tombent avant la fin. 2 tours chacun.',
   round(st) { st.order = plOrder(st); st.ti = 0; st.end = 0; st.turn = st.order[0]; st.players.forEach((p) => (p.pts = 0)); st.seed = ri(1, 1e6); this.setup(st); },
   rng(st) { st._rs = (st._rs * 16807) % 2147483647; return st._rs / 2147483647; },
   setup(st) {
@@ -195,7 +196,7 @@ defGame({
     st._bl = []; st._k = [];
     const MAT = { b: [0.0012, 60, 0.6], p: [0.004, 140, 0.8], v: [0.0009, 22, 0.3] }; // bois, pierre, verre : densité, solidité, friction
     const blk = (x, y, w, h, m) => { const [d, hp, fr] = MAT[m], b = MT.Bodies.rectangle(x, y, w, h, { density: d, friction: fr, restitution: 0.05 }); b.plugin = { m, hp, hp0: hp, w, h }; st._bl.push(b); return b; };
-    const king = (x, y) => { const b = MT.Bodies.circle(x, y, 24, { density: 0.0012, friction: 0.6 }); b.plugin = { king: 1, hp: 40 }; st._k.push(b); };
+    const king = (x, y) => { const b = MT.Bodies.circle(x, y, 28, { density: 0.0012, friction: 0.6 }); b.plugin = { king: 1, hp: 40 }; st._k.push(b); };
     // château : 2 ou 3 tours côte à côte, de 2 à 4 étages
     const R = () => this.rng(st), towers = 2 + (R() < 0.5 ? 1 : 0), x0 = 1020, span = towers === 3 ? 170 : 230;
     for (let t = 0; t < towers; t++) {
@@ -209,20 +210,28 @@ defGame({
       if (R() < 0.6) { blk(cx - 40, y - 30, 30, 60, 'v'); blk(cx + 40, y - 30, 30, 60, 'v'); }
     }
     if (towers === 2 && R() < 0.7) { blk(x0 + span / 2, 600, 120, 22, 'b'); king(x0 + span / 2, 560); }
-    MT.Composite.add(e.world, [ground, hill, ...st._bl, ...st._k]); st._ball = null; st.ball = null;
+    MT.Composite.add(e.world, [ground, hill, ...st._bl, ...st._k]); st._balls = []; st.balls = []; st.pull = null;
     MT.Events.on(e, 'collisionStart', (ev) => { for (const pr2 of ev.pairs) { const a = pr2.bodyA, b = pr2.bodyB, v = Math.hypot(a.velocity.x - b.velocity.x, a.velocity.y - b.velocity.y), m = (a.mass + b.mass) || 1, imp = v * Math.min(8, (a.isStatic || b.isStatic ? Math.max(a.mass || 0, b.mass || 0) : Math.min(a.mass, b.mass)) * 2) * (a.plugin.ball || b.plugin.ball ? 3 : 1); void m; for (const x of [a, b]) if (x.plugin && x.plugin.hp !== undefined && imp > 2) x.plugin.hp -= imp; } });
     this.snap(st);
   },
-  snap(st) { st.bl = st._bl.map((b) => [...mtSnap(b), b.plugin.w, b.plugin.h, b.plugin.m, Math.round(b.plugin.hp / b.plugin.hp0 * 10) / 10]); st.kg = st._k.map(mtSnap); st.ball = st._ball ? [...mtSnap(st._ball), st._ball.plugin.bomb ? 1 : 0] : null; },
+  snap(st) { st.bl = st._bl.map((b) => [...mtSnap(b), b.plugin.w, b.plugin.h, b.plugin.m, Math.round(b.plugin.hp / b.plugin.hp0 * 10) / 10]); st.kg = st._k.map(mtSnap); st.balls = st._balls.map((b) => [...mtSnap(b), b.plugin.kind]); },
   flickSeat(st) { return turnSeat(st); },
-  launch(st, ax, ay) {
-    const L = Math.hypot(ax, ay) || 1, pw = clamp(L / 420, 0.1, 1.25), bomb = st.n === 2;
-    const b = MT.Bodies.circle(240, 640, bomb ? 30 : 24, { density: bomb ? 0.01 : 0.02, restitution: 0.25, friction: 0.4 }); b.plugin = { ball: 1, bomb }; MT.Composite.add(st._w.world, b); MT.Body.setVelocity(b, { x: ax / L * pw * 38, y: ay / L * pw * 38 });
-    st._ball = b; st.n++; st.wt = 0; st.shooting = true; st.boomT = bomb ? -1 : null; fx(bomb ? 'swish' : 'shot');
+  launch(st, vx, vy) {
+    const kind = SL_KIND[st.n], heavy = kind === 'belier', b = MT.Bodies.circle(SL.x, SL.y, heavy ? 34 : 30, { density: heavy ? 0.045 : 0.018, restitution: 0.3, friction: 0.5 });
+    b.plugin = { ball: 1, kind, bomb: kind === 'petard' }; MT.Composite.add(st._w.world, b); MT.Body.setVelocity(b, { x: vx, y: vy });
+    st._balls = [b]; st.used = false; st.n++; st.wt = 0; st.shooting = true; st.boomT = kind === 'petard' ? -1 : null; st.pull = null; fx('swish');
   },
-  explode(st, x, y) {
+  power(st) { // pouvoir activé en touchant l'écran pendant le vol
+    const b = st._balls[0]; if (!b || st.used || st.wt > 3) return; st.used = true; const k = b.plugin.kind;
+    if (k === 'trio') { for (const da of [-0.22, 0.22]) { const v = b.velocity, a = Math.atan2(v.y, v.x) + da, sp = Math.hypot(v.x, v.y), c2 = MT.Bodies.circle(b.position.x, b.position.y, 24, { density: 0.014, restitution: 0.3 }); c2.plugin = { ball: 1, kind: 'mouton' }; MT.Composite.add(st._w.world, c2); MT.Body.setVelocity(c2, { x: Math.cos(a) * sp, y: Math.sin(a) * sp }); st._balls.push(c2); } fx('pop'); }
+    else if (k === 'belier') { const v = b.velocity, sp = Math.hypot(v.x, v.y) || 1; MT.Body.setVelocity(b, { x: v.x / sp * Math.max(30, sp * 1.8), y: v.y / sp * Math.max(30, sp * 1.8) * 0.6 }); fx('whistle'); }
+    else if (k === 'petard') this.explode(st, b);
+    else st.used = false;
+  },
+  explode(st, ball) {
+    const x = ball.position.x, y = ball.position.y;
     for (const b of st._bl.concat(st._k)) { const dx = b.position.x - x, dy = b.position.y - y, d = Math.hypot(dx, dy); if (d < 210) { const f = (1 - d / 210); MT.Body.applyForce(b, b.position, { x: dx / (d || 1) * f * 0.06 * b.mass * 24, y: (dy / (d || 1) - 0.5) * f * 0.06 * b.mass * 24 }); b.plugin.hp -= f * 70; } }
-    st.fx.push({ x, y, t: 0.6, big: 1 }); fx('boom'); MT.Composite.remove(st._w.world, st._ball); st._ball = null;
+    st.fx.push({ x, y, t: 0.6, big: 1 }); fx('boom'); MT.Composite.remove(st._w.world, ball); st._balls = st._balls.filter((q) => q !== ball);
   },
   score(st) { // blocs cassés et rois éliminés
     let pts = 0;
@@ -234,37 +243,46 @@ defGame({
     const lv = st.players[st.turn].bot, tg = st._k.length ? pick(st._k).position : { x: 1150, y: 600 }; let best = null;
     const e = mtWorld(1);
     for (let a = -1.25; a <= -0.05; a += 0.1) for (let pw = 0.45; pw <= 1.25; pw += 0.1) {
-      const b = MT.Bodies.circle(240, 640, 24, { density: 0.02 }); MT.Composite.add(e.world, b); MT.Body.setVelocity(b, { x: Math.cos(a) * pw * 38, y: Math.sin(a) * pw * 38 });
+      const b = MT.Bodies.circle(SL.x, SL.y, 30, { density: 0.02 }); MT.Composite.add(e.world, b); MT.Body.setVelocity(b, { x: Math.cos(a) * pw * 38, y: Math.sin(a) * pw * 38 });
       let dmin = 1e9; for (let i = 0; i < 90; i++) { mtStep(e, 1 / 30); const d = Math.hypot(b.position.x - tg.x, b.position.y - tg.y); if (d < dmin) dmin = d; if (b.position.y > 900) break; }
       MT.Composite.remove(e.world, b); if (!best || dmin < best.d) best = { a, pw, d: dmin };
     }
-    const er = [0, 0.09, 0.045, 0.02][lv], a = best.a + rnd(-er, er), pw = best.pw * (1 + rnd(-er, er)); return [Math.cos(a) * pw * 420, Math.sin(a) * pw * 420];
+    const er = [0, 0.09, 0.045, 0.02][lv], a = best.a + rnd(-er, er), pw = best.pw * (1 + rnd(-er, er)); return [Math.cos(a) * pw * 38, Math.sin(a) * pw * 38];
   },
-  update(st, dt, pr, held, taps, sticks, flicks) {
+  update(st, dt, pr, held, taps, sticks, flicks, touch, raw) {
     if (!st._w) return;
     mtStep(st._w, Math.min(dt, 1 / 30)); for (const f of st.fx) f.t -= dt; st.fx = st.fx.filter((f) => f.t > 0);
     if (st.phase !== 'play') { this.snap(st); return; }
     if (st.fb) { st.fb.t -= dt; if (st.fb.t <= 0) st.fb = null; }
     const p = st.players[st.turn]; const got = this.score(st); if (got) { st.tp += got; p.pts += got; st.fb = { lab: '+' + got, t: 0.8 }; }
-    if (st._ball && st._ball.plugin.bomb) { const b = st._ball; if (st.boomT < 0 && (b.speed < 18 && st.wt > 0.25 && (b.position.x > 900 || b.position.y > 780))) st.boomT = 0.35; if (st.boomT > 0) { st.boomT -= dt; if (st.boomT <= 0) this.explode(st, b.position.x, b.position.y); } }
+    const b0 = st._balls[0];
+    if (b0 && b0.plugin.bomb) { if (st.boomT < 0 && (b0.speed < 18 && st.wt > 0.25 && (b0.position.x > 900 || b0.position.y > 780))) st.boomT = 0.35; if (st.boomT > 0) { st.boomT -= dt; if (st.boomT <= 0) this.explode(st, b0); } }
+    // commandes : tirer l'élastique, puis toucher pendant le vol pour le pouvoir
+    for (const ev of raw || []) {
+      if (ev.ty[0] === 'k' || (ev.seat >= 0 && ev.seat !== p.seat) || p.bot) continue;
+      if (st.shooting) { if (ev.ty === 'd') this.power(st); continue; }
+      if (ev.ty === 'd' && dist(ev.x, ev.y, SL.x, SL.y) < 230) st.pull = { id: ev.id, x: SL.x, y: SL.y };
+      else if (ev.ty === 'm' && st.pull && st.pull.id === ev.id) { const dx = ev.x - SL.x, dy = ev.y - SL.y, L = Math.hypot(dx, dy), k = L > SL.max ? SL.max / L : 1; st.pull.x = SL.x + dx * k; st.pull.y = SL.y + dy * k; }
+      else if (ev.ty === 'u' && st.pull && st.pull.id === ev.id) { const dx = SL.x - st.pull.x, dy = SL.y - st.pull.y; st.pull = null; if (Math.hypot(dx, dy) > 25) this.launch(st, dx / SL.max * 40, dy / SL.max * 40); }
+    }
+    if (p.bot && st.shooting && !st.used && b0 && st.wt > (st._pw || 0.6) && b0.plugin.kind !== 'mouton') this.power(st);
     this.snap(st);
     if (st.shooting) {
-      st.wt += dt; const ballDone = !st._ball || st._ball.speed < 0.6 || st._ball.position.x > 1700 || st._ball.position.y > 900, still = st._bl.every((b) => b.speed < 0.4) && st._k.every((b) => b.speed < 0.4);
+      st.wt += dt; const ballDone = st._balls.every((b) => b.speed < 0.6 || b.position.x > 1700 || b.position.y > 900), still = st._bl.every((b) => b.speed < 0.4) && st._k.every((b) => b.speed < 0.4);
       if (!(ballDone && still && st.wt > 1.2) && st.wt < 6) return;
-      if (st._ball && st._ball.plugin.bomb) { this.explode(st, st._ball.position.x, st._ball.position.y); st.wt = 0; return; }
-      if (st._ball) { MT.Composite.remove(st._w.world, st._ball); st._ball = null; }
+      const bomb = st._balls.find((b) => b.plugin.bomb); if (bomb) { this.explode(st, bomb); st.wt = 0; return; }
+      for (const b of st._balls) MT.Composite.remove(st._w.world, b); st._balls = [];
       st.shooting = false;
-      if (st.n >= 3 || !st._k.length) {
-        if (!st._k.length && st.n < 3) { const bonus = (3 - st.n) * 50; p.pts += bonus; st.tp += bonus; }
-        st.fb = { lab: p.name + ' : ' + st.tp + ' points' + (!st._k.length ? ' · tous les rois !' : ''), t: 2.2 }; fx(st._k.length ? 'pop' : 'win');
+      if (st.n >= SL_KIND.length || !st._k.length) {
+        if (!st._k.length && st.n < SL_KIND.length) { const bonus = (SL_KIND.length - st.n) * 50; p.pts += bonus; st.tp += bonus; }
+        st.fb = { lab: p.name + ' : ' + st.tp + ' points' + (!st._k.length ? ' · tous les loups !' : ''), t: 2.2 }; fx(st._k.length ? 'pop' : 'win');
         st.ti++; if (st.ti >= st.order.length) { st.ti = 0; st.end++; }
         if (st.end >= 2) { const best = Math.max(...st.players.map((q) => q.pts)), ws = st.players.filter((q) => q.pts === best).map((q) => q.seat); win(st, ws, ws.length === 1 ? pname(st, ws[0]) + ' : ' + best + ' points !' : 'Égalité !', 2.6); return; }
         st.turn = st.order[st.ti]; const keep = st.fb; this.setup(st); st.fb = keep;
       }
       return;
     }
-    if (p.bot) { st._bt -= dt; if (st._bt > 0) return; const [ax, ay] = this.botShot(st); this.launch(st, ax, ay); st._bt = rnd(1, 1.6); return; }
-    for (const f of flicks) { if (f.seat !== st.turn || !isFinite(f.sx)) continue; this.launch(st, f.sx - f.px, f.sy - f.py); return; }
+    if (p.bot) { st._bt -= dt; if (st._bt > 0) return; const [vx, vy] = this.botShot(st); st._pw = rnd(0.45, 0.9); this.launch(st, vx, vy); st._bt = rnd(1, 1.6); return; }
   },
   draw(c, st) {
     const g = c.createLinearGradient(0, 0, 0, 900); g.addColorStop(0, '#6ec6ff'); g.addColorStop(1, '#d9f1ff'); c.fillStyle = g; c.fillRect(0, 0, 1600, 900);
@@ -272,17 +290,23 @@ defGame({
     c.fillStyle = '#6aa84f'; c.fillRect(0, 820, 1600, 80); c.fillStyle = '#7d5a3c'; c.fillRect(0, 845, 1600, 60); c.fillStyle = '#6aa84f'; rr(c, 20, 690, 300, 150, 30); c.fill();
     const COL = { b: ['#c98b4f', '#8a5a2b'], p: ['#9aa3ad', '#5e6670'], v: ['rgba(170,225,255,.7)', '#5aa9d6'] };
     for (const [x, y, a, w, h, m, hp] of st.bl || []) { c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = COL[m][0]; c.fillRect(-w / 2, -h / 2, w, h); c.strokeStyle = COL[m][1]; c.lineWidth = 3; c.strokeRect(-w / 2, -h / 2, w, h); if (m === 'b') { c.strokeStyle = 'rgba(0,0,0,.15)'; c.lineWidth = 2; for (let k = -h / 2 + 12; k < h / 2; k += 16) { c.beginPath(); c.moveTo(-w / 2, k); c.lineTo(w / 2, k); c.stroke(); } } if (hp < 0.55) { c.strokeStyle = 'rgba(0,0,0,.5)'; c.lineWidth = 2; c.beginPath(); c.moveTo(-w * 0.3, -h * 0.3); c.lineTo(0, 0); c.lineTo(w * 0.2, h * 0.35); c.moveTo(0, 0); c.lineTo(w * 0.35, -h * 0.1); c.stroke(); } c.restore(); }
-    for (const [x, y, a] of st.kg || []) { c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = '#f6d3b3'; c.beginPath(); c.arc(0, 0, 24, 0, TAU); c.fill(); c.strokeStyle = '#7a4a24'; c.lineWidth = 3; c.stroke(); c.fillStyle = '#222'; c.beginPath(); c.arc(-8, -2, 3.5, 0, TAU); c.arc(8, -2, 3.5, 0, TAU); c.fill(); c.strokeStyle = '#222'; c.lineWidth = 2; c.beginPath(); c.arc(0, 8, 7, 0.2, Math.PI - 0.2); c.stroke(); c.restore(); emoji(c, '👑', x, y - 30, 30, 0); }
+    for (const [x, y, a] of st.kg || []) { c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = '#7d7f8a'; c.beginPath(); c.arc(0, 0, 28, 0, TAU); c.fill(); c.restore(); emoji(c, '🐺', x, y, 56, a); }
     for (const f of st.fx) { const k = f.t; if (f.big) { c.fillStyle = `rgba(255,${150 + 100 * k | 0},40,${k})`; c.beginPath(); c.arc(f.x, f.y, 60 + (1 - k / 0.6) * 200, 0, TAU); c.fill(); emoji(c, '💥', f.x, f.y, 160, 0); } else if (f.king) emoji(c, '⭐', f.x, f.y - (0.8 - k) * 120, 50, 0); else { c.fillStyle = f.m === 'v' ? 'rgba(170,225,255,.8)' : f.m === 'p' ? '#888' : '#a0703f'; for (let i = 0; i < 6; i++) { const a = i * 1.05; c.fillRect(f.x + Math.cos(a) * (0.4 - k) * 160, f.y + Math.sin(a) * (0.4 - k) * 160, 12, 12); } } }
-    if (st.ball) { const [x, y, , bomb] = st.ball; if (bomb) { emoji(c, '💣', x, y, 70, 0); } else { c.fillStyle = '#2b2b2b'; c.beginPath(); c.arc(x, y, 24, 0, TAU); c.fill(); c.fillStyle = 'rgba(255,255,255,.3)'; c.beginPath(); c.arc(x - 7, y - 7, 7, 0, TAU); c.fill(); } }
+    for (const [x, y, a, k] of st.balls || []) emoji(c, SL_EMO[k], x, y, k === 'belier' ? 76 : k === 'mouton' && (st.balls || []).length > 1 ? 54 : 66, a);
     if (!st.order) return;
-    const p = st.players[st.turn], d = myDrag(st); let ang = -0.5;
-    if (d && !st.ball) { const ax = d.sx - d.x, ay = d.sy - d.y, L = Math.hypot(ax, ay) || 1, pw = clamp(L / 420, 0.1, 1.25); ang = Math.atan2(ay, ax); let x = 240, y = 640, vx = ax / L * pw * 38, vy = ay / L * pw * 38; c.fillStyle = 'rgba(255,255,255,.85)'; for (let i = 0; i < 26; i++) { for (let k = 0; k < 2; k++) { x += vx; y += vy; vy += 0.55; } c.beginPath(); c.arc(x, y, 7 - i * 0.2, 0, TAU); c.fill(); } }
-    c.save(); c.translate(240, 640); c.rotate(ang); c.fillStyle = '#333'; rr(c, -10, -26, 110, 52, 20); c.fill(); c.fillStyle = '#555'; rr(c, 80, -30, 30, 60, 10); c.fill(); c.restore();
-    c.fillStyle = '#6b3f1d'; c.beginPath(); c.arc(240, 668, 42, Math.PI, TAU); c.fill(); c.fillStyle = SEATS[p.seat].c; c.beginPath(); c.arc(215, 690, 24, 0, TAU); c.arc(265, 690, 24, 0, TAU); c.fill();
-    for (let i = st.n; i < 3; i++) emoji(c, i === 2 ? '💣' : '⚫', 60 + (i - st.n) * 60, 790, 40, 0);
+    const p = st.players[st.turn], P = st.pull, px = P ? P.x : SL.x, py = P ? P.y : SL.y, armed = !st.shooting && st.n < SL_KIND.length;
+    // fourche arrière, élastique, projectile, fourche avant
+    c.strokeStyle = '#6b3f1d'; c.lineWidth = 22; c.lineCap = 'round'; c.beginPath(); c.moveTo(SL.x, 820); c.lineTo(SL.x, SL.y + 70); c.lineTo(SL.x - 34, SL.y - 30); c.stroke();
+    if (armed) { c.strokeStyle = '#4a2a14'; c.lineWidth = 9; c.beginPath(); c.moveTo(SL.x - 34, SL.y - 30); c.lineTo(px - 10, py); c.stroke(); }
+    if (P) { const vx = (SL.x - P.x) / SL.max * 40, vy = (SL.y - P.y) / SL.max * 40; let x = SL.x, y = SL.y, ux = vx, uy = vy; c.fillStyle = 'rgba(255,255,255,.85)'; for (let i = 0; i < 24; i++) { for (let k = 0; k < 2; k++) { x += ux; y += uy; uy += 0.55; } c.beginPath(); c.arc(x, y, 7 - i * 0.22, 0, TAU); c.fill(); } }
+    if (armed) emoji(c, SL_EMO[SL_KIND[st.n]], px, py, 70, 0);
+    if (armed) { c.strokeStyle = '#4a2a14'; c.lineWidth = 9; c.beginPath(); c.moveTo(SL.x + 34, SL.y - 30); c.lineTo(px + 10, py); c.stroke(); }
+    c.strokeStyle = '#8a5a2b'; c.lineWidth = 22; c.beginPath(); c.moveTo(SL.x, SL.y + 70); c.lineTo(SL.x + 34, SL.y - 30); c.stroke();
+    if (armed && !P && !p.bot) { c.fillStyle = 'rgba(0,0,0,.45)'; rr(c, 60, 470, 420, 56, 28); c.fill(); c.fillStyle = '#fff'; c.font = `800 24px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('Tire le mouton vers l’arrière, puis lâche', 270, 499); }
+    if (st.shooting && !st.used && st.balls && st.balls[0] && st.balls[0][3] !== 'mouton' && !p.bot) { c.fillStyle = 'rgba(0,0,0,.45)'; rr(c, 560, 830, 480, 56, 28); c.fill(); c.fillStyle = '#ffe08a'; c.font = `900 26px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('👆 Touche l’écran : pouvoir !', 800, 859); }
+    for (let i = st.n + 1; i < SL_KIND.length; i++) emoji(c, SL_EMO[SL_KIND[i]], 60 + (i - st.n - 1) * 70, 860, 52, 0);
     const n = st.players.length; st.players.forEach((q, i) => { const x = 800 - (n - 1) * 130 + i * 260, act = i === st.turn; c.fillStyle = act ? SEATS[q.seat].c : 'rgba(0,0,0,.4)'; rr(c, x - 115, 20, 230, 60, 30); c.fill(); emoji(c, q.bot ? '🤖' : q.emo, x - 80, 50, 34, 0); c.font = `900 28px ${FONT}`; c.fillStyle = '#fff'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(q.pts, x - 50, 52); });
-    say(c, 'Tour ' + (st.end + 1) + '/2 · ' + (st.n === 2 ? 'BOMBE !' : 'boulet ' + (st.n + 1) + '/2') + ' · rois restants : ' + (st.kg || []).length, -330, 28, '#203040', { single: true, noStroke: true });
+    say(c, 'Tour ' + (st.end + 1) + '/2 · ' + 'mouton ' + Math.min(SL_KIND.length, st.n + (st.shooting ? 0 : 1)) + '/' + SL_KIND.length + ' · loups restants : ' + (st.kg || []).length, -330, 28, '#203040', { single: true, noStroke: true });
     if (st.fb) say(c, st.fb.lab, -170, 46, '#ffd84a', { single: true, box: 'rgba(0,0,0,.55)' });
   },
 });
