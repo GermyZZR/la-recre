@@ -6140,13 +6140,13 @@ defGame({
 });
 
 /* ---------- LANCER DE COUTEAUX ---------- */
-const KN_R = 170;
+const KN_R = 200;
 defGame({
-  id: 'couteaux', vcenter: true, noCorners: true, name: 'Lancer de couteaux', icon: '🔪', cat: 'adresse', min: 1, max: 4, target: 2,
+  id: 'couteaux', vcenter: true, name: 'Lancer de couteaux', icon: '🔪', cat: 'adresse', min: 1, max: 4, target: 2,
   grad: ['#c79a63', '#5d3a1a'],
   tag: 'Plante-les dans la bûche qui tourne',
-  how: 'La bûche tourne au centre. Appuie pour lancer ton couteau : il se plante du côté de ton coin. S’il touche un couteau déjà planté, il rebondit (−2 points et 1 seconde de pause) ! Couteau planté = 1 point, pomme 🍎 touchée = 3 points. La bûche change de vitesse et de sens. 30 secondes.',
-  round(st) { st.t = 30; st.a = 0; st.w = 1.4; st.wt = 2; st.kn = []; st.ap = [0, 1, 2].map((i) => ({ a: i * 2.1 + rnd(0, 1), on: 1 })); st.fly = []; st.fb = []; st.players.forEach((p) => { p.pts = 0; p.stun = 0; p.cd = 0; p._bt = rnd(0.3, 1); }); },
+  how: 'La bûche tourne au centre. Tape sur ton bouton (ou n’importe où de ton côté de l’écran) pour lancer un couteau : tu peux en lancer très vite, à la chaîne ! Il se plante du côté de ton coin. S’il heurte un couteau déjà planté, il rebondit et s’envole (−1 point, et ta main est bloquée une demi-seconde). Couteau planté = 1 point, pomme 🍎 = 3 points. La bûche change de vitesse et de sens. 30 secondes.',
+  round(st) { st.t = 30; st.a = 0; st.w = 1.4; st.wt = 2; st.kn = []; st.ap = [0, 1, 2].map((i) => ({ a: i * 2.1 + rnd(0, 1), on: 1 })); st.fly = []; st.fb = []; st.bnc = []; st.players.forEach((p) => { p.pts = 0; p.stun = 0; p.cd = 0; p._bt = rnd(0.3, 1); }); },
   dirOf(seat) { const [x, y] = BC[seat]; return Math.atan2(y - 500, x - 500); },
   update(st, dt, pr) {
     if (st.t === undefined || st.phase !== 'play') return;
@@ -6154,37 +6154,39 @@ defGame({
     st.a += st.w * dt; st.fb = st.fb.filter((f) => (f.t -= dt) > 0);
     for (const p of st.players) {
       p.stun = Math.max(0, p.stun - dt); p.cd = Math.max(0, p.cd - dt);
-      if (p.bot) { p._bt -= dt; if (p._bt <= 0) { const la = this.dirOf(p.seat) - st.a, risky = st.kn.some((k) => Math.abs(angDiff(k.a, la - st.w * 0.25)) < 0.24); if (!risky || Math.random() < [0, 0.5, 0.2, 0.05][p.bot]) pr.push(p.seat); p._bt = rnd(...[[0, 0], [0.9, 1.6], [0.6, 1.1], [0.4, 0.8]][p.bot]); } }
+      if (p.bot) { p._bt -= dt; if (p._bt <= 0) { const la = this.dirOf(p.seat) - st.a, risky = st.kn.some((k) => Math.abs(angDiff(k.a, la - st.w * 0.25)) < 0.24); if (!risky || Math.random() < [0, 0.5, 0.2, 0.05][p.bot]) pr.push(p.seat); p._bt = rnd(...[[0, 0], [0.5, 0.9], [0.3, 0.6], [0.18, 0.4]][p.bot]); } }
     }
-    for (const s of pr) { const p = st.players[s]; if (!p || p.stun > 0 || p.cd > 0) continue; p.cd = 0.4; st.fly.push({ s, k: 0 }); fx('swish'); }
+    for (const s of pr) { const p = st.players[s]; if (!p || p.stun > 0 || p.cd > 0) continue; p.cd = 0.09; st.fly.push({ s, k: 0 }); fx('swish'); }
     for (const f of st.fly) {
-      f.k += dt / 0.25; if (f.k < 1) continue; f.done = 1;
+      f.k += dt / 0.14; if (f.k < 1) continue; f.done = 1;
       const p = st.players[f.s], la = this.dirOf(f.s) - st.a; // angle sur la bûche
-      if (st.kn.some((k) => Math.abs(angDiff(k.a, la)) < 0.16)) { p.pts -= 2; p.stun = 1; st.fb.push({ s: f.s, txt: 'Clang ! −2', col: '#ff6b6b', t: 0.9 }); fx('clang'); continue; }
+      if (st.kn.some((k) => Math.abs(angDiff(k.a, la)) < 0.13)) { p.pts -= 1; p.stun = 0.5; st.fb.push({ s: f.s, txt: 'Clang ! −1', col: '#ff6b6b', t: 0.8 }); fx('clang'); const a = this.dirOf(f.s), r = KN_R + 90; st.bnc.push({ x: 500 + Math.cos(a) * r, y: 500 + Math.sin(a) * r, vx: Math.cos(a) * 700 + rnd(-300, 300), vy: Math.sin(a) * 700 - 400, a: a + Math.PI, va: rnd(-18, 18), t: 1, s: f.s }); continue; }
       st.kn.push({ a: la, s: f.s }); let v = 1;
       for (const ap of st.ap) if (ap.on && Math.abs(angDiff(ap.a, la)) < 0.25) { ap.on = 0; v += 2; fx('pop'); }
       p.pts += v; st.fb.push({ s: f.s, txt: '+' + v, col: '#ffd84a', t: 0.7 }); fx('knock');
-      if (st.kn.length > 12) { st.kn = []; st.ap.forEach((ap, i) => { ap.on = 1; ap.a = i * 2.1 + rnd(0, 1); }); st.fb.push({ s: -1, txt: 'Nouvelle bûche !', col: '#fff', t: 1.2 }); fx('boom'); }
+      if (st.kn.length > 16) { st.kn = []; st.ap.forEach((ap, i) => { ap.on = 1; ap.a = i * 2.1 + rnd(0, 1); }); st.fb.push({ s: -1, txt: 'Nouvelle bûche !', col: '#fff', t: 1.2 }); fx('boom'); }
     }
     st.fly = st.fly.filter((f) => !f.done);
+    for (const b of st.bnc) { b.t -= dt; b.vy += 1800 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.a += b.va * dt; } st.bnc = st.bnc.filter((b) => b.t > 0);
     if (st.t <= 0) { const best = Math.max(...st.players.map((p) => p.pts)), ws = st.players.filter((p) => p.pts === best).map((p) => p.seat); win(st, ws, ws.length === 1 ? pname(st, ws[0]) + ' : ' + best + ' points !' : 'Égalité !', 2.4); }
   },
-  knife(c, x, y, a, col, len) { c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = '#d9dee5'; c.beginPath(); c.moveTo(0, -7); c.lineTo(len * 0.55, -5); c.lineTo(len * 0.55 + 18, 0); c.lineTo(len * 0.55, 5); c.lineTo(0, 7); c.fill(); c.fillStyle = col; rr(c, -len * 0.45, -9, len * 0.45, 18, 6); c.fill(); c.restore(); },
+  knife(c, x, y, a, col, len) { const w = len / 12; c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = '#d9dee5'; c.beginPath(); c.moveTo(0, -w * 0.9); c.lineTo(len * 0.55, -w * 0.7); c.lineTo(len * 0.55 + w * 2.4, 0); c.lineTo(len * 0.55, w * 0.7); c.lineTo(0, w * 0.9); c.fill(); c.fillStyle = 'rgba(255,255,255,.6)'; c.fillRect(w, -w * 0.5, len * 0.45, w * 0.3); c.fillStyle = '#555'; rr(c, -w * 0.6, -w * 1.5, w * 1.2, w * 3, 3); c.fill(); c.fillStyle = col; rr(c, -len * 0.45, -w * 1.1, len * 0.42, w * 2.2, w * 0.8); c.fill(); c.restore(); },
   draw(c, st) {
     bgGrad(c, '#3b2a1a', '#1a120a');
     if (st.t === undefined) return;
     c.save(); c.translate(500, 500); c.rotate(st.a);
-    for (const k of st.kn) this.knife(c, Math.cos(k.a) * (KN_R + 60), Math.sin(k.a) * (KN_R + 60), k.a + Math.PI, SEATS[k.s].c, 120);
+    for (const k of st.kn) this.knife(c, Math.cos(k.a) * (KN_R + 85), Math.sin(k.a) * (KN_R + 85), k.a + Math.PI, SEATS[k.s].c, 170);
     c.fillStyle = '#8a5a2b'; c.beginPath(); c.arc(0, 0, KN_R, 0, TAU); c.fill(); c.strokeStyle = '#6b4220'; c.lineWidth = 4; for (let r = 30; r < KN_R; r += 30) { c.beginPath(); c.arc(0, 0, r, 0, TAU); c.stroke(); }
-    for (const ap of st.ap) if (ap.on) emoji(c, '🍎', Math.cos(ap.a) * (KN_R + 22), Math.sin(ap.a) * (KN_R + 22), 46, ap.a + Math.PI / 2);
+    for (const ap of st.ap) if (ap.on) emoji(c, '🍎', Math.cos(ap.a) * (KN_R + 30), Math.sin(ap.a) * (KN_R + 30), 66, ap.a + Math.PI / 2);
     c.restore();
     for (const p of st.players) {
       const a = this.dirOf(p.seat), col = SEATS[p.seat].c;
-      const fl = st.fly.find((f) => f.s === p.seat), dd = fl ? lerp(440, KN_R + 60, fl.k) : 440;
-      c.globalAlpha = p.stun > 0 ? 0.35 : p.cd > 0 && !fl ? 0.5 : 1; this.knife(c, 500 + Math.cos(a) * dd, 500 + Math.sin(a) * dd, a + Math.PI, col, 120); c.globalAlpha = 1;
-      seatText(c, p, 0.06, (p.bot ? '🤖 ' : p.emo + ' ') + p.pts + ' pts', 38, '#fff');
-      const f = st.fb.find((q) => q.s === p.seat); if (f) seatText(c, p, 0.3, f.txt, 40, f.col);
+      for (const fl of st.fly.filter((f) => f.s === p.seat)) { const dd = lerp(470, KN_R + 85, fl.k); this.knife(c, 500 + Math.cos(a) * dd, 500 + Math.sin(a) * dd, a + Math.PI, col, 170); }
+      c.globalAlpha = p.stun > 0 ? 0.35 : 1; this.knife(c, 500 + Math.cos(a) * 520, 500 + Math.sin(a) * 520, a + Math.PI, col, 170); c.globalAlpha = 1;
+      seatText(c, p, 0.24, (p.bot ? '🤖 ' : p.emo + ' ') + p.pts + ' pts', 44, '#fff');
+      const f = st.fb.find((q) => q.s === p.seat); if (f) seatText(c, p, 0.33, f.txt, 44, f.col);
     }
+    for (const b of st.bnc) { c.globalAlpha = clamp(b.t * 2, 0, 1); this.knife(c, b.x, b.y, b.a, SEATS[b.s].c, 170); c.globalAlpha = 1; }
     const g = st.fb.find((q) => q.s < 0); if (g) say(c, g.txt, 0, 50, '#fff', { box: 'rgba(0,0,0,.5)' });
     say(c, '⏱ ' + Math.max(0, Math.ceil(st.t)), -440, 38, '#fff', { box: 'rgba(0,0,0,.35)' });
   },
