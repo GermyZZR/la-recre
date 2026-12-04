@@ -8664,29 +8664,32 @@ defGame({
 SFX.chip = () => { tone(1800, 0.04, 'square', 0.04); setTimeout(() => tone(2300, 0.04, 'square', 0.035), 45); };
 
 /* ---------- PILI PILI ---------- */
-const PP_MIS = [
-  ['classique', '🌶️ Manche classique', 'Pas de règle spéciale.'],
-  ['aveugle', '🙈 Pari à l’aveugle', 'On parie AVANT de regarder ses cartes.'],
-  ['inverse', '🙃 Monde à l’envers', 'La plus PETITE carte remporte le pli.'],
-  ['dernier', '🏁 Dernier pli double', 'Le dernier pli compte pour 2.'],
-  ['pasdezero', '🚫 Pas de zéro', 'Interdit de parier 0.'],
-  ['total', '⚖️ Compte pas rond', 'Le total des paris ne doit pas être égal au nombre de plis.'],
-  ['echange', '🔄 Échange', 'Chacun donne sa plus forte carte à son voisin de gauche.'],
-  ['secret', '🤫 Paris secrets', 'Les paris restent cachés jusqu’à la fin de la manche.'],
-  ['double', '🔥 Double piment', 'Les Pilis de cette manche comptent double.'],
+const PP_MIS = [ // [id, nom, règle, nombre de cartes]
+  ['classique', '🌶️ Manche classique', 'Pas de règle spéciale.', 5],
+  ['aveugle', '🙈 Pari à l’aveugle', 'On parie AVANT de regarder ses cartes.', 4],
+  ['inverse', '🙃 Monde à l’envers', 'La plus PETITE carte remporte le pli.', 5],
+  ['dernier', '🏁 Dernier pli double', 'Le dernier pli compte pour 2.', 6],
+  ['pasdezero', '🚫 Pas de zéro', 'Interdit de parier 0.', 3],
+  ['echange', '🔄 Échange', 'Chacun donne sa plus forte carte à son voisin de gauche.', 5],
+  ['secret', '🤫 Paris secrets', 'Les paris restent cachés jusqu’à la fin de la manche.', 4],
+  ['double', '🔥 Double piment', 'Les Pilis de cette manche comptent double.', 3],
+  ['grosse', '🃏 Grosse main', '8 cartes chacun !', 8],
+  ['petite', '🤏 Mini manche', '2 cartes seulement.', 2],
+  ['solo', '☝️ Une seule carte', 'Une carte chacun : tout se joue sur un pli.', 1],
+  ['longue', '🎢 Montagnes russes', '7 cartes chacun.', 7],
 ];
 const ppVal = (st, cd) => (cd.j ? (st.mis === 'inverse' ? -1 : 99) : st.mis === 'inverse' ? 56 - cd.v : cd.v);
 defGame({
   id: 'pilipili', name: 'Pili Pili', icon: '🌶️', cat: 'cartes', min: 3, max: 4, target: 999, input: 'tap', fixedView: true, music: 'calm', ...CARDS_LAND,
   grad: ['#e8402a', '#4a0d07'],
   tag: 'Parie juste sur tes plis',
-  how: 'Cartes de 1 à 55, plus un Joker qui gagne toujours. À chaque manche, une carte Mission change les règles (à l’envers, pari à l’aveugle, paris secrets…). Après avoir vu tes cartes, parie combien de plis tu vas remporter. Chacun pose une carte, la plus forte remporte le pli (pas de couleur à suivre). À la fin de la manche, chaque pli d’écart avec ton pari = 1 Pili 🌶️ de pénalité. Dès qu’un joueur atteint 10 Pilis, celui qui en a le MOINS gagne.',
+  how: 'Cartes de 1 à 55, plus un Joker qui gagne toujours. À chaque manche, une carte Mission change les règles (à l’envers, pari à l’aveugle, paris secrets…). Le nombre de cartes distribuées change selon la Mission (de 1 à 8). Après avoir vu tes cartes, parie combien de plis tu vas remporter ; le dernier à parier ne peut pas choisir un pari qui rendrait le total des paris égal au nombre de plis (il y a forcément au moins un perdant !). Chacun pose une carte, la plus forte remporte le pli (pas de couleur à suivre). À la fin de la manche, chaque pli d’écart avec ton pari = 1 Pili 🌶️ de pénalité. Dès qu’un joueur atteint 10 Pilis, celui qui en a le MOINS gagne.',
   maxRow: 8,
   init(st) { st.dealer = -1; st.nm = 0; st.players.forEach((p) => { p.pili = 0; p.score = 0; }); },
   round(st) {
     const o = cOrder(st); st.dealer = o[(o.indexOf(st.dealer) + 1) % o.length] ?? o[0];
     const deck = []; for (let v = 1; v <= 55; v++) deck.push({ v }); deck.push({ v: 0, j: 1 }); shuffle(deck);
-    st.n = [5, 4, 6, 3, 7, 4, 5][st.nm % 7]; st.mis = st.nm === 0 ? 'classique' : pick(PP_MIS.slice(1))[0]; st.nm++;
+    const M = st.nm === 0 ? PP_MIS[0] : pick(PP_MIS.slice(1)); st.mis = M[0]; st.n = M[3]; st.nm++;
     st.hands = [[], [], [], []]; for (const s of o) st.hands[s] = deck.splice(0, st.n);
     if (st.mis === 'echange') { const give = o.map((s) => { const h = st.hands[s]; let k = 0; h.forEach((c, i) => { if (ppVal(st, c) > ppVal(st, h[k])) k = i; }); return h.splice(k, 1)[0]; }); o.forEach((s, i) => st.hands[cNext(st, s)].push(give[i])); }
     for (const h of st.hands) h.sort((a, b) => ppVal(st, a) - ppVal(st, b));
@@ -8694,9 +8697,9 @@ defGame({
   },
   allowed(st, s) {
     const o = cOrder(st), out = [];
-    for (let b = 0; b <= st.n; b++) {
+    for (let b = 0; b <= st.n + (st.mis === 'dernier' ? 1 : 0); b++) {
       if (st.mis === 'pasdezero' && b === 0) continue;
-      if (st.mis === 'total' && Object.keys(st.bids).length === o.length - 1) { const sum = Object.values(st.bids).reduce((a, x) => a + x, 0); if (sum + b === st.n) continue; }
+      if (Object.keys(st.bids).length === o.length - 1) { const sum = Object.values(st.bids).reduce((a, x) => a + x, 0); if (sum + b === st.n + (st.mis === 'dernier' ? 1 : 0)) continue; } // le total des paris ne doit jamais tomber juste
       out.push(b);
     }
     return out;
@@ -8737,7 +8740,7 @@ defGame({
     }
     tkUpdate(st, this, dt, taps);
   },
-  bidBtns(st) { const A = this.allowed(st, st.turn), n = st.n + 1, w = Math.min(130, 1200 / n); return [...Array(n).keys()].map((b) => ({ x: 800 - (n * w) / 2 + b * w + 6, y: 470, w: w - 12, h: 100, label: String(b), v: b, on: A.includes(b), fs: 44 })); },
+  bidBtns(st) { const A = this.allowed(st, st.turn), n = st.n + 1 + (st.mis === 'dernier' ? 1 : 0), w = Math.min(130, 1200 / n); return [...Array(n).keys()].map((b) => ({ x: 800 - (n * w) / 2 + b * w + 6, y: 470, w: w - 12, h: 100, label: String(b), v: b, on: A.includes(b), fs: 44 })); },
   drawC(c, x, y, w, h, cd, o) {
     o = o || {}; c.save(); c.globalAlpha = o.dim ? 0.45 : 1;
     const hot = cd.j ? ['#2b2b2b', '#ffcc33'] : cd.v > 45 ? ['#c0392b', '#fff'] : cd.v > 30 ? ['#e67e22', '#fff'] : cd.v > 15 ? ['#f1c40f', '#4a3000'] : ['#27ae60', '#fff'];
@@ -8758,6 +8761,7 @@ defGame({
       if (vs >= 0) {
         cHandRects(st.hands[vs].length, this.maxRow).forEach(([x, y, w, h], i) => (blind ? drawBackGen(c, x, y, w, h) : this.drawC(c, x, y, w, h, st.hands[vs][i])));
         if (vs === st.turn && st.phase === 'play') { say(c, 'Combien de plis vas-tu remporter ?', -100, 34, '#fff', { single: true }); this.bidBtns(st).forEach((b) => cBtn(c, b)); }
+        if (st.mis !== 'secret') { const o = cOrder(st), nb = Object.keys(st.bids).length, sum = Object.values(st.bids).reduce((a, x) => a + x, 0), tot = st.n + (st.mis === 'dernier' ? 1 : 0); say(c, 'Total des paris : ' + sum + ' / ' + tot + ' plis' + (nb === o.length - 1 ? '   ·   interdit pour le dernier : ' + (tot - sum) : ''), 210, 26, '#ffe08a', { single: true, noStroke: true }); }
       } else if (st.phase === 'play' && !st.players[st.turn].bot) cPassScreen(c, st);
       if (st.players[st.turn].bot) say(c, '🤖 ' + st.players[st.turn].name + ' parie…', -100, 30, '#fff', { single: true });
       return;
