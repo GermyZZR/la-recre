@@ -146,43 +146,47 @@ defGame({
 /* ---------- STAND DE TIR (cibles mouvantes) ---------- */
 const ST_T = [['🦆', 1], ['🦆', 1], ['🦆', 1], ['🐰', 2], ['⭐', 3], ['💣', -3]];
 defGame({
-  id: 'standtir', vcenter: true, noCorners: true, name: 'Stand de tir', icon: '🔫', cat: 'adresse', min: 1, max: 4, target: 2,
+  id: 'standtir', noCorners: true, name: 'Stand de tir', icon: '🔫', cat: 'adresse', min: 1, max: 4, target: 2, input: 'raw', fixedView: true,
   grad: ['#ff9966', '#c0392b'],
-  tag: 'Tire sur les cibles qui défilent',
-  how: 'Ton viseur (à ta couleur) se balade tout seul au-dessus du stand. Appuie sur ton bouton quand il est sur une cible ! Canard = 1, lapin = 2, étoile = 3, mais la bombe 💣 fait perdre 3 points. Après un tir, il faut recharger une demi-seconde. 40 secondes de tir.',
-  round(st) { st.t = 40; st.tg = []; st.spawn = 0; st.fx = []; st.players.forEach((p, i) => { p.pts = 0; p.rl = 0; p.ph = i * 1.7 + rnd(0, 1); }); },
-  cross(st, p) { const t = (st.time || 0) * 0.9 + p.ph; return [500 + Math.sin(t * 1.3) * 330 + Math.sin(t * 3.1) * 50, 500 + Math.sin(t * 1.9 + p.ph) * 230]; },
-  update(st, dt, pr) {
+  tag: 'Tape sur les cibles, vite !',
+  how: 'Les cibles défilent sur les rangées du stand. TAPE directement dessus : un tap = un tir. Canard = 1, lapin = 2, étoile = 3, mais la bombe 💣 fait perdre 3 points ! Un tir dans le vide ne coûte rien, mais il faut 0,15 s entre deux tirs. À plusieurs sur le même écran, chaque tir compte pour le joueur dont le coin est le plus proche. 40 secondes : le meilleur score gagne.',
+  init(st) { st.H = stretchH(40, 2); },
+  rows(st) { const H = st.H || 1000; return clamp(Math.floor((H - 480) / 200), 3, 7); },
+  rowY(st, r) { const H = st.H || 1000, n = this.rows(st), top = 360, gap = (H - top - 160) / n; return top + gap * (r + 0.5); },
+  round(st) { st.t = 40; st.tg = []; st.spawn = 0; st.fx = []; st.holes = []; st.players.forEach((p) => { p.pts = 0; p.rl = 0; p._bt = rnd(0.5, 1); }); },
+  shooter(st, ev) { // local : le joueur humain dont le coin est le plus proche
+    if (ev.seat >= 0) return ev.seat; let best = -1, bd = 1e9; for (const p of st.players) { if (p.bot) continue; const [cx, cy] = anchorH(st, p.seat, 0), d = dist(ev.x, ev.y, cx, cy); if (d < bd) { bd = d; best = p.seat; } } return best;
+  },
+  shoot(st, s, x, y) {
+    const p = st.players[s]; if (!p || p.rl > 0) return; p.rl = 0.15; st.holes.push({ x, y, t: 1.2 });
+    const t = st.tg.find((q) => !q.dead && dist(q.x, q.y, x, y) < 70);
+    if (t) { t.dead = 1; p.pts += t.v; st.fx.push({ x: t.x, y: t.y, txt: (t.v > 0 ? '+' : '') + t.v, col: t.v > 0 ? SEATS[s].c : '#ff5a5a', t: 0.8, pop: 1 }); fx(t.v > 0 ? 'hit' : 'boom'); }
+    else fx('tick');
+  },
+  update(st, dt, pr, held, taps, sticks, flicks, touch, raw) {
     if (st.t === undefined || st.phase !== 'play') return;
-    st.t -= dt; st.spawn -= dt;
-    if (st.spawn <= 0) { const row = ri(0, 2), dir = row % 2 ? -1 : 1, [e, v] = pick(ST_T); st.tg.push({ x: dir > 0 ? -60 : 1060, y: 320 + row * 180, vx: dir * rnd(140, 260) * (1 + st.round * 0.15), e, v }); st.spawn = rnd(0.35, 0.7); }
-    for (const t of st.tg) t.x += t.vx * dt; st.tg = st.tg.filter((t) => t.x > -100 && t.x < 1100 && !t.dead);
-    st.fx = st.fx.filter((f) => (f.t -= dt) > 0);
+    st.t -= dt; st.spawn -= dt; const n = this.rows(st);
+    if (st.spawn <= 0) { const row = ri(0, n - 1), dir = row % 2 ? -1 : 1, [e, v] = pick(ST_T); st.tg.push({ x: dir > 0 ? -80 : 1080, y: this.rowY(st, row), vx: dir * rnd(170, 300) * (1 + st.round * 0.15) * (1 + (40 - st.t) * 0.01), e, v }); st.spawn = rnd(0.22, 0.5) * 3 / n; }
+    for (const t of st.tg) t.x += t.vx * dt; st.tg = st.tg.filter((t) => t.x > -120 && t.x < 1120 && !t.dead);
+    st.fx = st.fx.filter((f) => (f.t -= dt) > 0); st.holes = st.holes.filter((h) => (h.t -= dt) > 0);
     for (const p of st.players) {
       p.rl = Math.max(0, p.rl - dt);
-      if (p.bot && p.rl <= 0) { const [x, y] = this.cross(st, p), t = st.tg.find((q) => dist(q.x, q.y, x, y) < 50); if (t && (t.v > 0 || Math.random() < [0, 0.3, 0.1, 0.02][p.bot]) && Math.random() < [0, 0.04, 0.08, 0.16][p.bot] * 60 * dt) pr.push(p.seat); }
+      if (p.bot) { p._bt -= dt; if (p._bt <= 0) { p._bt = rnd(...[[0, 0], [0.55, 1.1], [0.38, 0.75], [0.25, 0.5]][p.bot]); const ok = st.tg.filter((q) => !q.dead && q.x > 60 && q.x < 940 && (q.v > 0 || Math.random() < [0, 0.25, 0.08, 0][p.bot])); if (ok.length) { const q = pick(ok), e = [0, 45, 25, 10][p.bot]; this.shoot(st, p.seat, q.x + q.vx * 0.05 + rnd(-e, e), q.y + rnd(-e, e)); } } }
     }
-    for (const s of pr) {
-      const p = st.players[s]; if (!p || p.rl > 0) continue; p.rl = 0.5;
-      const [x, y] = this.cross(st, p), t = st.tg.find((q) => dist(q.x, q.y, x, y) < 52);
-      if (t) { t.dead = 1; p.pts += t.v; st.fx.push({ x: t.x, y: t.y, txt: (t.v > 0 ? '+' : '') + t.v, col: t.v > 0 ? SEATS[s].c : '#ff5a5a', t: 0.8 }); fx(t.v > 0 ? 'hit' : 'boom'); }
-      else { st.fx.push({ x, y, txt: '·', col: '#fff', t: 0.3 }); fx('tick'); }
-    }
+    for (const ev of raw) if (ev.ty === 'd') { const s = this.shooter(st, ev); if (s >= 0) this.shoot(st, s, ev.x, ev.y); }
     if (st.t <= 0) { const best = Math.max(...st.players.map((p) => p.pts)), ws = st.players.filter((p) => p.pts === best).map((p) => p.seat); win(st, ws, ws.length === 1 ? pname(st, ws[0]) + ' : ' + best + ' points !' : 'Égalité !', 2.4); }
   },
   draw(c, st) {
-    c.fillStyle = '#5a2a1a'; c.fillRect(0, -(E.OY || 0), 1000, 1000 + 2 * (E.OY || 0));
-    c.fillStyle = '#c0392b'; for (let i = 0; i < 10; i++) { c.fillStyle = i % 2 ? '#e74c3c' : '#fff'; c.beginPath(); c.moveTo(i * 100, 160); c.quadraticCurveTo(i * 100 + 50, 230, i * 100 + 100, 160); c.lineTo(i * 100 + 100, 140); c.lineTo(i * 100, 140); c.fill(); }
-    for (let r = 0; r < 3; r++) { c.fillStyle = r % 2 ? '#2e86de' : '#48b0f7'; c.fillRect(0, 360 + r * 180, 1000, 26); }
+    const H = st.H || 1000; c.fillStyle = '#5a2a1a'; c.fillRect(0, 0, 1000, Math.max(1000, H));
+    for (let i = 0; i < 10; i++) { c.fillStyle = i % 2 ? '#e74c3c' : '#fff'; c.beginPath(); c.moveTo(i * 100, 170); c.quadraticCurveTo(i * 100 + 50, 250, i * 100 + 100, 170); c.lineTo(i * 100 + 100, 150); c.lineTo(i * 100, 150); c.fill(); }
     if (st.t === undefined) return;
-    for (const t of st.tg) { c.fillStyle = '#8a5a2b'; c.fillRect(t.x - 5, t.y + 20, 10, 50); emoji(c, t.e, t.x, t.y, 80, 0); }
-    for (const f of st.fx) { c.globalAlpha = Math.min(1, f.t * 3); c.font = `900 44px ${FONT}`; c.fillStyle = f.col; c.textAlign = 'center'; c.fillText(f.txt, f.x, f.y - (0.8 - f.t) * 80); c.globalAlpha = 1; }
-    for (const p of st.players) {
-      const [x, y] = this.cross(st, p), col = SEATS[p.seat].c; c.globalAlpha = p.rl > 0 ? 0.45 : 1;
-      c.strokeStyle = col; c.lineWidth = 7; c.beginPath(); c.arc(x, y, 34, 0, TAU); c.moveTo(x - 52, y); c.lineTo(x - 18, y); c.moveTo(x + 18, y); c.lineTo(x + 52, y); c.moveTo(x, y - 52); c.lineTo(x, y - 18); c.moveTo(x, y + 18); c.lineTo(x, y + 52); c.stroke(); c.globalAlpha = 1;
-      seatText(c, p, 0.06, (p.bot ? '🤖 ' : p.emo + ' ') + p.pts + ' pts', 38, '#fff');
-    }
-    say(c, '⏱ ' + Math.max(0, Math.ceil(st.t)), -420, 40, '#fff', { box: 'rgba(0,0,0,.35)' });
+    const n = this.rows(st);
+    for (let r = 0; r < n; r++) { const y = this.rowY(st, r); c.fillStyle = r % 2 ? '#2e86de' : '#48b0f7'; c.fillRect(0, y + 50, 1000, 30); c.fillStyle = 'rgba(0,0,0,.2)'; c.fillRect(0, y + 80, 1000, 8); }
+    for (const t of st.tg) { c.fillStyle = '#8a5a2b'; c.fillRect(t.x - 7, t.y + 30, 14, 30); emoji(c, t.e, t.x, t.y, 110, 0); }
+    for (const h of st.holes) { c.globalAlpha = Math.min(1, h.t * 2); c.fillStyle = '#111'; c.beginPath(); c.arc(h.x, h.y, 9, 0, TAU); c.fill(); c.strokeStyle = 'rgba(255,255,255,.5)'; c.lineWidth = 2; c.stroke(); c.globalAlpha = 1; }
+    for (const f of st.fx) { c.globalAlpha = Math.min(1, f.t * 3); if (f.pop) { c.strokeStyle = f.col; c.lineWidth = 6; c.beginPath(); c.arc(f.x, f.y, 40 + (0.8 - f.t) * 120, 0, TAU); c.stroke(); } c.font = `900 56px ${FONT}`; c.fillStyle = f.col; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(f.txt, f.x, f.y - (0.8 - f.t) * 90); c.globalAlpha = 1; }
+    const np = st.players.length; st.players.forEach((p, i) => { const w = 940 / np, x = 30 + i * w; c.fillStyle = SEATS[p.seat].c; rr(c, x + 4, 262, w - 8, 76, 24); c.fill(); emoji(c, p.bot ? '🤖' : p.emo, x + 44, 300, 40, 0); c.fillStyle = '#fff'; c.font = `900 34px ${FONT}`; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(p.pts, x + 80, 302); });
+    c.fillStyle = 'rgba(0,0,0,.45)'; rr(c, 410, H - 110, 180, 70, 35); c.fill(); c.fillStyle = '#fff'; c.font = `900 38px ${FONT}`; c.textAlign = 'center'; c.fillText('⏱ ' + Math.max(0, Math.ceil(st.t)), 500, H - 74);
   },
 });
 
