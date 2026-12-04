@@ -195,7 +195,8 @@ defGame({
   grad: ['#f9d423', '#ff4e50'],
   tag: 'Passe entre les tuyaux',
   how: 'Chaque appui sur ton bouton fait battre des ailes ton oiseau. Passe entre les tuyaux sans les toucher, ni le sol ni le plafond ! Tous les oiseaux volent en même temps : le dernier en l’air gagne. Seul, fais le meilleur score.',
-  round(st) { st.cam = 0; st.pipes = []; st.next = 700; st.players.forEach((p, i) => { p.x = 420 - i * 45; p.y = 400 + i * 20; p.vy = 0; p.alive = 1; p.sc = 0; p._t = rnd(0, 0.3); }); st.go = 1.2; },
+  round(st) { st.cam = 0; st.pipes = []; st.next = 950; while (st.next < 1800) { st.pipes.push({ x: st.next, gy: rnd(260, 640), gap: 290 }); st.next += rnd(380, 480); } // parcours visible dès le départ
+    st.players.forEach((p, i) => { p.x = 420 - i * 45; p.y = 400 + i * 20; p.vy = 0; p.alive = 1; p.sc = 0; p._t = rnd(0, 0.3); }); st.go = 1.2; },
   update(st, dt, pr) {
     if (st.cam === undefined || st.phase !== 'play') return;
     if (st.go > 0) { st.go -= dt; for (const p of st.players) if (pr.includes(p.seat)) st.go = 0; if (st.go > 0) return; }
