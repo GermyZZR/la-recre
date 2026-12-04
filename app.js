@@ -5202,26 +5202,25 @@ function plDiceDraw(c, st, x, y, s) {
 }
 
 /* ---------- PETITS CHEVAUX ---------- */
-// plateau 11×11 : 4 bras de 3 cases de large, écuries dans les coins, 36 cases de parcours + 4 marches d'escalier
-const PC_G = 11, PC_PATH = (() => {
+const PC_G = 15, PC_PATH = (() => { // plateau classique 15×15 : 52 cases de parcours + 5 marches d'escalier
   const p = [];
-  for (let x = 1; x <= 3; x++) p.push([x, 4]);
-  for (let y = 3; y >= 0; y--) p.push([4, y]);
-  p.push([5, 0]);
-  for (let y = 0; y <= 3; y++) p.push([6, y]);
-  for (let x = 7; x <= 10; x++) p.push([x, 4]);
-  p.push([10, 5]);
-  for (let x = 10; x >= 7; x--) p.push([x, 6]);
-  for (let y = 7; y <= 10; y++) p.push([6, y]);
-  p.push([5, 10]);
-  for (let y = 10; y >= 7; y--) p.push([4, y]);
-  for (let x = 3; x >= 0; x--) p.push([x, 6]);
-  p.push([0, 5]); p.push([0, 4]);
-  return p; // 36 cases
+  for (let x = 1; x <= 5; x++) p.push([x, 6]);
+  for (let y = 5; y >= 0; y--) p.push([6, y]);
+  p.push([7, 0]);
+  for (let y = 0; y <= 5; y++) p.push([8, y]);
+  for (let x = 9; x <= 14; x++) p.push([x, 6]);
+  p.push([14, 7]);
+  for (let x = 14; x >= 9; x--) p.push([x, 8]);
+  for (let y = 9; y <= 14; y++) p.push([8, y]);
+  p.push([7, 14]);
+  for (let y = 14; y >= 9; y--) p.push([6, y]);
+  for (let x = 5; x >= 0; x--) p.push([x, 8]);
+  p.push([0, 7]); p.push([0, 6]);
+  return p;
 })();
-const PC_START = { 2: 0, 1: 9, 3: 18, 0: 27 }, PC_LAST = 34, PC_END = 39;
-const PC_HOME = { 2: (i) => [1 + i, 5], 1: (i) => [5, 1 + i], 3: (i) => [9 - i, 5], 0: (i) => [5, 9 - i] };
-const PC_YARD = { 2: [2, 2], 1: [9, 2], 3: [9, 9], 0: [2, 9] };
+const PC_START = { 2: 0, 1: 13, 3: 26, 0: 39 }, PC_LAST = 50, PC_END = 56;
+const PC_HOME = { 2: (i) => [1 + i, 7], 1: (i) => [7, 1 + i], 3: (i) => [13 - i, 7], 0: (i) => [7, 13 - i] };
+const PC_YARD = { 2: [3, 3], 1: [12, 3], 3: [12, 12], 0: [3, 12] };
 const PC_N = 2, PC_CELL = 1000 / PC_G;
 defGame({
   id: 'chevaux', name: 'Petits chevaux', icon: '🐴', cat: 'plateau', min: 2, max: 4, target: 1, input: 'tap', fixedView: true, vcenter: true, noCorners: true,
@@ -5233,7 +5232,7 @@ defGame({
     st.turn = plOrder(st)[0]; st.need = 'roll'; st.roll = 0; st.wait = 0; st.die = 0; st._bt = 0.8; st.msg = '';
     st.players.forEach((p) => { p.h = Array(PC_N).fill(-1); }); // -1 écurie, 0..PC_LAST parcours, puis escalier, PC_END arrivé
   },
-  cell(seat, k) { if (k <= PC_LAST) return PC_PATH[(PC_START[seat] + k) % PC_PATH.length]; if (k < PC_END) return PC_HOME[seat](k - PC_LAST - 1); return [5, 5]; },
+  cell(seat, k) { if (k <= PC_LAST) return PC_PATH[(PC_START[seat] + k) % PC_PATH.length]; if (k < PC_END) return PC_HOME[seat](k - PC_LAST - 1); return [7, 7]; },
   moves(st, p) {
     const d = st.die, out = [];
     p.h.forEach((k, i) => { if (k < 0) { if (d === 6 || d === 1) out.push(i); } else if (k < PC_END && k + d <= PC_END) out.push(i); });
@@ -5284,7 +5283,7 @@ defGame({
   },
   pawnXY(st, p, i) {
     const k = p.h[i];
-    if (k < 0) { const [yx, yy] = PC_YARD[p.seat]; return [(yx + (i ? 0.75 : -0.75)) * PC_CELL, yy * PC_CELL]; }
+    if (k < 0) { const [yx, yy] = PC_YARD[p.seat]; return [(yx + (i ? 1.1 : -1.1)) * PC_CELL, yy * PC_CELL]; }
     const [x, y] = this.cell(p.seat, k), off = k === PC_END ? (PL_ORDER.indexOf(p.seat) - 1.5) * 16 : i * 10;
     return [x * PC_CELL + PC_CELL / 2 + off, y * PC_CELL + PC_CELL / 2 - off * 0.5];
   },
@@ -5293,22 +5292,22 @@ defGame({
     c.fillStyle = '#163a24'; c.fillRect(0, -oy, 1000, 1000 + 2 * oy);
     c.fillStyle = '#2b6b3f'; rr(c, 4, 4, 992, 992, 30); c.fill();
     // écuries
-    for (const s of [2, 1, 3, 0]) { const [yx, yy] = PC_YARD[s]; c.fillStyle = on(s) ? S(s) : '#56705c'; rr(c, (yx - 2) * C + 10, (yy - 2) * C + 10, 4 * C - 20, 4 * C - 20, 34); c.fill(); c.fillStyle = 'rgba(255,255,255,.85)'; rr(c, (yx - 1.55) * C, (yy - 0.8) * C, 3.1 * C, 1.6 * C, 30); c.fill(); }
+    for (const s of [2, 1, 3, 0]) { const [yx, yy] = PC_YARD[s]; c.fillStyle = on(s) ? S(s) : '#56705c'; rr(c, (yx - 3) * C + 10, (yy - 3) * C + 10, 6 * C - 20, 6 * C - 20, 40); c.fill(); c.fillStyle = 'rgba(255,255,255,.85)'; rr(c, (yx - 2.2) * C, (yy - 1.1) * C, 4.4 * C, 2.2 * C, 34); c.fill(); }
     // parcours : cases blanches bien bordées
     PC_PATH.forEach(([x, y], i) => {
       let col = '#ffffff', st0 = -1; for (const s of [2, 1, 3, 0]) if (PC_START[s] === i) st0 = s;
       if (st0 >= 0 && on(st0)) col = S(st0);
-      c.fillStyle = col; rr(c, x * C + 4, y * C + 4, C - 8, C - 8, 12); c.fill();
-      c.lineWidth = 4; c.strokeStyle = '#0d2616'; c.stroke();
+      c.fillStyle = col; rr(c, x * C + 3, y * C + 3, C - 6, C - 6, 10); c.fill();
+      c.lineWidth = 3.5; c.strokeStyle = '#0d2616'; c.stroke();
       if (st0 >= 0) emoji(c, '🚩', x * C + C / 2, y * C + C / 2, C * 0.45, 0);
     });
     // escaliers numérotés
-    for (const s of [2, 1, 3, 0]) for (let i = 0; i < 4; i++) {
-      const [x, y] = PC_HOME[s](i); c.fillStyle = on(s) ? S(s) : '#8aa392'; rr(c, x * C + 4, y * C + 4, C - 8, C - 8, 12); c.fill(); c.lineWidth = 4; c.strokeStyle = '#0d2616'; c.stroke();
+    for (const s of [2, 1, 3, 0]) for (let i = 0; i < 5; i++) {
+      const [x, y] = PC_HOME[s](i); c.fillStyle = on(s) ? S(s) : '#8aa392'; rr(c, x * C + 3, y * C + 3, C - 6, C - 6, 10); c.fill(); c.lineWidth = 3.5; c.strokeStyle = '#0d2616'; c.stroke();
       c.fillStyle = 'rgba(255,255,255,.9)'; c.font = `900 ${C * 0.42}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(i + 1, x * C + C / 2, y * C + C / 2 + 2);
     }
     // centre
-    for (const [s, a] of [[2, Math.PI], [1, -Math.PI / 2], [3, 0], [0, Math.PI / 2]]) { c.fillStyle = on(s) ? S(s) : '#8aa392'; c.beginPath(); c.moveTo(5.5 * C, 5.5 * C); c.arc(5.5 * C, 5.5 * C, 0.5 * C * 1.41, a - Math.PI / 4, a + Math.PI / 4); c.closePath(); c.save(); rr(c, 5 * C + 4, 5 * C + 4, C - 8, C - 8, 12); c.clip(); c.fill(); c.restore(); }
+    for (const [s, a] of [[2, Math.PI], [1, -Math.PI / 2], [3, 0], [0, Math.PI / 2]]) { c.fillStyle = on(s) ? S(s) : '#8aa392'; c.beginPath(); c.moveTo(7.5 * C, 7.5 * C); c.arc(7.5 * C, 7.5 * C, 1.5 * C * 1.42, a - Math.PI / 4, a + Math.PI / 4); c.closePath(); c.save(); rr(c, 6 * C + 4, 6 * C + 4, 3 * C - 8, 3 * C - 8, 18); c.clip(); c.fill(); c.restore(); }
     if (!st.players[0] || !st.players[0].h) return;
     const cur = plCur(st), m = st.need === 'pick' && !cur.bot ? this.moves(st, cur) : [];
     bandPanels(c, st, (p) => '🐴 ' + p.h.filter((v) => v === PC_END).length + ' / ' + PC_N + ' arrivés', { active: st.phase === 'play' ? cur.seat : -1 });
@@ -5317,7 +5316,7 @@ defGame({
       if (glow) { c.strokeStyle = '#fff'; c.lineWidth = 7; c.beginPath(); c.arc(x, y, C * 0.5 + Math.sin(st.time * 8) * 5, 0, TAU); c.stroke(); }
       drawPawn(c, x, y, C * 0.36, SEATS[p.seat], '🐴');
     });
-    plDiceDraw(c, st, 5.5 * C, 5.5 * C, 86);
+    plDiceDraw(c, st, 7.5 * C, 7.5 * C, 96);
     if (st.mt > 0 && st.msg) say(c, st.msg, 0, 34, '#fff', { single: true, box: 'rgba(0,0,0,.7)' });
     else if (st.phase === 'play' && !cur.bot) say(c, cur.emo + ' ' + cur.name + (st.need === 'roll' ? ' : touche l’écran (dé)' : st.need === 'pick' ? ' : touche un cheval' : ''), 150, 30, '#fff', { single: true, box: 'rgba(0,0,0,.6)' });
   },
