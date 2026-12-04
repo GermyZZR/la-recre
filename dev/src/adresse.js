@@ -228,53 +228,59 @@ defGame({
 /* ---------- CORNHOLE ---------- */
 const CH_B = { x: 500, y: 300, w: 240, h: 400, hx: 500, hy: 190, hr: 42 };
 defGame({
-  id: 'cornhole', vcenter: true, noCorners: true, name: 'Cornhole', icon: '🎒', cat: 'adresse', min: 1, max: 4, target: 1, input: 'flick', fixedView: true, sling: true,
+  id: 'cornhole', noCorners: true, name: 'Cornhole', icon: '🎒', cat: 'adresse', min: 1, max: 4, target: 1, input: 'flick', fixedView: true,
   grad: ['#f39c12', '#7e5109'],
   tag: 'Le sac dans le trou !',
-  how: 'Chacun son tour, 4 sacs. Pose le doigt, tire vers le bas pour prendre de l’élan, vise et lâche : le sac vole puis glisse sur la planche. Sac dans le trou = 3 points, sur la planche = 1. Un sac peut en pousser un autre… dans le trou ! 2 manches.',
+  how: 'Chacun son tour, 4 sacs. Lance le sac d’un geste du doigt vers la planche, comme si tu le jetais : la direction du geste vise, et plus il est rapide, plus le sac va loin. Le sac vole puis glisse sur la planche. Sac dans le trou = 3 points, sur la planche = 1. Un sac peut en pousser un autre… dans le trou ! 2 manches.',
+  init(st) { st.H = stretchH(40, 2); },
+  B(st) { const H = st.H || 1000, h = Math.min(820, H * 0.46), w = Math.min(560, h * 0.62), y = 130 + h / 2; return { x: 500, y, w, h, hx: 500, hy: y - h * 0.27, hr: w * 0.16, ox: 500, oy: H - 240, bs: Math.min(118, w * 0.25) }; },
   round(st) { st.order = plOrder(st); st.ti = 0; st.turn = st.order[0]; st.n = 0; st.end = 0; st.bags = []; st.fly = null; st.fb = null; st.players.forEach((p) => (p.pts = 0)); st._bt = rnd(1.2, 2); },
   flickSeat(st) { return turnSeat(st); },
-  throwBag(st, ax, ay) { const L = Math.hypot(ax, ay) || 1, pw = clamp(L / 480, 0.15, 1.35); st.fly = { t: 0, T: 0.7, x: 500, y: 900, vx: ax / L * pw * 820 / 0.7, vy: ay / L * pw * 820 / 0.7, s: st.turn }; fx('swish'); },
-  onBoard(b) { return Math.abs(b.x - CH_B.x) < CH_B.w / 2 && Math.abs(b.y - CH_B.y) < CH_B.h / 2; },
+  reach(st) { const G = this.B(st); return (G.oy - G.hy - 120) / 0.62; }, // portée maxi : le trou est atteint vers 62 % de la vitesse maxi
+  throwBag(st, dx, dy, pw) { const G = this.B(st), L = Math.hypot(dx, dy) || 1, d = 120 + clamp(pw, 0, 1.15) * this.reach(st), T = 0.8; st.fly = { t: 0, T, x: G.ox, y: G.oy, vx: dx / L * d / T, vy: dy / L * d / T, s: st.turn }; fx('swish'); },
+  onBoard(b) { const G = this.B(E.st || {}); return Math.abs(b.x - G.x) < G.w / 2 && Math.abs(b.y - G.y) < G.h / 2; },
   score(st) { // décompte de la manche du joueur
     let v = 0; for (const b of st.bags) if (b.s === st.turn) v += b.inn ? 3 : this.onBoard(b) ? 1 : 0; return v;
   },
   update(st, dt, pr, held, taps, sticks, flicks) {
     if (!st.order || st.phase !== 'play') return;
     if (st.fb) { st.fb.t -= dt; if (st.fb.t <= 0) st.fb = null; }
-    const moving = st.bags.some((b) => b.v > 5 && !b.inn);
+    const G = this.B(st), moving = st.bags.some((b) => b.v > 5 && !b.inn);
     for (const b of st.bags) { // glissade
       if (b.inn || b.v <= 0) continue;
-      const fr = this.onBoard(b) ? 520 : 1400; b.v = Math.max(0, b.v - fr * dt); b.x += b.dx * b.v * dt; b.y += b.dy * b.v * dt;
-      if (dist(b.x, b.y, CH_B.hx, CH_B.hy) < CH_B.hr - 6 && b.v < 520) { b.inn = 1; fx('goal'); }
-      for (const o of st.bags) if (o !== b && !o.inn && dist(b.x, b.y, o.x, o.y) < 54) { const nx = (o.x - b.x) / (dist(b.x, b.y, o.x, o.y) || 1), ny = (o.y - b.y) / (dist(b.x, b.y, o.x, o.y) || 1); o.dx = nx; o.dy = ny; o.v = b.v * 0.6; b.v *= 0.35; o.x += nx * 6; o.y += ny * 6; fx('knock'); }
+      const fr = this.onBoard(b) ? 700 : 2000; b.v = Math.max(0, b.v - fr * dt); b.x += b.dx * b.v * dt; b.y += b.dy * b.v * dt;
+      if (dist(b.x, b.y, G.hx, G.hy) < G.hr - 8 && b.v < 700) { b.inn = 1; fx('goal'); }
+      for (const o of st.bags) if (o !== b && !o.inn && dist(b.x, b.y, o.x, o.y) < G.bs) { const nx = (o.x - b.x) / (dist(b.x, b.y, o.x, o.y) || 1), ny = (o.y - b.y) / (dist(b.x, b.y, o.x, o.y) || 1); o.dx = nx; o.dy = ny; o.v = b.v * 0.6; b.v *= 0.35; o.x += nx * 6; o.y += ny * 6; fx('knock'); }
     }
     if (st.fly) {
       const f = st.fly; f.t += dt; if (f.t < f.T) return;
-      const x = f.x + f.vx * f.T, y = f.y + f.vy * f.T, sp = Math.hypot(f.vx, f.vy) * 0.35;
+      const x = f.x + f.vx * f.T, y = f.y + f.vy * f.T, sp = Math.hypot(f.vx, f.vy) * 0.3;
       st.bags.push({ x, y, s: f.s, v: sp, dx: f.vx / (Math.hypot(f.vx, f.vy) || 1), dy: f.vy / (Math.hypot(f.vx, f.vy) || 1), inn: 0 }); fx('knock'); st.fly = null; st.settle = 0.9; return;
     }
     if (moving) return;
     if (st.settle > 0) { st.settle -= dt; if (st.settle > 0) return; st.n++; st._bt = rnd(0.8, 1.4); if (st.n >= 4) { const v = this.score(st), p = st.players[st.turn]; p.pts += v; st.fb = { lab: p.name + ' : +' + v, t: 1.6 }; st.n = 0; st.bags = []; st.ti++; if (st.ti >= st.order.length) { st.ti = 0; st.end++; } if (st.end >= 2) { const best = Math.max(...st.players.map((q) => q.pts)), ws = st.players.filter((q) => q.pts === best).map((q) => q.seat); win(st, ws, ws.length === 1 ? pname(st, ws[0]) + ' : ' + best + ' points !' : 'Égalité !', 2.6); return; } st.turn = st.order[st.ti]; } return; }
     const p = st.players[st.turn];
-    if (p.bot) { st._bt -= dt; if (st._bt > 0) return; const er = [0, 0.32, 0.2, 0.11][p.bot], tx = CH_B.hx + rnd(-1, 1) * er * 300, ty = CH_B.hy + 40 + rnd(-1, 1) * er * 300; const dx = tx - 500, dy = ty - 900, L = Math.hypot(dx, dy); const pw = (L / 1.25) / 820; this.throwBag(st, dx / L * pw * 480, dy / L * pw * 480); return; }
-    for (const f of flicks) { if (f.seat !== st.turn || !isFinite(f.sx)) continue; this.throwBag(st, f.sx - f.px, f.sy - f.py); return; }
+    if (p.bot) { st._bt -= dt; if (st._bt > 0) return; const er = [0, 0.3, 0.18, 0.1][p.bot], tx = G.hx + rnd(-1, 1) * er * 260, ty = G.hy + 25 + rnd(-1, 1) * er * 300, dx = tx - G.ox, dy = ty - G.oy, L = Math.hypot(dx, dy); this.throwBag(st, dx, dy, (L - 15 - 120) / this.reach(st)); return; }
+    for (const f of flicks) { if (f.seat !== st.turn || f.vy > -60) continue; this.throwBag(st, f.vx, f.vy, (Math.hypot(f.vx, f.vy) - 180) / 1320); return; }
   },
   draw(c, st) {
-    c.fillStyle = '#5fa04e'; c.fillRect(0, -(E.OY || 0), 1000, 1000 + 2 * (E.OY || 0)); c.fillStyle = 'rgba(255,255,255,.06)'; for (let i = 0; i < 1000; i += 80) c.fillRect(0, i, 1000, 40);
-    c.fillStyle = 'rgba(0,0,0,.25)'; rr(c, CH_B.x - CH_B.w / 2 + 12, CH_B.y - CH_B.h / 2 + 16, CH_B.w, CH_B.h, 12); c.fill();
-    c.fillStyle = '#d9a35b'; rr(c, CH_B.x - CH_B.w / 2, CH_B.y - CH_B.h / 2, CH_B.w, CH_B.h, 12); c.fill(); c.strokeStyle = '#8a5a2b'; c.lineWidth = 8; c.stroke();
-    c.fillStyle = '#1e3a8a'; c.fillRect(CH_B.x - CH_B.w / 2 + 30, CH_B.y - 30, CH_B.w - 60, 60);
-    c.fillStyle = '#1b1208'; c.beginPath(); c.arc(CH_B.hx, CH_B.hy, CH_B.hr, 0, TAU); c.fill();
+    const H = st.H || 1000, G = this.B(st), bs = G.bs;
+    c.fillStyle = '#5fa04e'; c.fillRect(0, 0, 1000, Math.max(1000, H)); c.fillStyle = 'rgba(255,255,255,.06)'; for (let i = 0; i < H; i += 100) c.fillRect(0, i, 1000, 50);
+    c.fillStyle = 'rgba(0,0,0,.25)'; rr(c, G.x - G.w / 2 + 16, G.y - G.h / 2 + 22, G.w, G.h, 16); c.fill();
+    c.fillStyle = '#d9a35b'; rr(c, G.x - G.w / 2, G.y - G.h / 2, G.w, G.h, 16); c.fill(); c.strokeStyle = '#8a5a2b'; c.lineWidth = 12; c.stroke();
+    c.fillStyle = '#1e3a8a'; c.fillRect(G.x - G.w / 2 + 40, G.y + G.h * 0.05, G.w - 80, G.h * 0.14);
+    c.fillStyle = '#1b1208'; c.beginPath(); c.arc(G.hx, G.hy, G.hr, 0, TAU); c.fill(); c.strokeStyle = '#6b4a20'; c.lineWidth = 6; c.stroke();
     if (!st.order) return;
-    for (const b of st.bags) { if (b.inn) continue; c.fillStyle = 'rgba(0,0,0,.3)'; rr(c, b.x - 24, b.y - 20, 54, 48, 12); c.fill(); c.fillStyle = SEATS[b.s].c; rr(c, b.x - 27, b.y - 24, 54, 48, 12); c.fill(); c.strokeStyle = 'rgba(0,0,0,.3)'; c.lineWidth = 3; c.stroke(); }
-    if (st.fly) { const f = st.fly, k = f.t / f.T, x = f.x + f.vx * f.t, y = f.y + f.vy * f.t, z = Math.sin(k * Math.PI) * 140, s = 1 + z / 300; c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.ellipse(x, y, 26, 14, 0, 0, TAU); c.fill(); c.fillStyle = SEATS[f.s].c; rr(c, x - 27 * s, y - z - 24 * s, 54 * s, 48 * s, 12); c.fill(); }
+    const bag = (x, y, s, k) => { k = k || 1; c.fillStyle = 'rgba(0,0,0,.3)'; rr(c, x - bs / 2 + 5, y - bs * 0.44 + 7, bs, bs * 0.88, 16); c.fill(); c.fillStyle = SEATS[s].c; rr(c, x - bs / 2 * k, y - bs * 0.44 * k, bs * k, bs * 0.88 * k, 16); c.fill(); c.strokeStyle = 'rgba(0,0,0,.3)'; c.lineWidth = 4; c.stroke(); c.strokeStyle = 'rgba(255,255,255,.35)'; c.setLineDash([8, 8]); rr(c, x - bs / 2 * k + 8, y - bs * 0.44 * k + 8, bs * k - 16, bs * 0.88 * k - 16, 10); c.stroke(); c.setLineDash([]); };
+    for (const b of st.bags) if (!b.inn) bag(b.x, b.y, b.s);
+    if (st.fly) { const f = st.fly, k = f.t / f.T, x = f.x + f.vx * f.t, y = f.y + f.vy * f.t, z = Math.sin(k * Math.PI) * 220; c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.ellipse(x, y, bs * 0.5, bs * 0.25, 0, 0, TAU); c.fill(); bag(x, y - z, f.s, 1 + z / 400); }
     const d = myDrag(st);
-    if (d && !st.fly) { const ax = d.sx - d.x, ay = d.sy - d.y, L = Math.hypot(ax, ay) || 1, pw = clamp(L / 480, 0.15, 1.35); c.strokeStyle = 'rgba(255,255,255,.8)'; c.setLineDash([12, 12]); c.lineWidth = 5; c.beginPath(); c.moveTo(500, 900); c.lineTo(500 + ax / L * pw * 820, 900 + ay / L * pw * 820); c.stroke(); c.setLineDash([]); }
-    const left = 4 - st.n - (st.fly ? 1 : 0); for (let i = 0; i < left; i++) { c.fillStyle = SEATS[st.players[st.turn].seat].c; rr(c, 360 + i * 70, 880, 54, 48, 12); c.fill(); }
-    scoreLine(c, st, 960, (p) => p.pts);
+    if (d && !st.fly) { c.strokeStyle = 'rgba(255,255,255,.8)'; c.lineWidth = 10; c.lineCap = 'round'; c.beginPath(); c.moveTo(d.sx, d.sy); c.lineTo(d.x, d.y); c.stroke(); }
+    if (!st.fly) bag(G.ox, G.oy, st.players[st.turn].seat);
+    const left = 3 - st.n; for (let i = 0; i < left; i++) bag(G.ox - (left - 1) * 55 + i * 110, H - 110, st.players[st.turn].seat, 0.7);
+    scoreLine(c, st, H - 40, (p) => p.pts);
     const cur = st.players[st.turn];
-    say(c, (cur.bot ? '🤖 ' : cur.emo + ' ') + cur.name + ' · sac ' + Math.min(4, st.n + 1) + '/4 · manche ' + (st.end + 1) + '/2', -470, 26, '#fff', { single: true });
+    say(c, (cur.bot ? '🤖 ' : cur.emo + ' ') + cur.name + ' · sac ' + Math.min(4, st.n + 1) + '/4 · manche ' + (st.end + 1) + '/2', G.oy - 120 - (st.H || 1000) / 2, 30, '#fff', { single: true });
     if (st.fb) say(c, st.fb.lab, 0, 46, '#ffd84a', { single: true, box: 'rgba(0,0,0,.55)' });
   },
 });
