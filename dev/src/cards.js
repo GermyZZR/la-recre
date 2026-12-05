@@ -17,21 +17,43 @@ function cNeedReveal(st) { return E.mode === 'local' && humansLocal(st) > 1; }
 function cRel(st, v, s) { const o = cOrder(st), n = o.length; const base = v >= 0 ? v : o.find((x) => !st.players[x].bot) ?? o[0]; const k = (o.indexOf(s) - o.indexOf(base) + n) % n; return n === 4 ? k : n === 3 ? [0, 1, 3][k] : [0, 2][k]; }
 const TRICK_POS = [[800, 545], [520, 420], [800, 290], [1080, 420]];
 const CARDS_LAND = { orient: 'landscape', board: [1600, 1000], layout: 'full' };
+const PIPS = { 1: [[0, 0]], 2: [[0, -1], [0, 1]], 3: [[0, -1], [0, 0], [0, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]], 7: [[-1, -1], [1, -1], [0, -0.5], [-1, 0], [1, 0], [-1, 1], [1, 1]], 8: [[-1, -1], [1, -1], [0, -0.5], [-1, 0], [1, 0], [0, 0.5], [-1, 1], [1, 1]], 9: [[-1, -1], [1, -1], [-1, -1 / 3], [1, -1 / 3], [0, 0], [-1, 1 / 3], [1, 1 / 3], [-1, 1], [1, 1]], 10: [[-1, -1], [1, -1], [0, -2 / 3], [-1, -1 / 3], [1, -1 / 3], [-1, 1 / 3], [1, 1 / 3], [0, 2 / 3], [-1, 1], [1, 1]] };
+const CARD_SUITS = '♠♥♦♣';
 function drawCardGen(c, x, y, w, h, lab, suit, red, o) {
-  o = o || {};
+  o = o || {}; lab = String(lab);
+  const R = w * 0.1, ink = red ? '#c8202f' : o.gold ? '#7a4f00' : '#16161f', std = CARD_SUITS.includes(suit), n = /^\d+$/.test(lab) ? +lab : lab === 'A' || lab === '1' ? 1 : 0;
   c.save(); if (o.dim) c.globalAlpha = 0.45;
-  c.shadowColor = 'rgba(0,0,0,.35)'; c.shadowBlur = 8;
-  const g = c.createLinearGradient(x, y, x, y + h); g.addColorStop(0, o.gold ? '#fff4d1' : '#fffefa'); g.addColorStop(1, o.gold ? '#f3d98a' : '#f1ece0');
-  c.fillStyle = g; rr(c, x, y, w, h, w * 0.12); c.fill(); c.shadowBlur = 0;
-  if (o.hi) { c.strokeStyle = '#ffd84a'; c.lineWidth = 6; rr(c, x, y, w, h, w * 0.12); c.stroke(); }
-  if (o.sel) { c.strokeStyle = '#3fd68a'; c.lineWidth = 8; rr(c, x, y, w, h, w * 0.12); c.stroke(); }
-  c.fillStyle = red ? '#d62d3a' : o.gold ? '#8a5a00' : '#1b1b2a'; c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.font = `900 ${w * (lab.length > 2 ? 0.3 : 0.4)}px ${FONT}`; c.fillText(lab, x + w / 2, y + h * 0.36);
-  c.font = `${w * 0.42}px ${FONT}`; c.fillText(suit, x + w / 2, y + h * 0.72);
-  c.font = `900 ${w * 0.2}px ${FONT}`; c.fillText(lab, x + w * 0.18, y + h * 0.12);
+  // carte : ombre portée douce, papier légèrement nacré, liseré
+  c.shadowColor = 'rgba(0,0,0,.38)'; c.shadowBlur = w * 0.09; c.shadowOffsetY = w * 0.035;
+  const g = c.createLinearGradient(x, y, x + w * 0.4, y + h); g.addColorStop(0, o.gold ? '#fff6d8' : '#ffffff'); g.addColorStop(1, o.gold ? '#f0d48a' : '#f2eee6');
+  c.fillStyle = g; rr(c, x, y, w, h, R); c.fill(); c.shadowBlur = 0; c.shadowOffsetY = 0;
+  c.strokeStyle = 'rgba(0,0,0,.18)'; c.lineWidth = Math.max(1, w * 0.012); rr(c, x + 0.5, y + 0.5, w - 1, h - 1, R); c.stroke();
+  c.fillStyle = ink; c.textAlign = 'center'; c.textBaseline = 'middle';
+  // index dans les coins (en haut à gauche, et retourné en bas à droite)
+  const fi = w * (lab.length > 2 ? 0.17 : 0.22), corner = () => { c.font = `900 ${fi}px ${FONT}`; c.fillText(lab, x + w * 0.15, y + h * 0.1); if (suit) { c.font = `${w * 0.17}px ${FONT}`; c.fillText(suit, x + w * 0.15, y + h * 0.1 + fi * 0.95); } };
+  corner(); if (w >= 70) { c.save(); c.translate(x + w / 2, y + h / 2); c.rotate(Math.PI); c.translate(-(x + w / 2), -(y + h / 2)); corner(); c.restore(); }
+  const cx = x + w / 2, cy = y + h / 2;
+  if (std && n >= 2 && n <= 10 && w >= 80) { // vraies dispositions de points
+    c.font = `${w * 0.17}px ${FONT}`; for (const [a, b] of PIPS[n]) { c.save(); c.translate(cx + a * w * 0.17, cy + b * h * 0.29); if (b > 0.01) c.rotate(Math.PI); c.fillText(suit, 0, 0); c.restore(); }
+  } else if (std && n === 1) { c.font = `${w * 0.5}px ${FONT}`; c.fillText(suit, cx, cy + h * 0.02); }
+  else if (std && /^(V|D|R|J|Q|K)$/.test(lab)) { // figure : cadre coloré, lettre et symbole
+    const fx = x + w * 0.2, fy = y + h * 0.18, fw = w * 0.6, fh = h * 0.64, fg = c.createLinearGradient(fx, fy, fx, fy + fh); fg.addColorStop(0, red ? '#fde3e3' : '#e3e8fd'); fg.addColorStop(1, red ? '#f6c1c4' : '#c5cdf5');
+    c.fillStyle = fg; rr(c, fx, fy, fw, fh, w * 0.05); c.fill(); c.strokeStyle = ink; c.lineWidth = Math.max(1.5, w * 0.018); c.stroke();
+    c.fillStyle = '#e0b030'; c.beginPath(); const cw = fw * 0.5, ccx = cx, ccy = fy + fh * 0.2; c.moveTo(ccx - cw / 2, ccy + fh * 0.08); for (let k = 0; k <= 4; k++) c.lineTo(ccx - cw / 2 + (cw * k) / 4, ccy - (k % 2 ? 0 : fh * 0.08)); c.lineTo(ccx + cw / 2, ccy + fh * 0.08); c.closePath(); c.fill();
+    c.fillStyle = ink; c.font = `900 ${w * 0.34}px ${FONT}`; c.fillText(lab, cx, cy + h * 0.03); c.font = `${w * 0.2}px ${FONT}`; c.fillText(suit, cx, cy + h * 0.24);
+  } else { c.font = `900 ${w * (lab.length > 2 ? 0.3 : 0.4)}px ${FONT}`; c.fillText(lab, cx, y + h * 0.42); if (suit) { c.font = `${w * 0.36}px ${FONT}`; c.fillText(suit, cx, y + h * 0.72); } }
+  if (o.hi) { c.strokeStyle = '#ffc928'; c.lineWidth = 6; c.shadowColor = '#ffd84a'; c.shadowBlur = 14; rr(c, x, y, w, h, R); c.stroke(); c.shadowBlur = 0; }
+  if (o.sel) { c.strokeStyle = '#2fd17f'; c.lineWidth = 8; rr(c, x, y, w, h, R); c.stroke(); }
   c.restore();
 }
-function drawBackGen(c, x, y, w, h) { const g = c.createLinearGradient(x, y, x + w, y + h); g.addColorStop(0, '#5b4cff'); g.addColorStop(1, '#2b1fa8'); c.fillStyle = g; rr(c, x, y, w, h, w * 0.12); c.fill(); c.strokeStyle = 'rgba(255,255,255,.4)'; c.lineWidth = 3; rr(c, x + 6, y + 6, w - 12, h - 12, w * 0.08); c.stroke(); }
+function drawBackGen(c, x, y, w, h) {
+  const R = w * 0.1; c.save(); c.shadowColor = 'rgba(0,0,0,.35)'; c.shadowBlur = w * 0.08; c.shadowOffsetY = w * 0.03; c.fillStyle = '#fff'; rr(c, x, y, w, h, R); c.fill(); c.restore();
+  c.save(); rr(c, x + w * 0.06, y + w * 0.06, w - w * 0.12, h - w * 0.12, R * 0.6); c.clip();
+  const g = c.createLinearGradient(x, y, x + w, y + h); g.addColorStop(0, '#2c4fd6'); g.addColorStop(1, '#1a2b8a'); c.fillStyle = g; c.fillRect(x, y, w, h);
+  c.strokeStyle = 'rgba(255,255,255,.22)'; c.lineWidth = Math.max(1, w * 0.012); const s = w * 0.14; for (let k = -h; k < w + h; k += s) { c.beginPath(); c.moveTo(x + k, y); c.lineTo(x + k + h, y + h); c.moveTo(x + k, y + h); c.lineTo(x + k + h, y); c.stroke(); }
+  c.fillStyle = 'rgba(255,255,255,.92)'; c.beginPath(); c.moveTo(x + w / 2, y + h / 2 - h * 0.13); c.lineTo(x + w / 2 + w * 0.15, y + h / 2); c.lineTo(x + w / 2, y + h / 2 + h * 0.13); c.lineTo(x + w / 2 - w * 0.15, y + h / 2); c.closePath(); c.fill(); c.fillStyle = '#2c4fd6'; c.beginPath(); c.arc(x + w / 2, y + h / 2, w * 0.05, 0, TAU); c.fill();
+  c.restore(); c.strokeStyle = 'rgba(0,0,0,.18)'; c.lineWidth = 1; rr(c, x + 0.5, y + 0.5, w - 1, h - 1, R); c.stroke();
+}
 function cHandRects(n, maxRow) {
   maxRow = maxRow || 13; const rows = Math.ceil(n / maxRow), out = [], w = 128, h = 178;
   for (let i = 0; i < n; i++) {

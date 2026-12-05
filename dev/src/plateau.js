@@ -5,14 +5,18 @@ function plOrder(st) { return PL_ORDER.filter((s) => st.players[s]); }
 function plCur(st) { return st.players[st.turn]; }
 function plNext(st) { const o = plOrder(st); st.turn = o[(o.indexOf(st.turn) + 1) % o.length]; }
 // dé dessiné
-function drawDie(c, x, y, s, v, spin) {
-  c.save(); c.translate(x, y); if (spin) c.rotate(spin);
-  c.fillStyle = '#fffdf7'; c.shadowColor = 'rgba(0,0,0,.4)'; c.shadowBlur = 16; rr(c, -s / 2, -s / 2, s, s, s * 0.18); c.fill(); c.shadowBlur = 0;
-  c.fillStyle = '#1b1b2a';
+function dieFace(c, s, v, o) { // dé réaliste : biseau, reflet, points creusés
+  o = o || {}; const r = s * 0.2;
+  c.fillStyle = 'rgba(0,0,0,.32)'; rr(c, -s / 2 + s * 0.04, -s / 2 + s * 0.08, s, s, r); c.fill();
+  const g = c.createLinearGradient(-s / 2, -s / 2, s / 2, s / 2); g.addColorStop(0, o.lock ? '#e3eaf5' : '#ffffff'); g.addColorStop(1, o.lock ? '#aebbd0' : '#d9d5cc'); c.fillStyle = g; rr(c, -s / 2, -s / 2, s, s, r); c.fill();
+  const g2 = c.createLinearGradient(0, -s / 2, 0, s / 2); g2.addColorStop(0, 'rgba(255,255,255,.95)'); g2.addColorStop(0.5, 'rgba(255,255,255,0)'); c.fillStyle = g2; rr(c, -s / 2 + s * 0.08, -s / 2 + s * 0.06, s - s * 0.16, s * 0.4, r * 0.7); c.fill();
+  c.strokeStyle = 'rgba(0,0,0,.25)'; c.lineWidth = Math.max(1, s * 0.02); rr(c, -s / 2, -s / 2, s, s, r); c.stroke();
+  if (o.sel) { c.strokeStyle = '#ffcf3d'; c.lineWidth = s * 0.08; rr(c, -s / 2, -s / 2, s, s, r); c.stroke(); }
   const P = { 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]] }[v] || [];
-  for (const [a, b] of P) { c.beginPath(); c.arc(a * s * 0.26, b * s * 0.26, s * 0.09, 0, TAU); c.fill(); }
-  c.restore();
+  const red = o.red && (v === 1 || v === 5), pr = s * (v === 1 ? 0.12 : 0.085);
+  for (const [a, b] of P) { const px = a * s * 0.26, py = b * s * 0.26, pg = c.createRadialGradient(px - pr * 0.3, py - pr * 0.3, pr * 0.1, px, py, pr); pg.addColorStop(0, red ? '#ff5a5a' : '#3a3a4a'); pg.addColorStop(1, red ? '#a01818' : '#08080f'); c.fillStyle = pg; c.beginPath(); c.arc(px, py, pr, 0, TAU); c.fill(); c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = Math.max(0.8, s * 0.012); c.beginPath(); c.arc(px, py, pr, 0.2, 1.6); c.stroke(); }
 }
+function drawDie(c, x, y, s, v, spin) { c.save(); c.translate(x, y); if (spin) c.rotate(spin); dieFace(c, s, v); c.restore(); }
 // pion
 function drawPawn(c, x, y, r, col, emo) {
   c.fillStyle = 'rgba(0,0,0,.3)'; c.beginPath(); c.ellipse(x + 3, y + r * 0.7, r * 0.9, r * 0.35, 0, 0, TAU); c.fill();

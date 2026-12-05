@@ -131,7 +131,7 @@ defGame({
     c.fillStyle = p.hitT > 0 ? 'rgba(255,80,80,.25)' : 'rgba(0,0,0,.45)'; rr(c, x - 6, y - 6, w + 12, h + 12, 10); c.fill();
     c.strokeStyle = SEATS[p.seat].c; c.lineWidth = v.small ? 3 : 5; rr(c, x - 6, y - 6, w + 12, h + 12, 10); c.stroke();
     if (!v.small) { c.strokeStyle = 'rgba(255,255,255,.05)'; c.lineWidth = 1; for (let i = 1; i < TT_W; i++) { c.beginPath(); c.moveTo(x + i * cs, y); c.lineTo(x + i * cs, y + h); c.stroke(); } }
-    const cell = (cx, cy, col, a) => { if (cy < 0) return; c.globalAlpha = a || 1; c.fillStyle = col; c.fillRect(x + cx * cs + 1, y + cy * cs + 1, cs - 2, cs - 2); if (!v.small) { c.fillStyle = 'rgba(255,255,255,.25)'; c.fillRect(x + cx * cs + 1, y + cy * cs + 1, cs - 2, cs * 0.18); } c.globalAlpha = 1; };
+    const cell = (cx, cy, col, a) => { if (cy < 0) return; c.globalAlpha = a || 1; c.fillStyle = col; c.fillRect(x + cx * cs + 1, y + cy * cs + 1, cs - 2, cs - 2); if (!v.small) { const X = x + cx * cs + 1, Y = y + cy * cs + 1, S = cs - 2, b = cs * 0.14; c.fillStyle = 'rgba(255,255,255,.38)'; c.beginPath(); c.moveTo(X, Y); c.lineTo(X + S, Y); c.lineTo(X + S - b, Y + b); c.lineTo(X + b, Y + b); c.lineTo(X + b, Y + S - b); c.lineTo(X, Y + S); c.fill(); c.fillStyle = 'rgba(0,0,0,.28)'; c.beginPath(); c.moveTo(X + S, Y); c.lineTo(X + S, Y + S); c.lineTo(X, Y + S); c.lineTo(X + b, Y + S - b); c.lineTo(X + S - b, Y + S - b); c.lineTo(X + S - b, Y + b); c.fill(); } c.globalAlpha = 1; }; // bloc biseauté
     for (let i = 0; i < TT_W * TT_H; i++) { const k = p.b[i]; if (k) cell(i % TT_W, (i / TT_W) | 0, k === 8 ? '#7d7d8c' : TT_P[TT_K[k - 1]][1]); }
     if (p.alive && p.k) {
       const col = TT_P[p.k][1]; if (!v.small) { const gy = this.ghost(p); for (const [cx, cy] of ttCells(p.k, p.r)) cell(p.x + cx, gy + cy, col, 0.22); }
@@ -419,15 +419,7 @@ function f5Score(vals, strict) { // strict : tous les dés doivent rapporter (si
   }
   return strict && bad ? -1 : pts;
 }
-function drawDie5(c, x, y, s, v, o) {
-  o = o || {}; c.save(); c.translate(x, y); c.rotate(o.a || 0);
-  c.fillStyle = 'rgba(0,0,0,.3)'; rr(c, -s / 2 + 4, -s / 2 + 7, s, s, s * 0.2); c.fill();
-  c.fillStyle = o.lock ? '#cfd8e6' : '#fff'; rr(c, -s / 2, -s / 2, s, s, s * 0.2); c.fill();
-  if (o.sel) { c.strokeStyle = '#ffcf3d'; c.lineWidth = 9; rr(c, -s / 2, -s / 2, s, s, s * 0.2); c.stroke(); }
-  const P = { 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]] }[v];
-  c.fillStyle = v === 1 || v === 5 ? '#d62f2f' : '#1d1d2a'; for (const [a, b] of P) { c.beginPath(); c.arc(a * s * 0.26, b * s * 0.26, s * 0.09, 0, TAU); c.fill(); }
-  c.restore();
-}
+function drawDie5(c, x, y, s, v, o) { o = o || {}; c.save(); c.translate(x, y); c.rotate(o.a || 0); dieFace(c, s, v, { lock: o.lock, sel: o.sel, red: true }); c.restore(); }
 defGame({
   id: 'cinqmille', name: 'Le 5000', icon: '🎲', cat: 'plateau', min: 1, max: 4, target: 1e9, input: 'tap', fixedView: true, noCorners: true,
   grad: ['#e44d26', '#5a1a0a'],

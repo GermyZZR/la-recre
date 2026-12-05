@@ -191,10 +191,10 @@ defGame({
     bandPanels(c, st, (p) => p.seat === 0 ? '♔ Blancs' : '♚ Noirs', { active: st.phase === 'play' ? this.mover(st).seat : -1 });
     const pos = this.pos(st), cur = this.mover(st), mine = st.phase === 'play' && !cur.bot;
     const L = mine ? chLegal(pos) : [], king = st.check ? chKing(st.b, st.w) : -1;
-    c.fillStyle = '#0d1219'; rr(c, CH_O - 14, CH_O - 14, 8 * CH_S + 28, 8 * CH_S + 28, 14); c.fill();
+    { const fr = c.createLinearGradient(0, CH_O - 40, 0, CH_O + 8 * CH_S + 40); fr.addColorStop(0, '#5c3a1e'); fr.addColorStop(1, '#2e1c0e'); c.shadowColor = 'rgba(0,0,0,.6)'; c.shadowBlur = 30; c.shadowOffsetY = 12; c.fillStyle = fr; rr(c, CH_O - 44, CH_O - 44, 8 * CH_S + 88, 8 * CH_S + 88, 18); c.fill(); c.shadowBlur = 0; c.shadowOffsetY = 0; c.strokeStyle = 'rgba(255,220,160,.35)'; c.lineWidth = 3; rr(c, CH_O - 6, CH_O - 6, 8 * CH_S + 12, 8 * CH_S + 12, 4); c.stroke(); }
     for (let r = 0; r < 8; r++) for (let k = 0; k < 8; k++) {
       const i = r * 8 + k, x = CH_O + k * CH_S, y = CH_O + r * CH_S;
-      c.fillStyle = (r + k) % 2 ? '#7d94a8' : '#e9eef2'; c.fillRect(x, y, CH_S, CH_S);
+      { const dk = (r + k) % 2, wg = c.createLinearGradient(x, y, x + CH_S, y + CH_S); wg.addColorStop(0, dk ? '#b07a4a' : '#f3dcb2'); wg.addColorStop(1, dk ? '#93603a' : '#e5c894'); c.fillStyle = wg; c.fillRect(x, y, CH_S, CH_S); c.strokeStyle = dk ? 'rgba(70,35,10,.16)' : 'rgba(150,100,50,.13)'; c.lineWidth = 1.5; for (let q = 1; q < 4; q++) { c.beginPath(); c.moveTo(x + 3, y + (CH_S * q) / 4 + ((k * 7 + q * 5) % 9) - 4); c.bezierCurveTo(x + CH_S * 0.35, y + (CH_S * q) / 4 + 6, x + CH_S * 0.65, y + (CH_S * q) / 4 - 6, x + CH_S - 3, y + (CH_S * q) / 4 + ((r * 5 + q * 3) % 9) - 4); c.stroke(); } }
       if (st.last && st.last.includes(i)) { c.fillStyle = 'rgba(255,216,74,.38)'; c.fillRect(x, y, CH_S, CH_S); }
       if (i === king) { const g = c.createRadialGradient(x + 50, y + 50, 8, x + 50, y + 50, 62); g.addColorStop(0, 'rgba(255,40,40,.9)'); g.addColorStop(1, 'rgba(255,40,40,0)'); c.fillStyle = g; c.fillRect(x, y, CH_S, CH_S); }
       if (i === st.sel) { c.fillStyle = 'rgba(80,200,255,.45)'; c.fillRect(x, y, CH_S, CH_S); }
@@ -205,8 +205,8 @@ defGame({
       }
     }
     // coordonnées
-    c.font = `700 18px ${FONT}`; c.fillStyle = 'rgba(255,255,255,.45)'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    for (let k = 0; k < 8; k++) { c.fillText('abcdefgh'[k], CH_O + k * CH_S + 50, CH_O + 8 * CH_S + 28); c.fillText(String(8 - k), CH_O - 28, CH_O + k * CH_S + 50); }
+    c.font = `800 18px ${FONT}`; c.fillStyle = 'rgba(255,225,180,.75)'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    for (let k = 0; k < 8; k++) { c.fillText('abcdefgh'[k], CH_O + k * CH_S + 50, CH_O + 8 * CH_S + 24); c.fillText(String(8 - k), CH_O - 24, CH_O + k * CH_S + 50); }
     // pièces
     for (let i = 0; i < 64; i++) { const p = st.b[i]; if (p) chPiece(c, p, CH_O + (i & 7) * CH_S + 50, CH_O + (i >> 3) * CH_S + 52, 84); }
     // pièces prises
@@ -231,7 +231,7 @@ function chPiece(c, p, x, y, size) {
   const w = chW(p);
   c.save(); c.font = `${size}px "Segoe UI Symbol","Noto Sans Symbols 2","DejaVu Sans",serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
   const g = CH_GLYPH[p.toLowerCase()] + '︎';
-  c.lineJoin = 'round'; c.lineWidth = size * 0.09; c.strokeStyle = w ? '#1b1f27' : '#f2f2f2'; c.strokeText(g, x, y);
-  c.fillStyle = w ? '#fbfbf7' : '#1b1f27'; c.fillText(g, x, y);
+  c.lineJoin = 'round'; c.shadowColor = 'rgba(0,0,0,.45)'; c.shadowBlur = size * 0.08; c.shadowOffsetY = size * 0.05; c.lineWidth = size * 0.09; c.strokeStyle = w ? '#1b1f27' : '#d9d4c6'; c.strokeText(g, x, y); c.shadowBlur = 0; c.shadowOffsetY = 0;
+  const gr = c.createLinearGradient(x, y - size / 2, x, y + size / 2); if (w) { gr.addColorStop(0, '#ffffff'); gr.addColorStop(1, '#e4dcc8'); } else { gr.addColorStop(0, '#4a4f5c'); gr.addColorStop(1, '#101218'); } c.fillStyle = gr; c.fillText(g, x, y);
   c.restore();
 }

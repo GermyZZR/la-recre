@@ -591,11 +591,13 @@ defGame({
   },
   draw(c, st) {
     c.fillStyle = '#3a2414'; c.fillRect(0, -(E.OY || 0), 1000, 1000 + 2 * (E.OY || 0));
+    { const fr = c.createLinearGradient(0, DM_O - 30, 0, DM_O + 8 * DM_S + 30); fr.addColorStop(0, '#6b3f1f'); fr.addColorStop(1, '#3e2210'); c.shadowColor = 'rgba(0,0,0,.6)'; c.shadowBlur = 30; c.shadowOffsetY = 12; c.fillStyle = fr; rr(c, DM_O - 26, DM_O - 26, 8 * DM_S + 52, 8 * DM_S + 52, 18); c.fill(); c.shadowBlur = 0; c.shadowOffsetY = 0; c.strokeStyle = 'rgba(255,220,160,.35)'; c.lineWidth = 3; rr(c, DM_O - 20, DM_O - 20, 8 * DM_S + 40, 8 * DM_S + 40, 14); c.stroke(); }
     bandPanels(c, st, (p) => p.seat === 0 ? 'Pions du bas' : 'Pions du haut', { active: st.phase === 'play' && st.players[st.turn] ? st.players[st.turn].seat : -1 });
     if (!st.b) return;
     const L = st.phase === 'play' && !st.players[st.turn].bot ? this.legal(st) : [];
     for (let r = 0; r < 8; r++) for (let k = 0; k < 8; k++) {
-      const i = r * 8 + k; c.fillStyle = (r + k) % 2 ? '#8a5a34' : '#f0dcb4'; c.fillRect(DM_O + k * DM_S, DM_O + r * DM_S, DM_S, DM_S);
+      const i = r * 8 + k, X = DM_O + k * DM_S, Y = DM_O + r * DM_S, dk = (r + k) % 2, wg = c.createLinearGradient(X, Y, X + DM_S, Y + DM_S); wg.addColorStop(0, dk ? '#93603a' : '#f4e2bd'); wg.addColorStop(1, dk ? '#7a4c2b' : '#e6cfa1'); c.fillStyle = wg; c.fillRect(X, Y, DM_S, DM_S);
+      c.strokeStyle = dk ? 'rgba(60,30,10,.18)' : 'rgba(150,110,60,.15)'; c.lineWidth = 1.5; for (let q = 1; q < 4; q++) { c.beginPath(); c.moveTo(X + 4, Y + (DM_S * q) / 4 + ((k * 7 + q * 5) % 9) - 4); c.bezierCurveTo(X + DM_S * 0.3, Y + (DM_S * q) / 4 + 6, X + DM_S * 0.7, Y + (DM_S * q) / 4 - 6, X + DM_S - 4, Y + (DM_S * q) / 4 + ((r * 5 + q * 3) % 9) - 4); c.stroke(); }
       if (st.last && st.last.includes(i)) { c.fillStyle = 'rgba(255,216,74,.3)'; c.fillRect(DM_O + k * DM_S, DM_O + r * DM_S, DM_S, DM_S); }
       if (L.some((q) => q.f === i) && st.sel < 0) { c.strokeStyle = 'rgba(255,255,255,.5)'; c.lineWidth = 4; c.strokeRect(DM_O + k * DM_S + 4, DM_O + r * DM_S + 4, DM_S - 8, DM_S - 8); }
       if (st.sel >= 0 && L.some((q) => q.f === st.sel && q.t === i)) { c.fillStyle = 'rgba(255,216,74,.7)'; c.beginPath(); c.arc(DM_O + (k + 0.5) * DM_S, DM_O + (r + 0.5) * DM_S, 18, 0, TAU); c.fill(); }
@@ -603,9 +605,7 @@ defGame({
     for (let i = 0; i < 64; i++) {
       const v = st.b[i]; if (v < 0) continue;
       const x = DM_O + ((i & 7) + 0.5) * DM_S, y = DM_O + ((i >> 3) + 0.5) * DM_S, seat = st.players[v >> 1].seat;
-      c.fillStyle = 'rgba(0,0,0,.35)'; c.beginPath(); c.arc(x + 3, y + 6, 38, 0, TAU); c.fill();
-      c.fillStyle = SEATS[seat].c; c.beginPath(); c.arc(x, y, 38, 0, TAU); c.fill();
-      c.strokeStyle = SEATS[seat].d; c.lineWidth = 6; c.beginPath(); c.arc(x, y, 26, 0, TAU); c.stroke();
+      token3d(c, x, y, 38, SEATS[seat].c, SEATS[seat].d); if (v & 1) { c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.arc(x, y - 6, 30, 0, TAU); c.fill(); token3d(c, x, y - 8, 36, SEATS[seat].c, SEATS[seat].d); }
       if (i === st.sel) { c.strokeStyle = '#fff'; c.lineWidth = 7; c.beginPath(); c.arc(x, y, 42, 0, TAU); c.stroke(); }
       if (v & 1) emoji(c, '👑', x, y, 40);
     }
@@ -697,15 +697,8 @@ defGame({
 
 /* ---------- 24. 8 AMÉRICAIN ---------- */
 const CR = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'V', 'D', 'R'], CS = ['♠', '♥', '♦', '♣'];
-function drawCardFace(c, x, y, w, h, card, hi) {
-  c.fillStyle = '#fffdf7'; c.shadowColor = 'rgba(0,0,0,.35)'; c.shadowBlur = 10; rr(c, x, y, w, h, 14); c.fill(); c.shadowBlur = 0;
-  if (hi) { c.strokeStyle = '#ffd84a'; c.lineWidth = 6; rr(c, x, y, w, h, 14); c.stroke(); }
-  const s = Math.floor(card / 13), red = s === 1 || s === 2; c.fillStyle = red ? '#d62d3a' : '#1b1b2a';
-  c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.font = `900 ${w * 0.42}px ${FONT}`; c.fillText(CR[card % 13], x + w / 2, y + h * 0.38);
-  c.font = `${w * 0.42}px ${FONT}`; c.fillText(CS[s], x + w / 2, y + h * 0.74);
-}
-function drawCardBack(c, x, y, w, h) { const g = c.createLinearGradient(x, y, x + w, y + h); g.addColorStop(0, '#5b4cff'); g.addColorStop(1, '#2b1fa8'); c.fillStyle = g; rr(c, x, y, w, h, 14); c.fill(); c.strokeStyle = 'rgba(255,255,255,.4)'; c.lineWidth = 3; rr(c, x + 7, y + 7, w - 14, h - 14, 9); c.stroke(); }
+function drawCardFace(c, x, y, w, h, card, hi) { const su = Math.floor(card / 13); drawCardGen(c, x, y, w, h, CR[card % 13], CS[su], su === 1 || su === 2, { hi }); }
+function drawCardBack(c, x, y, w, h) { drawBackGen(c, x, y, w, h); }
 function handRects(n) {
   const M = 11, rows = Math.ceil(n / M), w = 128, h = 178, out = [];
   for (let i = 0; i < n; i++) {
@@ -970,7 +963,8 @@ defGame({
     const H = st.H || 1000;
     for (const q of st.br) if (q.hp > 0) {
       const g = c.createLinearGradient(q.x, q.y, q.x, q.y + 46); g.addColorStop(0, q.hp > 1 ? '#e8e8f0' : '#e0b24a'); g.addColorStop(1, q.hp > 1 ? '#8a8fa3' : '#a8432f');
-      c.fillStyle = g; rr(c, q.x + 2, q.y + 2, 44, 44, 8); c.fill();
+      c.fillStyle = 'rgba(0,0,0,.3)'; rr(c, q.x + 4, q.y + 6, 44, 44, 8); c.fill(); c.fillStyle = g; rr(c, q.x + 2, q.y + 2, 44, 44, 8); c.fill();
+      c.fillStyle = 'rgba(255,255,255,.35)'; rr(c, q.x + 6, q.y + 5, 36, 10, 5); c.fill(); c.strokeStyle = 'rgba(0,0,0,.3)'; c.lineWidth = 2; rr(c, q.x + 2, q.y + 2, 44, 44, 8); c.stroke();
     }
     const owner = [null, null, null, null]; for (const p of st.players) owner[p.seat] = p;
     for (let s = 0; s < 4; s++) {

@@ -2,11 +2,25 @@
 /* ===== Les mini-jeux ===== */
 function bgGrad(c, a, b) {
   const g = c.createRadialGradient(500, 420, 80, 500, 500, 760);
-  g.addColorStop(0, a); g.addColorStop(1, b); c.fillStyle = g; const o = E.inDraw ? E.OY || 0 : 0; c.fillRect(0, -o, Math.max(1000, E.BW || 1000), Math.max(1000, E.BH || 1000));
+  g.addColorStop(0, a); g.addColorStop(1, b); c.fillStyle = g; const o = E.inDraw ? E.OY || 0 : 0, W = Math.max(1000, E.BW || 1000), H = Math.max(1000, E.BH || 1000); c.fillRect(0, -o, W, H);
+  // lumière douce en haut et vignette sur les bords : plus de profondeur
+  const l = c.createRadialGradient(W / 2, -o + H * 0.15, 20, W / 2, -o + H * 0.15, W * 0.8); l.addColorStop(0, 'rgba(255,255,255,.10)'); l.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = l; c.fillRect(0, -o, W, H);
+  const v = c.createRadialGradient(W / 2, -o + H / 2, Math.min(W, H) * 0.45, W / 2, -o + H / 2, Math.max(W, H) * 0.8); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.28)'); c.fillStyle = v; c.fillRect(0, -o, W, H);
 }
 function emoji(c, e, x, y, size, rot) {
   c.save(); c.translate(x, y); c.rotate(rot === undefined ? -E.V.rot : rot);
-  c.font = `${size}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(e, 0, size * 0.04); c.restore();
+  c.font = `${size}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle';
+  if (size >= 34 && !E.noEmoShadow) { c.shadowColor = 'rgba(0,0,0,.28)'; c.shadowBlur = size * 0.08; c.shadowOffsetY = size * 0.04; } // légère ombre portée : les sprites « posent » sur la scène
+  c.fillText(e, 0, size * 0.04); c.restore();
+}
+function token3d(c, x, y, r, col, dark, o) { // pion brillant : ombre, biseau, reflet, stries
+  o = o || {};
+  c.fillStyle = 'rgba(0,0,0,.35)'; c.beginPath(); c.ellipse(x + r * 0.08, y + r * 0.16, r, r * 0.95, 0, 0, TAU); c.fill();
+  const g = c.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r); g.addColorStop(0, o.light || '#ffffff'); g.addColorStop(0.18, col); g.addColorStop(0.85, dark); g.addColorStop(1, dark);
+  c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
+  c.strokeStyle = 'rgba(0,0,0,.28)'; c.lineWidth = Math.max(1.5, r * 0.06); c.stroke();
+  if (o.ridges !== false) { c.strokeStyle = 'rgba(0,0,0,.16)'; c.lineWidth = Math.max(1, r * 0.05); for (const k of [0.72, 0.5]) { c.beginPath(); c.arc(x, y, r * k, 0, TAU); c.stroke(); } c.strokeStyle = 'rgba(255,255,255,.22)'; c.beginPath(); c.arc(x - r * 0.02, y - r * 0.03, r * 0.72, Math.PI * 1.05, Math.PI * 1.7); c.stroke(); }
+  c.fillStyle = 'rgba(255,255,255,.35)'; c.beginPath(); c.ellipse(x - r * 0.32, y - r * 0.42, r * 0.32, r * 0.16, -0.6, 0, TAU); c.fill();
 }
 function viewRot(seat) { // rotation pour qu'un élément "regarde" son joueur
   return E.mode === 'local' ? CORNER_ROT[seat] : -E.V.rot;
@@ -563,18 +577,17 @@ defGame({
       }
       say(c, (cur.bot ? '🤖 ' : cur.emo + ' ') + cur.name + ', à toi !', -430, 40, tc, { single: true });
     }
-    if (st.fall) { c.fillStyle = tc; c.beginPath(); c.arc(x0 + (st.fall.c + 0.5) * cs, y0 + (st.fall.y + 0.5) * cs, cs * 0.4, 0, TAU); c.fill(); }
+    if (st.fall) token3d(c, x0 + (st.fall.c + 0.5) * cs, y0 + (st.fall.y + 0.5) * cs, cs * 0.39, tc, SEATS[st.fall.s].d);
+    for (let r = 0; r < R; r++) for (let k = 0; k < C; k++) { // pions vus à travers les trous
+      const v = st.g[r * C + k]; if (v < 0) continue; token3d(c, x0 + (k + 0.5) * cs, y0 + (r + 0.5) * cs, cs * 0.39, SEATS[v].c, SEATS[v].d);
+    }
     c.save();
     c.beginPath(); rr(c, x0 - 14, y0 - 10, w + 28, h + 24, 28);
     for (let r = 0; r < R; r++) for (let k = 0; k < C; k++) { c.moveTo(x0 + (k + 0.5) * cs + cs * 0.4, y0 + (r + 0.5) * cs); c.arc(x0 + (k + 0.5) * cs, y0 + (r + 0.5) * cs, cs * 0.4, 0, TAU); }
-    c.fillStyle = '#2f5bff'; c.fill('evenodd'); c.restore();
-    for (let r = 0; r < R; r++) for (let k = 0; k < C; k++) {
-      const v = st.g[r * C + k]; if (v < 0) continue;
-      const x = x0 + (k + 0.5) * cs, y = y0 + (r + 0.5) * cs;
-      const gr = c.createRadialGradient(x - cs * 0.12, y - cs * 0.12, 2, x, y, cs * 0.4);
-      gr.addColorStop(0, '#fff'); gr.addColorStop(0.25, SEATS[v].c); gr.addColorStop(1, SEATS[v].d);
-      c.fillStyle = gr; c.beginPath(); c.arc(x, y, cs * 0.38, 0, TAU); c.fill();
-    }
+    c.shadowColor = 'rgba(0,0,0,.5)'; c.shadowBlur = 24; c.shadowOffsetY = 10;
+    const bg = c.createLinearGradient(0, y0, 0, y0 + h); bg.addColorStop(0, '#4d76ff'); bg.addColorStop(1, '#1f3fc2'); c.fillStyle = bg; c.fill('evenodd'); c.shadowBlur = 0; c.shadowOffsetY = 0; c.restore();
+    for (let r = 0; r < R; r++) for (let k = 0; k < C; k++) { const x = x0 + (k + 0.5) * cs, y = y0 + (r + 0.5) * cs; c.strokeStyle = 'rgba(0,0,30,.45)'; c.lineWidth = cs * 0.06; c.beginPath(); c.arc(x, y, cs * 0.42, Math.PI * 1.1, Math.PI * 1.9); c.stroke(); c.strokeStyle = 'rgba(255,255,255,.35)'; c.beginPath(); c.arc(x, y, cs * 0.42, Math.PI * 0.1, Math.PI * 0.9); c.stroke(); }
+    c.strokeStyle = 'rgba(255,255,255,.3)'; c.lineWidth = 4; rr(c, x0 - 12, y0 - 8, w + 24, h + 20, 26); c.stroke();
     if (st.wl) for (const [k, r] of st.wl) { c.strokeStyle = '#fff'; c.lineWidth = 8; c.beginPath(); c.arc(x0 + (k + 0.5) * cs, y0 + (r + 0.5) * cs, cs * 0.3, 0, TAU); c.stroke(); }
   },
 });
@@ -706,13 +719,15 @@ defGame({
     st.cards.forEach((cd, i) => {
       const [x, y, w, h] = memRect(i, st.H);
       c.save();
-      if (cd.own >= 0) { c.globalAlpha = 0.85; c.fillStyle = SEATS[cd.own].d; rr(c, x, y, w, h, 20); c.fill(); emoji(c, cd.e, x + w / 2, y + h / 2, 70); }
-      else if (cd.up) { c.fillStyle = '#fffaf0'; rr(c, x, y, w, h, 20); c.fill(); emoji(c, cd.e, x + w / 2, y + h / 2, 92); }
+      c.shadowColor = 'rgba(0,0,0,.4)'; c.shadowBlur = 14; c.shadowOffsetY = 6;
+      if (cd.own >= 0) { c.globalAlpha = 0.9; const g = c.createLinearGradient(x, y, x, y + h); g.addColorStop(0, SEATS[cd.own].c); g.addColorStop(1, SEATS[cd.own].d); c.fillStyle = g; rr(c, x, y, w, h, 20); c.fill(); c.shadowBlur = 0; c.shadowOffsetY = 0; c.fillStyle = 'rgba(255,255,255,.85)'; c.beginPath(); c.arc(x + w / 2, y + h / 2, Math.min(w, h) * 0.36, 0, TAU); c.fill(); emoji(c, cd.e, x + w / 2, y + h / 2, 64); }
+      else if (cd.up) { const g = c.createLinearGradient(x, y, x, y + h); g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#efe8da'); c.fillStyle = g; rr(c, x, y, w, h, 20); c.fill(); c.shadowBlur = 0; c.shadowOffsetY = 0; c.strokeStyle = 'rgba(0,0,0,.12)'; c.lineWidth = 2; c.stroke(); emoji(c, cd.e, x + w / 2, y + h / 2, 92); }
       else {
-        const g = c.createLinearGradient(x, y, x + w, y + h); g.addColorStop(0, '#7b5cff'); g.addColorStop(1, '#4b2bb8');
-        c.fillStyle = g; rr(c, x, y, w, h, 20); c.fill();
-        c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 4; rr(c, x + 12, y + 12, w - 24, h - 24, 12); c.stroke();
-        emoji(c, '❔', x + w / 2, y + h / 2, 44);
+        const g = c.createLinearGradient(x, y, x + w, y + h); g.addColorStop(0, '#8a6bff'); g.addColorStop(1, '#3f22a6');
+        c.fillStyle = g; rr(c, x, y, w, h, 20); c.fill(); c.shadowBlur = 0; c.shadowOffsetY = 0;
+        c.save(); rr(c, x + 10, y + 10, w - 20, h - 20, 12); c.clip(); c.strokeStyle = 'rgba(255,255,255,.14)'; c.lineWidth = 3; for (let k = -h; k < w + h; k += 22) { c.beginPath(); c.moveTo(x + k, y); c.lineTo(x + k + h, y + h); c.stroke(); } c.restore();
+        c.strokeStyle = 'rgba(255,255,255,.45)'; c.lineWidth = 3; rr(c, x + 10, y + 10, w - 20, h - 20, 12); c.stroke();
+        c.fillStyle = 'rgba(255,255,255,.92)'; c.beginPath(); c.arc(x + w / 2, y + h / 2, Math.min(w, h) * 0.2, 0, TAU); c.fill(); c.fillStyle = '#5a3cd6'; c.font = `900 ${Math.min(w, h) * 0.26}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('?', x + w / 2, y + h / 2 + 2);
       }
       c.restore();
     });
