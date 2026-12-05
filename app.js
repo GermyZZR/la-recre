@@ -145,7 +145,7 @@ function lockOrient(g) {
     E.ownFs = true; document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(go, go);
   } else go();
 }
-function stopEngine() { try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {} try { if (E.ownFs && document.fullscreenElement) document.exitFullscreen(); } catch (e) {} E.ownFs = false; E.running = false; document.body.classList.remove('playing'); try { AU.duck = 1; musicPlay('menu'); auVolumes(); } catch (e) {} }
+function stopEngine() { if (window._recreReload) { setTimeout(() => location.reload(), 50); } try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {} try { if (E.ownFs && document.fullscreenElement) document.exitFullscreen(); } catch (e) {} E.ownFs = false; E.running = false; document.body.classList.remove('playing'); try { AU.duck = 1; musicPlay('menu'); auVolumes(); } catch (e) {} }
 
 function tick(dt) {
   const st = E.st, g = E.g;
@@ -11161,7 +11161,11 @@ function boot() {
   const m = /^#([A-Za-z]{4})$/.exec(location.hash || '');
   if (m) { try { history.replaceState(null, '', location.pathname); } catch (e) {} openOnline(m[1].toUpperCase()); }
   if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claude|anthropic/.test(location.hostname)) {
-    try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {}
+    try {
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => { document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); }); }).catch(() => {});
+      let had = !!navigator.serviceWorker.controller; // nouvelle version installée → on recharge (tout de suite au menu, sinon à la fin de la partie)
+      navigator.serviceWorker.addEventListener('controllerchange', () => { if (!had) { had = true; return; } if (!E.running) location.reload(); else window._recreReload = true; });
+    } catch (e) {}
   }
 }
 document.addEventListener('DOMContentLoaded', boot);
