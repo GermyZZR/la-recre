@@ -279,7 +279,7 @@ defGame({
     if (st.settle > 0) { st.settle -= dt; if (st.settle > 0) return; st.n++; st._bt = rnd(0.8, 1.4); if (st.n >= 4) { const v = this.score(st), p = st.players[st.turn]; p.pts += v; st.fb = { lab: p.name + ' : +' + v, t: 1.6 }; st.n = 0; st.bags = []; st.ti++; if (st.ti >= st.order.length) { st.ti = 0; st.end++; } if (st.end >= 2) { const best = Math.max(...st.players.map((q) => q.pts)), ws = st.players.filter((q) => q.pts === best).map((q) => q.seat); win(st, ws, ws.length === 1 ? pname(st, ws[0]) + ' : ' + best + ' points !' : 'Égalité !', 2.6); return; } st.turn = st.order[st.ti]; } return; }
     const p = st.players[st.turn];
     if (p.bot) { st._bt -= dt; if (st._bt > 0) return; const er = [0, 0.3, 0.18, 0.1][p.bot], tx = G.hx + rnd(-1, 1) * er * 260, ty = G.hy + 25 + rnd(-1, 1) * er * 300, dx = tx - G.ox, dy = ty - G.oy, L = Math.hypot(dx, dy); this.throwBag(st, dx, dy, (L - 15 - 120) / this.reach(st)); return; }
-    for (const f of flicks) { if (f.seat !== st.turn || f.vy > -60) continue; this.throwBag(st, f.vx, f.vy, (Math.hypot(f.vx, f.vy) - 180) / 1320); return; }
+    for (const f of flicks) { if (f.seat !== st.turn || f.vy > -60) continue; const raw = (Math.hypot(f.vx, f.vy) - 180) / 1320, a = Math.atan2(f.vx, -f.vy) * 0.6; this.throwBag(st, Math.sin(a), -Math.cos(a), 0.62 + (raw - 0.62) * 0.55); return; } // sensibilité réduite : puissance et angle amortis
   },
   draw(c, st) {
     const H = st.H || 1000, G = this.B(st), bs = G.bs;

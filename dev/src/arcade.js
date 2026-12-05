@@ -110,7 +110,7 @@ defGame({
       b.life -= dt; const nx = b.x + b.vx * dt, ny = b.y + b.vy * dt;
       if (this.wallHit(nx, b.y, 8)) { b.vx = -b.vx; fx('tick'); } else b.x = nx;
       if (this.wallHit(b.x, ny, 8)) { b.vy = -b.vy; fx('tick'); } else b.y = ny;
-      for (const p of st.players) if (p.alive && dist(b.x, b.y, p.x, p.y) < 34 && !(b.s === p.seat && b.life > 3.3)) { p.alive = 0; b.life = 0; fx('boom'); }
+      for (const p of st.players) if (p.alive && dist(b.x, b.y, p.x, p.y) < 34 && b.s !== p.seat) { p.alive = 0; b.life = 0; fx('boom'); }
     }
     st.sh = st.sh.filter((b) => b.life > 0);
     lastAlive(st, (p) => p.alive, 'est le dernier tank debout !');
