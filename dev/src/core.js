@@ -391,7 +391,7 @@ function pDown(x, y, id) {
   if (dist(x, y, pb[0], pb[1]) < 30) { UI.pause(); return; }
   if (E.paused) return;
   const g = E.g;
-  if (g.input === 'raw') { const [bx, by] = toBoard(x, y); E.ptr[id] = 1; rawEv('d', id, bx, by); return; }
+  if (g.input === 'raw') { const [bx, by] = toBoard(x, y); E.ptr[id] = 1; (E.lp = E.lp || {})[id] = [bx, by]; rawEv('d', id, bx, by); return; }
   if (E.mode === 'local') {
     if (g.input === 'tap' && inBoard(x, y)) { const [bx, by] = toBoard(x, y); E.taps.push({ seat: -1, x: bx, y: by }); return; }
     if (g.input === 'touch') {
@@ -440,7 +440,7 @@ function rawEv(ty, id, x, y, force) {
   E.raw.push({ seat: E.mode === 'local' ? -1 : E.mySeat, ty, id, x, y });
 }
 function pMove(x, y, id) {
-  if (E.g && E.g.input === 'raw') { if (E.ptr[id] !== undefined) { const [bx, by] = toBoard(x, y); rawEv('m', id, bx, by); } return; }
+  if (E.g && E.g.input === 'raw') { if (E.ptr[id] !== undefined) { const [bx, by] = toBoard(x, y); (E.lp = E.lp || {})[id] = [bx, by]; rawEv('m', id, bx, by); } return; }
   const s = E.ptr[id]; if (s === undefined || !E.g) return;
   if (E.g.input === 'touch') { const [bx, by] = toBoard(x, y); E.touch[s] = { x: bx, y: by, on: 1 }; sendTouch(s); return; }
   if (E.g.input === 'stick') setStick(s, x, y);
@@ -461,7 +461,7 @@ function endFlick(s) {
 }
 function pUp(id) {
   const s = E.ptr[id]; if (s === undefined) return; delete E.ptr[id];
-  if (E.g && E.g.input === 'raw') { rawEv('u', id, 0, 0, 1); return; }
+  if (E.g && E.g.input === 'raw') { const q = (E.lp && E.lp[id]) || [0, 0]; if (E.lp) delete E.lp[id]; rawEv('u', id, q[0], q[1], 1); return; } // le lâcher garde la dernière position du doigt
   if (E.g && E.g.input === 'flick') { endFlick(s); return; }
   if (E.g && E.g.input === 'touch') { E.touch[s].on = 0; sendTouch(s, 1); return; }
   if (E.g && E.g.input === 'stick') { E.sb[s] = null; E.stick[s] = { x: 0, y: 0, m: 0 }; if (E.mode === 'guest') netSend({ t: 'in', k: 's', x: 0, y: 0 }); return; }
