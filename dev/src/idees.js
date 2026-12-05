@@ -223,7 +223,7 @@ defGame({
     const act = new Set(ms.map((m) => (m / 9) | 0));
     for (let B = 0; B < 9; B++) {
       const bx = x0 + (B % 3) * (Bs + gap), by = y0 + ((B / 3) | 0) * (Bs + gap);
-      c.fillStyle = act.has(B) ? SEATS[st.turn].c + '40' : 'rgba(255,255,255,.07)'; rr(c, bx, by, Bs, Bs, 18); c.fill();
+      c.fillStyle = 'rgba(0,0,0,.3)'; rr(c, bx + 4, by + 8, Bs, Bs, 18); c.fill(); { const g = c.createLinearGradient(bx, by, bx, by + Bs); g.addColorStop(0, act.has(B) ? SEATS[st.turn].c + '55' : 'rgba(255,255,255,.12)'); g.addColorStop(1, act.has(B) ? SEATS[st.turn].c + '22' : 'rgba(255,255,255,.04)'); c.fillStyle = g; rr(c, bx, by, Bs, Bs, 18); c.fill(); }
       if (act.has(B)) { c.strokeStyle = SEATS[st.turn].c; c.lineWidth = 5; rr(c, bx, by, Bs, Bs, 18); c.stroke(); }
       c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 3; const cs = (Bs - 24) / 3;
       for (let i = 1; i < 3; i++) { c.beginPath(); c.moveTo(bx + 12 + i * cs, by + 16); c.lineTo(bx + 12 + i * cs, by + Bs - 16); c.moveTo(bx + 16, by + 12 + i * cs); c.lineTo(bx + Bs - 16, by + 12 + i * cs); c.stroke(); }
@@ -471,7 +471,7 @@ defGame({
       if (!p.alive) { emoji(c, '☃️', x, y, 70, viewRot(p.seat)); continue; }
       const dg = !p.bot && dragOf(p.seat); if (dg) { const dx = dg.x - dg.sx, dy = dg.y - dg.sy, L = Math.hypot(dx, dy); if (L > 15) { c.strokeStyle = SEATS[p.seat].c; c.lineWidth = 5; c.setLineDash([10, 10]); c.beginPath(); c.moveTo(x, y); c.lineTo(x + dx / L * 260, y + dy / L * 260); c.stroke(); c.setLineDash([]); } }
       const sc = 1 + p.up * 0.4;
-      c.fillStyle = p.hit > 0 && Math.floor(p.hit * 20) % 2 ? '#fff' : SEATS[p.seat].c; c.beginPath(); c.arc(x, y, NG_CR * sc, 0, TAU); c.fill(); c.strokeStyle = SEATS[p.seat].d; c.lineWidth = 5; c.stroke();
+      if (p.hit > 0 && Math.floor(p.hit * 20) % 2) { c.fillStyle = '#fff'; c.beginPath(); c.arc(x, y, NG_CR * sc, 0, TAU); c.fill(); } else token3d(c, x, y, NG_CR * sc, SEATS[p.seat].c, SEATS[p.seat].d, { ridges: false }); c.beginPath(); c.arc(x, y, NG_CR * sc, 0, TAU); c.strokeStyle = SEATS[p.seat].d; c.lineWidth = 5; c.stroke();
       emoji(c, p.bot ? '🤖' : p.emo, x, y, 46 * sc, viewRot(p.seat));
       for (let i = 0; i < p.lives; i++) { const o = (i - 1) * 30; emoji(c, '❤️', x - G.n[0] * 58 + G.t[0] * o, y - G.n[1] * 58 + G.t[1] * o, 24, viewRot(p.seat)); }
     }
@@ -883,9 +883,11 @@ defGame({
   draw(c, st) {
     bgGrad(c, '#2c2a4a', '#12111f');
     if (!st.cells) return;
+    { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; st.cells.forEach((_, i) => { const [x, y] = this.cxy(st, i); x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }); c.fillStyle = 'rgba(0,0,0,.4)'; rr(c, x0 - 90, y0 - 84, x1 - x0 + 180, y1 - y0 + 180, 24); c.fill(); const g = c.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#e6e4ef'); c.fillStyle = g; rr(c, x0 - 90, y0 - 90, x1 - x0 + 180, y1 - y0 + 180, 24); c.fill(); } // tapis
     st.cells.forEach((cl, i) => {
-      const [x, y] = this.cxy(st, i), col = TW_COL[cl.c][0], hot = st.phase === 'play' && cl.c === st.need && cl.o < 0;
-      c.fillStyle = col; c.globalAlpha = hot ? 1 : 0.55; c.beginPath(); c.arc(x, y, hot ? 70 + Math.sin(st.time * 8) * 4 : 64, 0, TAU); c.fill(); c.globalAlpha = 1;
+      const [x, y] = this.cxy(st, i), col = TW_COL[cl.c][0], hot = st.phase === 'play' && cl.c === st.need && cl.o < 0, r = hot ? 70 + Math.sin(st.time * 8) * 4 : 64;
+      c.fillStyle = col; c.globalAlpha = hot ? 1 : 0.8; if (hot) { c.shadowColor = col; c.shadowBlur = 30; } c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); c.shadowBlur = 0; c.globalAlpha = 1;
+      { const g = c.createRadialGradient(x - r * 0.35, y - r * 0.4, 2, x, y, r); g.addColorStop(0, 'rgba(255,255,255,.45)'); g.addColorStop(0.5, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,.18)'); c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); }
       if (cl.o >= 0) { const p = st.players[cl.o]; c.lineWidth = 10; c.strokeStyle = SEATS[cl.o].c; c.beginPath(); c.arc(x, y, 60, 0, TAU); c.stroke(); emoji(c, p.bot ? '🤖' : p.emo, x, y, 52, 0); }
     });
     if (st.phase === 'play' && st.turn >= 0) {

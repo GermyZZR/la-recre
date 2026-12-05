@@ -46,8 +46,10 @@ defGame({
   },
   draw(c, st) {
     c.fillStyle = '#fff8ec'; c.fillRect(0, -(E.OY || 0), 1000, 1000 + 2 * (E.OY || 0));
-    c.fillStyle = 'rgba(220,60,60,.08)';
+    c.fillStyle = 'rgba(220,60,60,.13)';
     for (let i = 0; i < 1000; i += 100) { c.fillRect(i, 0, 50, 1000); c.fillRect(0, i, 1000, 50); }
+    c.strokeStyle = 'rgba(160,40,40,.08)'; c.lineWidth = 1; for (let i = 0; i < 1000; i += 6) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i, 1000); c.stroke(); } // trame de la nappe
+    { const v = c.createRadialGradient(500, 500, 300, 500, 500, 760); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(80,30,10,.2)'); c.fillStyle = v; c.fillRect(0, 0, 1000, 1000); }
     for (const p of st.players) { const [qx, qy] = quadOf(p.seat); c.strokeStyle = SEATS[p.seat].c; c.lineWidth = 10; rr(c, qx + 16, qy + 16, 468, 468, 30); c.stroke(); }
     if (st.sp) for (const q of st.sp) { c.globalAlpha = q.t / 0.7; emoji(c, q.k === 'bee' ? '😖' : '💥', q.x, q.y, 90); c.globalAlpha = 1; }
     if (st.fl) for (const f of st.fl) {
@@ -97,6 +99,8 @@ defGame({
   },
   draw(c, st) {
     bgGrad(c, '#3d6b3a', '#1c3a1c');
+    c.fillStyle = 'rgba(0,0,0,.12)'; for (let i = 0; i < 300; i++) c.fillRect((i * 397) % 1000, -(E.OY || 0) + (i * 613) % (1000 + 2 * (E.OY || 0)), 2, 7);
+    { const g = c.createRadialGradient(480, 480, 20, 500, 500, 150); g.addColorStop(0, '#a07850'); g.addColorStop(1, '#5a3a1e'); c.fillStyle = g; c.beginPath(); c.arc(500, 500, 150, 0, TAU); c.fill(); c.strokeStyle = 'rgba(60,35,15,.5)'; c.lineWidth = 2; for (const r of [40, 75, 110, 140]) { c.beginPath(); c.arc(500, 500, r, 0, TAU); c.stroke(); } } // souche
     c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.arc(500, 515, 95, 0, TAU); c.fill();
     emoji(c, '🗿', 500, 500, 150);
     if (!st.cards) return;
@@ -670,8 +674,10 @@ defGame({
   },
   draw(c, st) {
     const g = c.createLinearGradient(0, 0, 0, 1000); g.addColorStop(0, '#1a7fb0'); g.addColorStop(1, '#0c3d63'); c.fillStyle = g; c.fillRect(0, -(E.OY || 0), 1000, 1000 + 2 * (E.OY || 0));
+    c.strokeStyle = 'rgba(255,255,255,.12)'; c.lineWidth = 3; for (let i = 0; i < 26; i++) { const y = -(E.OY || 0) + ((i * 83 + (st.time || 0) * 14) % (1000 + 2 * (E.OY || 0))), x = (i * 271) % 1000; c.beginPath(); c.moveTo(x - 40, y); c.quadraticCurveTo(x, y - 8, x + 40, y); c.stroke(); }
     bandPanels(c, st, (p) => '🎯 ' + p.score, { active: st.phase === 'play' && st.players[st.turn] ? st.players[st.turn].seat : -1 });
     if (!st.shot) return;
+    c.fillStyle = 'rgba(0,30,60,.35)'; rr(c, BN_O - 10, BN_O - 10, 820, 820, 16); c.fill();
     c.strokeStyle = 'rgba(255,255,255,.18)'; c.lineWidth = 2;
     for (let k = 0; k <= 10; k++) { c.beginPath(); c.moveTo(BN_O + k * BN_S, BN_O); c.lineTo(BN_O + k * BN_S, BN_O + 800); c.moveTo(BN_O, BN_O + k * BN_S); c.lineTo(BN_O + 800, BN_O + k * BN_S); c.stroke(); }
     c.font = `800 26px ${FONT}`; c.fillStyle = 'rgba(255,255,255,.55)'; c.textAlign = 'center'; c.textBaseline = 'middle';
@@ -679,12 +685,12 @@ defGame({
     for (const sh of st.ships) if (sh.sunk >= 0 || st.phase !== 'play') {
       const a = sh.cells[0], b = sh.cells[sh.cells.length - 1];
       const x = BN_O + (a % 10) * BN_S + 8, y = BN_O + Math.floor(a / 10) * BN_S + 8, w = (b % 10 - a % 10 + 1) * BN_S - 16, h = (Math.floor(b / 10) - Math.floor(a / 10) + 1) * BN_S - 16;
-      c.fillStyle = sh.sunk >= 0 ? SEATS[sh.sunk].d : 'rgba(200,210,220,.5)'; rr(c, x, y, w, h, 30); c.fill();
+      { const g = c.createLinearGradient(x, y, x + (w > h ? 0 : w), y + (w > h ? h : 0)); g.addColorStop(0, sh.sunk >= 0 ? SEATS[sh.sunk].c : '#c9d2dc'); g.addColorStop(1, sh.sunk >= 0 ? SEATS[sh.sunk].d : '#6b7682'); c.fillStyle = 'rgba(0,0,0,.3)'; rr(c, x + 4, y + 6, w, h, 30); c.fill(); c.fillStyle = g; rr(c, x, y, w, h, 30); c.fill(); c.strokeStyle = 'rgba(0,0,0,.4)'; c.lineWidth = 3; c.stroke(); c.fillStyle = 'rgba(255,255,255,.35)'; const n = Math.round(Math.max(w, h) / BN_S); for (let q = 0; q < n; q++) { const cx = x + (w > h ? (q + 0.5) * (w / n) : w / 2), cy = y + (w > h ? h / 2 : (q + 0.5) * (h / n)); c.beginPath(); c.arc(cx, cy, 8, 0, TAU); c.fill(); } }
     }
     for (let i = 0; i < 100; i++) {
       const s = st.shot[i]; if (!s) continue;
       const x = BN_O + (i % 10 + 0.5) * BN_S, y = BN_O + (Math.floor(i / 10) + 0.5) * BN_S;
-      if (s === 1) { c.fillStyle = 'rgba(255,255,255,.75)'; c.beginPath(); c.arc(x, y, 10, 0, TAU); c.fill(); }
+      if (s === 1) { c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 3; c.beginPath(); c.arc(x, y, 22, 0, TAU); c.stroke(); c.fillStyle = 'rgba(255,255,255,.85)'; c.beginPath(); c.arc(x, y, 9, 0, TAU); c.fill(); }
       else emoji(c, st.ships[st.g[i]].sunk >= 0 ? '💀' : '🔥', x, y, 48);
     }
     const cur = st.players[st.turn];

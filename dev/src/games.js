@@ -482,6 +482,8 @@ defGame({
   },
   draw(c, st) {
     for (let i = 0; i < 10; i++) { c.fillStyle = i % 2 ? '#3b9a4c' : '#45a957'; c.fillRect(i * 100, 0, 100, 1000); }
+    c.fillStyle = 'rgba(20,70,20,.25)'; for (let i = 0; i < 500; i++) c.fillRect((i * 397) % 1000, (i * 613) % 1000, 2, 6);
+    { const v = c.createRadialGradient(500, 500, 300, 500, 500, 760); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.3)'); c.fillStyle = v; c.fillRect(0, 0, 1000, 1000); }
     c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 6;
     c.beginPath(); c.arc(500, 500, 230, 0, TAU); c.stroke();
     // but
@@ -501,8 +503,8 @@ defGame({
         c.strokeStyle = SEATS[p.seat].c; c.lineWidth = 10; c.setLineDash([16, 14]); c.lineCap = 'round';
         c.beginPath(); c.moveTo(b.x, b.y); c.lineTo(b.x + Math.cos(b.a) * 210, b.y + Math.sin(b.a) * 210); c.stroke(); c.setLineDash([]);
       }
-      c.fillStyle = SEATS[p.seat].c; c.beginPath(); c.arc(b.sx, b.sy, 52, 0, TAU); c.fill();
-      if (b.s !== 'wait') emoji(c, '⚽', b.x, b.y, 50);
+      token3d(c, b.sx, b.sy, 52, SEATS[p.seat].c, SEATS[p.seat].d, { ridges: false });
+      if (b.s !== 'wait') { c.fillStyle = 'rgba(0,0,0,.3)'; c.beginPath(); c.ellipse(b.x + 5, b.y + 18, 22, 8, 0, 0, TAU); c.fill(); emoji(c, '⚽', b.x, b.y, 50); }
     }
   },
 });

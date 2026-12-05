@@ -336,7 +336,8 @@ defGame({
     bgGrad(c, '#3b8fd8', '#123a78');
     if (!st.q) return;
     const k = clamp(1 - st.qt / st.T, 0, 1);
-    const cy = (st.H || 1000) / 2; c.fillStyle = 'rgba(255,255,255,.15)'; c.beginPath(); c.arc(500, cy, 250, 0, TAU); c.fill();
+    const cy = (st.H || 1000) / 2; c.fillStyle = 'rgba(255,255,255,.06)'; c.font = `900 90px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; ['+', '−', '×', '÷', '=', '7', '3', '9'].forEach((t, i) => c.fillText(t, (i * 233 + 80) % 1000, (i * 311 + 60) % (st.H || 1000)));
+    c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.arc(508, cy + 12, 250, 0, TAU); c.fill(); { const g = c.createRadialGradient(440, cy - 70, 20, 500, cy, 250); g.addColorStop(0, 'rgba(255,255,255,.32)'); g.addColorStop(1, 'rgba(255,255,255,.1)'); c.fillStyle = g; c.beginPath(); c.arc(500, cy, 250, 0, TAU); c.fill(); }
     c.strokeStyle = k > 0.3 ? '#7CFFB2' : '#ff6b6b'; c.lineWidth = 16; c.lineCap = 'round'; c.beginPath(); c.arc(500, cy, 250, -Math.PI / 2, -Math.PI / 2 + k * TAU); c.stroke();
     say(c, st.q.txt, 0, 74, '#fff', { box: 'rgba(0,0,0,.25)' });
     if (st.res) say(c, st.res, 110, 64, st.res === 'VRAI' ? '#7CFFB2' : '#ff8a8a');

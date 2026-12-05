@@ -176,20 +176,21 @@ defGame({
     }
   },
   draw(c, st) {
-    c.fillStyle = '#c98a4b'; c.fillRect(0, 0, 1000, 1000);
-    for (let i = 0; i < 20; i++) { c.fillStyle = i % 2 ? 'rgba(0,0,0,.05)' : 'rgba(255,255,255,.04)'; c.fillRect(0, i * 50, 1000, 50); }
+    { const g = c.createRadialGradient(500, 480, 60, 500, 500, 760); g.addColorStop(0, '#e9b077'); g.addColorStop(1, '#b0743c'); c.fillStyle = g; c.fillRect(0, 0, 1000, 1000); }
+    for (let i = 0; i < 20; i++) { c.fillStyle = i % 2 ? 'rgba(90,40,10,.06)' : 'rgba(255,255,255,.05)'; c.fillRect(0, i * 50, 1000, 50); c.strokeStyle = 'rgba(90,40,10,.15)'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(0, i * 50); c.lineTo(1000, i * 50); c.stroke(); for (let k = (i * 137) % 220; k < 1000; k += 220) { c.beginPath(); c.moveTo(k, i * 50); c.lineTo(k, i * 50 + 50); c.stroke(); } }
+    { const l = c.createRadialGradient(500, 500, 20, 500, 500, 420); l.addColorStop(0, 'rgba(255,255,255,.22)'); l.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = l; c.fillRect(0, 0, 1000, 1000); }
+    c.fillStyle = 'rgba(30,60,140,.22)'; c.beginPath(); c.arc(500, 500, 140, 0, TAU); c.fill();
     c.strokeStyle = 'rgba(255,255,255,.6)'; c.lineWidth = 6; c.beginPath(); c.arc(500, 500, 140, 0, TAU); c.stroke();
     for (const p of st.players) { const [x, y] = BC[p.seat]; c.beginPath(); c.arc(x, y, 300, 0, TAU); c.stroke(); }
     const [hx, hy] = hoopAt(st.time || 0);
-    c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.ellipse(hx + 8, hy + 14, 72, 60, 0, 0, TAU); c.fill();
-    c.fillStyle = st.flash > 0 ? SEATS[st.fs].c : '#fff'; c.beginPath(); c.arc(hx, hy, 66, 0, TAU); c.fill();
-    c.strokeStyle = '#ff5a1f'; c.lineWidth = 12; c.beginPath(); c.arc(hx, hy, 50, 0, TAU); c.stroke();
-    c.strokeStyle = 'rgba(255,90,31,.4)'; c.lineWidth = 3;
-    for (let i = 0; i < 8; i++) { const a = i * TAU / 8; c.beginPath(); c.moveTo(hx + Math.cos(a) * 50, hy + Math.sin(a) * 50); c.lineTo(hx + Math.cos(a) * 22, hy + Math.sin(a) * 22); c.stroke(); }
+    c.fillStyle = 'rgba(0,0,0,.3)'; c.beginPath(); c.ellipse(hx + 14, hy + 22, 80, 66, 0, 0, TAU); c.fill();
+    { const g = c.createLinearGradient(hx - 80, hy - 70, hx + 80, hy + 70); g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#d8dde5'); c.fillStyle = st.flash > 0 ? SEATS[st.fs].c : g; rr(c, hx - 82, hy - 70, 164, 120, 12); c.fill(); c.strokeStyle = '#333'; c.lineWidth = 4; c.stroke(); c.strokeStyle = '#e53935'; c.lineWidth = 5; c.strokeRect(hx - 34, hy - 46, 68, 50); }
+    c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 2.5; for (let i = 0; i < 12; i++) { const a = (i * TAU) / 12; c.beginPath(); c.moveTo(hx + Math.cos(a) * 48, hy + Math.sin(a) * 48); c.lineTo(hx + Math.cos(a + 0.5) * 24, hy + Math.sin(a + 0.5) * 24 + 10); c.stroke(); } // filet
+    c.strokeStyle = '#ff5a1f'; c.lineWidth = 10; c.shadowColor = 'rgba(0,0,0,.4)'; c.shadowBlur = 6; c.beginPath(); c.arc(hx, hy, 50, 0, TAU); c.stroke(); c.shadowBlur = 0; c.strokeStyle = 'rgba(255,200,150,.7)'; c.lineWidth = 3; c.beginPath(); c.arc(hx, hy, 52, Math.PI * 1.1, Math.PI * 1.7); c.stroke();
     if (!st.balls) return;
     for (const p of st.players) {
       const b = st.balls[p.seat]; if (!b) continue;
-      c.fillStyle = SEATS[p.seat].c; c.beginPath(); c.arc(b.sx, b.sy, 56, 0, TAU); c.fill();
+      token3d(c, b.sx, b.sy, 56, SEATS[p.seat].c, SEATS[p.seat].d, { ridges: false });
       if (b.s === 'charge') {
         const ex = b.sx + Math.cos(b.a) * b.pw * 1000, ey = b.sy + Math.sin(b.a) * b.pw * 1000;
         c.strokeStyle = SEATS[p.seat].c; c.lineWidth = 8; c.setLineDash([14, 12]);
@@ -258,26 +259,27 @@ defGame({
   },
   draw(c, st) {
     bgGrad(c, '#f6f1e6', '#e2d8c3');
+    c.strokeStyle = 'rgba(80,130,200,.14)'; c.lineWidth = 1.5; for (let i = -400; i < 1400; i += 25) { c.beginPath(); c.moveTo(0, i); c.lineTo(1000, i); c.stroke(); } c.strokeStyle = 'rgba(220,80,80,.25)'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(70, -400); c.lineTo(70, 1400); c.stroke();
     bandPanels(c, st, (p) => '▢ ' + p.score + ' carrés', { active: st.phase === 'play' && st.players[st.turn] ? st.players[st.turn].seat : -1 });
     if (!st.h) return;
     const cur = st.players[st.turn];
     if (st.phase !== 'end') say(c, (cur.bot ? '🤖 ' : cur.emo + ' ') + cur.name + ', à toi !', -455, 38, SEATS[cur.seat].d, { single: true, noStroke: true });
     for (let r = 0; r < DB_N; r++) for (let k = 0; k < DB_N; k++) {
       const o = st.b[r * DB_N + k]; if (o < 0) continue;
-      c.fillStyle = SEATS[o].c + 'aa'; rr(c, DB_O + k * DB_S + 8, DB_O + r * DB_S + 8, DB_S - 16, DB_S - 16, 18); c.fill();
+      { const X = DB_O + k * DB_S + 8, Y = DB_O + r * DB_S + 8, g = c.createLinearGradient(X, Y, X + DB_S, Y + DB_S); g.addColorStop(0, SEATS[o].c + 'cc'); g.addColorStop(1, SEATS[o].d + 'aa'); c.fillStyle = g; rr(c, X, Y, DB_S - 16, DB_S - 16, 18); c.fill(); c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 3; c.save(); rr(c, X, Y, DB_S - 16, DB_S - 16, 18); c.clip(); for (let q = -DB_S; q < DB_S; q += 14) { c.beginPath(); c.moveTo(X + q, Y); c.lineTo(X + q + DB_S, Y + DB_S); c.stroke(); } c.restore(); }
       emoji(c, st.players[o].bot ? '🤖' : st.players[o].emo, DB_O + (k + 0.5) * DB_S, DB_O + (r + 0.5) * DB_S, 70);
     }
     c.lineCap = 'round';
     const line = (x1, y1, x2, y2, o, last) => {
       if (o < 0) { c.strokeStyle = 'rgba(60,50,40,.12)'; c.lineWidth = 8; c.setLineDash([4, 18]); }
       else { c.strokeStyle = SEATS[o].d; c.lineWidth = last ? 20 : 15; c.setLineDash([]); }
+      if (o >= 0) { c.save(); c.strokeStyle = 'rgba(0,0,0,.18)'; c.beginPath(); c.moveTo(x1 + 2, y1 + 4); c.lineTo(x2 + 2, y2 + 4); c.stroke(); c.restore(); }
       c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke(); c.setLineDash([]);
     };
     const L = st.last || [];
     for (let r = 0; r <= DB_N; r++) for (let k = 0; k < DB_N; k++) { const i = r * DB_N + k; line(DB_O + k * DB_S + 14, DB_O + r * DB_S, DB_O + (k + 1) * DB_S - 14, DB_O + r * DB_S, st.h[i], L[0] === 'h' && L[1] === i); }
     for (let r = 0; r < DB_N; r++) for (let k = 0; k <= DB_N; k++) { const i = r * (DB_N + 1) + k; line(DB_O + k * DB_S, DB_O + r * DB_S + 14, DB_O + k * DB_S, DB_O + (r + 1) * DB_S - 14, st.v[i], L[0] === 'v' && L[1] === i); }
-    c.fillStyle = '#2b2440';
-    for (let r = 0; r <= DB_N; r++) for (let k = 0; k <= DB_N; k++) { c.beginPath(); c.arc(DB_O + k * DB_S, DB_O + r * DB_S, 13, 0, TAU); c.fill(); }
+    for (let r = 0; r <= DB_N; r++) for (let k = 0; k <= DB_N; k++) token3d(c, DB_O + k * DB_S, DB_O + r * DB_S, 13, '#4a4260', '#1b1528', { ridges: false });
   },
 });
 
@@ -337,7 +339,9 @@ defGame({
   },
   draw(c, st) {
     bgGrad(c, '#3b1f66', '#170c2e');
-    c.strokeStyle = 'rgba(255,255,255,.12)'; c.lineWidth = 90; c.beginPath(); c.arc(500, 500, 340, 0, TAU); c.stroke();
+    c.fillStyle = 'rgba(255,255,255,.04)'; for (let i = 0; i < 12; i++) { c.beginPath(); c.moveTo(500, 500); c.arc(500, 500, 900, (i * TAU) / 12 + (st.time || 0) * 0.2, ((i + 0.5) * TAU) / 12 + (st.time || 0) * 0.2); c.fill(); } // projecteurs
+    c.strokeStyle = 'rgba(0,0,0,.3)'; c.lineWidth = 96; c.beginPath(); c.arc(504, 510, 340, 0, TAU); c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,.14)'; c.lineWidth = 90; c.beginPath(); c.arc(500, 500, 340, 0, TAU); c.stroke(); c.strokeStyle = 'rgba(255,216,74,.35)'; c.lineWidth = 3; c.setLineDash([12, 14]); c.beginPath(); c.arc(500, 500, 340, 0, TAU); c.stroke(); c.setLineDash([]);
     if (st.mp === 'music') {
       for (let i = 0; i < 6; i++) { const a = st.time * 0.8 + i * TAU / 6; emoji(c, i % 2 ? '🎵' : '🎶', 500 + Math.cos(a) * 140, 500 + Math.sin(a) * 140 + Math.sin(st.time * 5 + i) * 10, 50); }
       emoji(c, '📻', 500, 500, 90);
@@ -349,8 +353,7 @@ defGame({
     for (const p of st.players) {
       if (p.x === undefined || (!p.alive && st.out !== p.seat)) continue;
       c.globalAlpha = p.alive ? 1 : 0.5;
-      c.fillStyle = SEATS[p.seat].c; c.beginPath(); c.arc(p.x, p.y, 52, 0, TAU); c.fill();
-      c.lineWidth = 6; c.strokeStyle = '#fff'; c.stroke();
+      token3d(c, p.x, p.y, 52, SEATS[p.seat].c, SEATS[p.seat].d, { ridges: false }); c.lineWidth = 6; c.strokeStyle = '#fff'; c.beginPath(); c.arc(p.x, p.y, 52, 0, TAU); c.stroke();
       emoji(c, !p.alive ? '😭' : p.stun > 0 ? '😵‍💫' : p.bot ? '🤖' : p.emo, p.x, p.y, 58);
       c.globalAlpha = 1;
     }

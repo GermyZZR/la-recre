@@ -18,10 +18,10 @@ function playerStick(st, p, sticks) { // stick dans le repère du joueur (haut =
   return { x: s.x * Math.cos(r) + s.y * Math.sin(r), y: -s.x * Math.sin(r) + s.y * Math.cos(r), m: s.m };
 }
 function stickDir(v) { if (v.m < 0.6) return null; return Math.abs(v.x) > Math.abs(v.y) ? (v.x > 0 ? 'droite' : 'gauche') : (v.y > 0 ? 'bas' : 'haut'); }
-function centerDisc(c, col, r) { c.fillStyle = col; c.shadowColor = 'rgba(0,0,0,.35)'; c.shadowBlur = 22; c.beginPath(); c.arc(500, 500, r || 220, 0, TAU); c.fill(); c.shadowBlur = 0; }
+function centerDisc(c, col, r) { r = r || 220; c.fillStyle = col; c.shadowColor = 'rgba(0,0,0,.4)'; c.shadowBlur = 30; c.shadowOffsetY = 12; c.beginPath(); c.arc(500, 500, r, 0, TAU); c.fill(); c.shadowBlur = 0; c.shadowOffsetY = 0; const g = c.createRadialGradient(440, 430, r * 0.1, 500, 500, r); g.addColorStop(0, 'rgba(255,255,255,.35)'); g.addColorStop(0.6, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,.18)'); c.fillStyle = g; c.beginPath(); c.arc(500, 500, r, 0, TAU); c.fill(); c.strokeStyle = 'rgba(0,0,0,.15)'; c.lineWidth = 4; c.stroke(); }
 function seatToken(c, st, p, t, sz, emo) {
   const [x, y] = anchorH(st, p.seat, t);
-  c.fillStyle = SEATS[p.seat].c; c.beginPath(); c.arc(x, y, sz, 0, TAU); c.fill(); c.lineWidth = 6; c.strokeStyle = '#fff'; c.stroke();
+  token3d(c, x, y, sz, SEATS[p.seat].c, SEATS[p.seat].d, { ridges: false }); c.lineWidth = 6; c.strokeStyle = '#fff'; c.beginPath(); c.arc(x, y, sz, 0, TAU); c.stroke();
   emoji(c, emo || (p.bot ? '🤖' : p.emo), x, y, sz * 1.15, viewRot(p.seat));
   return [x, y];
 }
@@ -219,6 +219,8 @@ defGame({
   },
   draw(c, st) {
     bgGrad(c, '#2a2f6b', '#0c0e26');
+    { const g = c.createRadialGradient(780, 180, 10, 780, 180, 160); g.addColorStop(0, 'rgba(255,250,220,.9)'); g.addColorStop(0.35, 'rgba(255,240,200,.35)'); g.addColorStop(1, 'rgba(255,240,200,0)'); c.fillStyle = g; c.fillRect(600, 0, 400, 360); c.fillStyle = '#fff6d8'; c.beginPath(); c.arc(780, 180, 54, 0, TAU); c.fill(); }
+    c.fillStyle = 'rgba(214,190,120,.16)'; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { rr(c, 30 + i * 240, 30 + j * 240 + ((i % 2) * 120) % 240, 220, 220, 8); c.fill(); }
     c.strokeStyle = 'rgba(255,255,255,.06)'; c.lineWidth = 3; for (let i = 0; i < 1000; i += 125) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i, 1000); c.stroke(); }
     centerDisc(c, '#f6efe2', 230);
     emoji(c, '🥷', 500, 540, 170);
@@ -227,8 +229,8 @@ defGame({
     else if (st.a === 'feint') ang = -1.9 + Math.sin(clamp(1 - st.at / 0.8, 0, 1) * Math.PI) * 0.9;
     else if (st.a === 'strike') ang = -1.9 + (1 - st.at / st.win0) * 2.2;
     c.save(); c.translate(500, 470); c.rotate(ang * (st.dir || 1));
-    c.strokeStyle = '#e8ecf5'; c.lineWidth = 16; c.lineCap = 'round'; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -200); c.stroke();
-    c.strokeStyle = '#7a4b2a'; c.lineWidth = 20; c.beginPath(); c.moveTo(0, 10); c.lineTo(0, 60); c.stroke(); c.restore();
+    { const g = c.createLinearGradient(-8, 0, 8, 0); g.addColorStop(0, '#9aa3b2'); g.addColorStop(0.45, '#ffffff'); g.addColorStop(1, '#7b8494'); c.fillStyle = g; c.beginPath(); c.moveTo(-8, 0); c.lineTo(8, 0); c.quadraticCurveTo(10, -120, 2, -210); c.lineTo(-6, -190); c.quadraticCurveTo(-2, -100, -8, 0); c.fill(); }
+    c.fillStyle = '#d4a017'; rr(c, -20, -4, 40, 10, 4); c.fill(); c.strokeStyle = '#2a1a10'; c.lineWidth = 20; c.lineCap = 'round'; c.beginPath(); c.moveTo(0, 12); c.lineTo(0, 66); c.stroke(); c.strokeStyle = '#c9b08a'; c.lineWidth = 3; for (let k = 16; k < 64; k += 9) { c.beginPath(); c.moveTo(-9, k); c.lineTo(9, k + 6); c.stroke(); } c.restore();
     if (st.a === 'strike') say(c, 'MAINTENANT !', 300, 56, '#ffd84a');
     if (st.out) for (const p of st.players) seatToken(c, st, p, 0.18, 70, st.out[p.seat] ? '😵' : st.ok[p.seat] ? '👏' : null);
   },
@@ -273,7 +275,7 @@ defGame({
     }
   },
   draw(c, st) {
-    bgGrad(c, '#f7f4ee', '#dcd3c3');
+    bgGrad(c, '#9fd17a', '#4f8f3a'); for (let i = -2; i < 14; i++) { c.fillStyle = i % 2 ? 'rgba(255,255,255,.06)' : 'rgba(0,0,0,.04)'; c.fillRect(0, i * 80, 1000, 80); }
     centerDisc(c, '#fff', 210);
     if (st.cmd && !st.cmd.pend) {
       const D = DIRS[st.cmd.d];
@@ -328,7 +330,9 @@ defGame({
   },
   draw(c, st) {
     bgGrad(c, '#3a1414', '#120505');
-    c.strokeStyle = '#d9d9d9'; c.lineWidth = 8; for (const k of [60, 90, 120]) { c.strokeRect(k, k, 1000 - 2 * k, 1000 - 2 * k); }
+    { const g = c.createRadialGradient(500, 500, 60, 500, 500, 520); g.addColorStop(0, '#3a6fd0'); g.addColorStop(1, '#1d3a7a'); c.fillStyle = g; c.fillRect(50, 50, 900, 900); c.fillStyle = 'rgba(255,255,255,.06)'; c.font = `900 120px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('RÉCRÉ', 500, 820); }
+    [[60, '#e53935'], [90, '#f5f5f5'], [120, '#1e88e5']].forEach(([k, col]) => { c.strokeStyle = 'rgba(0,0,0,.35)'; c.lineWidth = 12; c.strokeRect(k + 3, k + 5, 1000 - 2 * k, 1000 - 2 * k); c.strokeStyle = col; c.lineWidth = 9; c.strokeRect(k, k, 1000 - 2 * k, 1000 - 2 * k); });
+    for (const [x, y] of [[60, 60], [940, 60], [60, 940], [940, 940]]) token3d(c, x, y, 26, '#d0d0d0', '#555', { ridges: false });
     centerDisc(c, '#fff4e6', 200);
     if (st.cmd && !st.cmd.pend) { emoji(c, st.cmd[2], 500, 470, 120); say(c, st.cmd[1] + ' !', 150, 52, '#c81e1e'); }
     else emoji(c, '🥊', 500, 500, 140);
@@ -370,7 +374,8 @@ defGame({
       const k = (st.t - d.t) / 0.35; if (k > 1) continue;
       const y = 140 + k * 360; c.fillStyle = COL[d.c]; c.beginPath(); c.arc(d.x, y, 26, 0, TAU); c.fill(); c.fillStyle = 'rgba(255,255,255,.6)'; c.beginPath(); c.arc(d.x - 8, y - 8, 8, 0, TAU); c.fill();
     }
-    c.fillStyle = '#a0704a'; rr(c, 300, 500, 400, 220, 18); c.fill(); c.fillStyle = '#7a4f2e'; c.fillRect(300, 500, 400, 30);
+    c.fillStyle = 'rgba(0,0,0,.35)'; rr(c, 312, 516, 400, 220, 18); c.fill();
+    { const g = c.createLinearGradient(0, 500, 0, 720); g.addColorStop(0, '#b88356'); g.addColorStop(1, '#7a4f2e'); c.fillStyle = g; rr(c, 300, 500, 400, 220, 18); c.fill(); c.fillStyle = '#5a3a1e'; c.fillRect(300, 500, 400, 30); c.strokeStyle = 'rgba(60,30,10,.35)'; c.lineWidth = 2; for (let k = 0; k < 4; k++) { c.beginPath(); c.moveTo(310, 560 + k * 40); c.bezierCurveTo(420, 570 + k * 40, 580, 550 + k * 40, 690, 562 + k * 40); c.stroke(); } }
     c.strokeStyle = '#5a3a1e'; c.lineWidth = 6; rr(c, 300, 500, 400, 220, 18); c.stroke();
     if (st.ph === 'show' || st.phase === 'end') { say(c, String(st.N), 110, 110, '#ffd84a'); }
     if (st.ph === 'guess' && st.phase === 'play') { say(c, 'Combien ? ' + Math.max(0, Math.ceil(7 - st.t)) + ' s', -330, 52, '#fff'); }
@@ -558,7 +563,10 @@ defGame({
     for (const p of st.players) {
       if (!p.code) continue;
       const [x, y] = anchor(p.seat, 0.33), e = Math.abs(angDiff(p.code[Math.min(2, p.k)], p.d));
-      c.fillStyle = '#7d8793'; rr(c, x - 155, y - 155, 310, 310, 30); c.fill(); c.strokeStyle = SEATS[p.seat].c; c.lineWidth = 10; c.stroke();
+      c.fillStyle = 'rgba(0,0,0,.4)'; rr(c, x - 147, y - 145, 310, 310, 30); c.fill();
+      { const g = c.createLinearGradient(x - 155, y - 155, x + 155, y + 155); g.addColorStop(0, '#a9b3bf'); g.addColorStop(0.5, '#7d8793'); g.addColorStop(1, '#565f6a'); c.fillStyle = g; rr(c, x - 155, y - 155, 310, 310, 30); c.fill(); c.strokeStyle = 'rgba(255,255,255,.08)'; c.lineWidth = 1; for (let k = -150; k < 150; k += 5) { c.beginPath(); c.moveTo(x - 150, y + k); c.lineTo(x + 150, y + k); c.stroke(); } }
+      for (const [dx, dy] of [[-130, -130], [130, -130], [-130, 130], [130, 130]]) token3d(c, x + dx, y + dy, 9, '#c9d2dc', '#4a525c', { ridges: false });
+      c.strokeStyle = SEATS[p.seat].c; c.lineWidth = 10; rr(c, x - 155, y - 155, 310, 310, 30); c.stroke();
       c.fillStyle = '#2b3138'; c.beginPath(); c.arc(x, y, 120, 0, TAU); c.fill();
       c.strokeStyle = '#cfd6de'; c.lineWidth = 4; for (let i = 0; i < 40; i++) { const a = i * TAU / 40; c.beginPath(); c.moveTo(x + Math.cos(a) * 105, y + Math.sin(a) * 105); c.lineTo(x + Math.cos(a) * (i % 5 ? 113 : 120), y + Math.sin(a) * (i % 5 ? 113 : 120)); c.stroke(); }
       c.fillStyle = '#e8edf2'; c.beginPath(); c.arc(x, y, 70, 0, TAU); c.fill();
@@ -595,6 +603,7 @@ defGame({
   },
   draw(c, st) {
     bgGrad(c, '#3d1d6b', '#150a2b');
+    { const g = c.createRadialGradient(500, 560, 20, 500, 560, 420); g.addColorStop(0, 'rgba(120,255,180,.18)'); g.addColorStop(1, 'rgba(120,255,180,0)'); c.fillStyle = g; c.fillRect(0, 0, 1000, 1000); c.fillStyle = 'rgba(0,0,0,.35)'; c.beginPath(); c.ellipse(500, 712, 150, 26, 0, 0, TAU); c.fill(); }
     const P = st.P || 0, w = Math.sin(st.time * (20 + P * 40)) * P * 22 * (st.idle < 0.3 ? 1.6 : 1);
     c.save(); c.translate(500 + w, 520); c.rotate(w * 0.004);
     if (st.boom) { emoji(c, '💥', 0, 0, 320); c.restore(); }
