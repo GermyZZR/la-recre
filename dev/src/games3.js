@@ -416,120 +416,115 @@ function drawSkier(c, x, y, rot, sz, col) {
   c.fillStyle = '#222'; c.fillRect(32 * k, -92 * k, 14 * k, 6 * k);
   c.restore();
 }
-/* ---------- SAUT DE PINGOUINS ---------- */
-const PG_D = Math.PI / 180, PG_G = 9.8, PG_DT = 0.25, PG_HDX = 0.5;
-const PG_IN = (() => { // piste d'élan : 36° puis courbe jusqu'au tremplin (11°), le bord du tremplin est en (0,0)
-  const pts = []; let x = 0, y = 0;
-  for (let s = 0; s <= 95; s += PG_DT) { const a = s < 55 ? 36 : s < 85 ? 36 - ((s - 55) / 30) * 25 : 11; pts.push([x, y, a]); x += Math.cos(a * PG_D) * PG_DT; y -= Math.sin(a * PG_D) * PG_DT; }
-  const [lx, ly] = pts[pts.length - 1]; return pts.map(([x, y, a]) => [x - lx, y - ly, a]);
-})();
-const PG_L = (PG_IN.length - 1) * PG_DT;
-const PG_HILL = (() => { const hs = []; let h = -2.5; for (let x = 0; x <= 320; x += PG_HDX) { const a = x < 30 ? 12 + (x / 30) * 24 : x < 100 ? 36 : x < 150 ? 36 - ((x - 100) / 50) * 36 : 0; hs.push(h); h -= Math.tan(a * PG_D) * PG_HDX; } return hs; })();
-const pgHill = (x) => (x < 0 ? -2.5 : PG_HILL[Math.min(PG_HILL.length - 1, Math.round(x / PG_HDX))]);
-const pgIn = (s) => PG_IN[clamp(Math.round(s / PG_DT), 0, PG_IN.length - 1)];
+/* ---------- PINGOUIN VOLANT (façon Bouncemasters) ---------- */
+const PB_G = 9.8, PB_HIT = 1.3;
 defGame({
-  id: 'pingouins', name: 'Saut de pingouins', icon: '🐧', cat: 'sports', min: 1, max: 4, target: 3, fixedView: true,
+  id: 'pingouins', name: 'Pingouin volant', icon: '🐧', cat: 'sports', min: 1, max: 4, target: 3, fixedView: true,
   grad: ['#bfe3ff', '#2f6db5'],
-  tag: 'Glisse, saute, plane !',
-  how: 'Tous les pingouins descendent en même temps. Garde le doigt appuyé pendant la descente pour glisser à plat ventre (plus vite). LÂCHE au bord du tremplin pour sauter : plus tu lâches tard (sans le dépasser), plus le saut est fort. En l’air, appuie à nouveau pour ouvrir les ailes et planer. Le plus long saut gagne la manche.',
+  tag: 'Frappe, rebondis, vole loin !',
+  how: 'Le pingouin tombe sur l’ours : touche au bon moment pour le frapper (pile à hauteur de la batte = coup parfait). Ensuite il vole et rebondit sur la neige. En l’air, touche pour un plongeon 🐟 : il pique vers le sol et rebondit beaucoup plus haut (3 plongeons, ramasse des poissons pour en gagner). Trampolines et ours relanceurs t’aident, bonshommes de neige te freinent, la glace te fait glisser. Le plus loin gagne la manche.',
   init(st) { st.H = stretchH(); st.rec = 0; },
   round(st) {
     st.t = 0; st.end = 0;
-    for (const p of st.players) Object.assign(p, { ph: 'wait', s: 0, v: 0, tuck: false, q: -1, x: PG_IN[0][0], y: PG_IN[0][1], vx: 0, vy: 0, ft: 0, d: 0, wing: 0, ph0: 0, res: '', spl: [], _rel: undefined, _w: undefined });
+    let r = ri(1, 1e9); const R = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+    st.obj = []; for (let x = 45; x < 2500; x += 22 + R() * 45) { const v = R(); st.obj.push(v < 0.2 ? { x, k: 'tramp' } : v < 0.32 ? { x, k: 'bear' } : v < 0.55 ? { x, k: 'snow' } : v < 0.8 ? { x, k: 'fish', y: 3 + R() * 9 } : { x, k: 'ice', w: 14 + R() * 12 }); }
+    for (const p of st.players) Object.assign(p, { ph: 'drop', x: 0.7, y: 14, vx: 0, vy: 0, rot: 0, slam: 3, sl: 0, d: 0, res: '', used: {}, sw: 0, spl: [], _hy: undefined, _ft: 0 });
   },
-  update(st, dt, pr, held) {
-    st.t += dt; held = held || {};
+  hit(st, p) {
+    const q = clamp(1 - Math.abs(p.y - PB_HIT) / 1.6, 0, 1), ang = clamp(28 + (p.y - PB_HIT) * 10, 8, 55) * Math.PI / 180, v = 10 + q * 26;
+    p.vx = Math.cos(ang) * v; p.vy = Math.sin(ang) * v; p.ph = 'fly'; p.sw = 0.3;
+    p.res = q > 0.85 ? 'Coup parfait !' : q > 0.5 ? 'Bon coup' : q > 0.15 ? 'Coup moyen' : 'Raté…'; fx(q > 0.5 ? 'big' : 'hit');
+  },
+  update(st, dt, pr) {
+    st.t += dt;
+    for (const s of pr) { const p = st.players[s]; if (!p || p.bot) continue; this.press(st, p); }
     for (const p of st.players) {
-      let h = !!held[p.seat];
       if (p.bot) {
-        const er = [0, 0.3, 0.14, 0.05][p.bot];
-        if (p._rel === undefined) { p._rel = Math.max(0.005, rnd(0.01, 0.06) + rnd(-er, er)); p._w = rnd(0.1, 0.25 + er * 2); }
-        h = p.ph === 'wait' || p.ph === 'ramp' ? p.v <= 0.1 || (PG_L - p.s) / Math.max(1, p.v) > p._rel : p.ph === 'fly' ? p.ft > p._w : false;
+        const er = [0, 1.1, 0.5, 0.15][p.bot];
+        if (p._hy === undefined) p._hy = PB_HIT + rnd(-er, er);
+        if (p.ph === 'drop' && p.y <= p._hy) this.press(st, p);
+        if (p.ph === 'fly' && p.slam > 0 && p.vy < -2 && p.y > 4 && p.y < 7 && Math.random() < dt * (1.5 - er)) this.press(st, p);
       }
-      if (p.ph === 'wait') { if (st.t > 1.5) { p.ph = 'ramp'; p.tuck = h; } }
-      else if (p.ph === 'ramp') {
-        const a = pgIn(p.s)[2] * PG_D, mu = p.tuck ? 0.03 : 0.07, k = p.tuck ? 0.0006 : 0.0018;
-        if (p.tuck && !h) { const tr = (PG_L - p.s) / Math.max(1, p.v); p.tuck = false; p.q = clamp(1 - tr / 0.35, 0, 1); p.res = p.q > 0.85 ? 'Parfait !' : p.q > 0.5 ? 'Bien' : p.q > 0 ? 'Un peu tôt' : 'Trop tôt !'; fx(p.q > 0.5 ? 'good' : 'tap'); }
-        else if (!p.tuck && h && p.q < 0) p.tuck = true; // on peut se remettre à plat ventre tant qu'on n'a pas sauté
-        for (let i = 0; i < 4; i++) { const d = dt / 4; p.v += (PG_G * Math.sin(a) - mu * PG_G * Math.cos(a) - k * p.v * p.v) * d; p.s += p.v * d; }
-        const [x, y] = pgIn(p.s); p.x = x; p.y = y;
-        if (p.s >= PG_L) { // décollage
-          if (p.q < 0) { p.q = 0; p.res = 'Trop tard !'; }
-          const a0 = 11 * PG_D; p.vx = p.v * Math.cos(a0) + Math.sin(a0) * p.q * 4; p.vy = -p.v * Math.sin(a0) + Math.cos(a0) * p.q * 4; p.x = 0; p.y = 0; p.ph = 'fly'; p.ft = 0; p.ph0 = h; fx('swish');
-        }
+      p.sw = Math.max(0, p.sw - dt);
+      if (p.ph === 'drop') {
+        if (st.t < 1) continue;
+        p.vy -= PB_G * dt; p.y += p.vy * dt;
+        if (p.y <= 0.2) { p.y = 0.2; p.vx = 4; p.vy = 3; p.ph = 'fly'; p.res = 'Trop tard…'; fx('bad'); }
       } else if (p.ph === 'fly') {
-        if (!p.ph0 || !h) p.ph0 = 0; // il faut relâcher puis réappuyer pour ouvrir les ailes
-        const w = h && !p.ph0; if (w && !p.wing) fx('flip'); p.wing = w ? 1 : 0;
         for (let i = 0; i < 4; i++) {
-          const d = dt / 4, sp = Math.hypot(p.vx, p.vy), kd = w ? 0.0022 : 0.0009, kl = w ? 0.0042 : 0.0012;
-          p.vx += (-kd * sp * p.vx - kl * sp * p.vy * 0.3) * d; p.vy += (-PG_G - kd * sp * p.vy + kl * sp * p.vx) * d;
-          p.x += p.vx * d; p.y += p.vy * d; p.ft += d;
-          if (p.y <= pgHill(p.x)) {
-            p.y = pgHill(p.x); p.d = Math.round(p.x * 2) / 2; p.ph = 'land'; p.v = Math.hypot(p.vx, p.vy) * 0.5; fx('fall');
-            for (let j = 0; j < 22; j++) p.spl.push({ x: p.x, y: p.y, vx: rnd(-4, 10), vy: rnd(3, 12), t: 0 });
-            break;
+          const d = dt / 4, sp = Math.hypot(p.vx, p.vy);
+          p.vx -= 0.0015 * sp * p.vx * d; p.vy -= (PB_G + 0.0015 * sp * p.vy) * d; p.x += p.vx * d; p.y += p.vy * d; p.rot += (p.y > 0.1 ? p.vx * 0.5 : p.vx * 0.9) * d;
+          const ice = st.obj.some((o) => o.k === 'ice' && p.x > o.x && p.x < o.x + o.w);
+          if (p.y <= 0) {
+            p.y = 0;
+            if (p.vy < -2) { const k = p.sl ? 1.05 : ice ? 0.7 : 0.58; p.vy = -p.vy * k + (p.sl ? 4 : 0); p.vx *= ice ? 0.97 : p.sl ? 0.95 : 0.86; fx('bounce'); for (let j = 0; j < 6; j++) p.spl.push({ x: p.x, y: 0, vx: rnd(-3, 3) + p.vx * 0.2, vy: rnd(2, 6), t: 0 }); p.sl = 0; }
+            else { p.vy = 0; p.vx = Math.max(0, p.vx - (ice ? 1.2 : 7) * d); }
+          }
+          for (let j = 0; j < st.obj.length; j++) {
+            const o = st.obj[j]; if (p.used[j] || Math.abs(o.x + (o.k === 'ice' ? 1e9 : 0) - p.x) > 1.6) continue;
+            if (o.k === 'tramp' && p.y < 1.8) { p.used[j] = 1; p.vy = Math.max(Math.abs(p.vy) * 1.1, 17); p.vx += 4; fx('pop'); }
+            else if (o.k === 'bear' && p.y < 3.6) { p.used[j] = 1; p.vx = Math.max(p.vx, 24); p.vy = 13; p.sw = 0.3; o.sw = st.t; fx('big'); }
+            else if (o.k === 'snow' && p.y < 2.8) { p.used[j] = 1; p.vx *= 0.45; p.vy = Math.abs(p.vy) * 0.3 + 2; fx('hit'); for (let q = 0; q < 10; q++) p.spl.push({ x: o.x, y: 1.5, vx: rnd(-4, 6), vy: rnd(1, 7), t: 0 }); }
+            else if (o.k === 'fish' && Math.abs(p.y - o.y) < 2) { p.used[j] = 1; p.slam++; fx('good'); }
           }
         }
-      } else if (p.ph === 'land') {
-        p.v = Math.max(0, p.v - 18 * dt); p.x += p.v * dt; p.y = pgHill(p.x);
-        for (const o of p.spl) { o.t += dt; o.vy -= PG_G * dt; o.x += o.vx * dt; o.y += o.vy * dt; }
-        p.spl = p.spl.filter((o) => o.t < 1.2);
+        p.d = Math.round(p.x * 10) / 10;
+        if (p.y <= 0 && p.vx < 0.25 && p.vy === 0) { p.ph = 'done'; p.vx = 0; fx('pop'); }
       }
+      for (const o of p.spl) { o.t += dt; o.vy -= PB_G * dt; o.x += o.vx * dt; o.y += o.vy * dt; }
+      p.spl = p.spl.filter((o) => o.t < 1);
     }
-    if (!st.end && st.players.every((p) => p.ph === 'land')) st.end = st.t;
+    if (!st.end && st.players.every((p) => p.ph === 'done')) st.end = st.t;
     if (st.end && st.t - st.end > 1.8 && st.phase === 'play') {
-      const best = Math.max(...st.players.map((p) => p.d)), ws = st.players.filter((p) => p.d === best).map((p) => p.seat);
+      const best = Math.max(...st.players.map((p) => Math.round(p.d))), ws = st.players.filter((p) => Math.round(p.d) === best).map((p) => p.seat);
       const rec = best > st.rec; if (rec) st.rec = best;
       win(st, ws, (ws.length === 1 ? pname(st, ws[0]) + ' : ' + best + ' m' : 'Égalité à ' + best + ' m') + (rec && st.round > 1 ? ' · record !' : ''), 2.6);
     }
   },
+  press(st, p) {
+    if (p.ph === 'drop' && st.t >= 1) this.hit(st, p);
+    else if (p.ph === 'fly' && p.slam > 0 && p.y > 1.2 && !p.sl) { p.slam--; p.sl = 1; p.vy = Math.min(p.vy, -26); fx('swish'); }
+  },
   draw(c, st) {
-    const n = st.players.length, Hs = (st.H || 1000) / n, sc = clamp(Hs / 30, 6, 15), W = 1000;
+    const n = st.players.length, Hs = (st.H || 1000) / n, W = 1000, sc = clamp(Hs / 18, 9, 28);
     st.players.forEach((p, i) => {
       const y0 = i * Hs;
       c.save(); c.beginPath(); c.rect(0, y0, W, Hs); c.clip(); c.translate(0, y0);
-      const cx = (p.x || 0) - (W * 0.38) / sc, cy = p.y || 0, X = (x) => (x - cx) * sc, Y = (y) => Hs * 0.42 - (y - cy) * sc;
-      const g = c.createLinearGradient(0, 0, 0, Hs); g.addColorStop(0, '#6db8f2'); g.addColorStop(1, '#dff1ff'); c.fillStyle = g; c.fillRect(0, 0, W, Hs);
-      // montagnes au loin (parallaxe)
-      for (const [k, col, hh] of [[0.12, '#b9d3ea', 0.55], [0.25, '#9dbfdc', 0.4]]) { c.fillStyle = col; c.beginPath(); c.moveTo(0, Hs); for (let j = -1; j < 8; j++) { const bx = j * 260 - ((cx * sc * k) % 260); c.lineTo(bx, Hs * (1 - hh) + ((j * 97) % 60) + cy * sc * k * 0.3); c.lineTo(bx + 130, Hs); } c.lineTo(W, Hs); c.fill(); }
-      // tremplin : tour en bois + piste glacée
-      c.fillStyle = '#6b4a2e'; c.beginPath(); let first = true;
-      for (const [x, y] of PG_IN) { const sx = X(x); if (sx < -40 || sx > W + 40) continue; if (first) { c.moveTo(sx, Hs + 10); first = false; } c.lineTo(sx, Y(y) + 8); }
-      if (!first) { c.lineTo(X(0), Y(pgHill(0))); c.lineTo(X(0), Hs + 10); c.fill(); }
-      c.strokeStyle = '#4a3220'; c.lineWidth = 3; for (let j = 0; j < PG_IN.length; j += 24) { const [x, y] = PG_IN[j], sx = X(x); if (sx < -10 || sx > W + 10) continue; c.beginPath(); c.moveTo(sx, Y(y) + 8); c.lineTo(sx, Hs); c.stroke(); }
-      c.lineWidth = 7; c.strokeStyle = '#e9f6ff'; c.beginPath(); first = true; for (const [x, y] of PG_IN) { const sx = X(x); if (sx < -40 || sx > W + 40) continue; first ? c.moveTo(sx, Y(y)) : c.lineTo(sx, Y(y)); first = false; } c.stroke();
-      c.lineWidth = 2; c.strokeStyle = '#7fb8e0'; c.beginPath(); first = true; for (const [x, y] of PG_IN) { const sx = X(x); if (sx < -40 || sx > W + 40) continue; first ? c.moveTo(sx, Y(y) - 3) : c.lineTo(sx, Y(y) - 3); first = false; } c.stroke();
-      // zone verte : le bon moment pour lâcher
-      c.lineWidth = 9; c.strokeStyle = 'rgba(60,200,90,.85)'; c.beginPath(); first = true; for (let s = PG_L - 9; s <= PG_L; s += 0.5) { const [x, y] = pgIn(s); first ? c.moveTo(X(x), Y(y)) : c.lineTo(X(x), Y(y)); first = false; } c.stroke();
-      // piste de réception
-      c.fillStyle = '#fbfdff'; c.beginPath(); c.moveTo(X(0), Hs + 10); for (let x = 0; x <= 320; x += 2) { const sx = X(x); if (sx < -20) continue; c.lineTo(sx, Y(pgHill(x))); if (sx > W + 20) break; } c.lineTo(W + 20, Hs + 10); c.fill();
-      c.strokeStyle = '#c9dff0'; c.lineWidth = 3; c.stroke();
-      c.font = `900 ${Math.max(16, sc * 2.2)}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'top';
-      for (let m = 40; m <= 160; m += 10) { const sx = X(m), sy = Y(pgHill(m)); if (sx < -30 || sx > W + 30) continue; c.strokeStyle = m === 120 ? '#e53935' : m % 50 === 0 ? '#2f6db5' : '#9cc4e4'; c.lineWidth = m === 120 ? 5 : 3; c.beginPath(); c.moveTo(sx, sy); c.lineTo(sx, sy + 3.5 * sc); c.stroke(); c.fillStyle = m === 120 ? '#e53935' : '#2f6db5'; c.fillText(m === 120 ? 'K 120' : m + '', sx, sy + 4 * sc); }
-      if (st.rec) { const sx = X(st.rec), sy = Y(pgHill(st.rec)); c.fillStyle = '#ffb300'; c.fillRect(sx - 2, sy - 6 * sc, 4, 6 * sc); c.beginPath(); c.moveTo(sx + 2, sy - 6 * sc); c.lineTo(sx + 3 * sc, sy - 5 * sc); c.lineTo(sx + 2, sy - 4 * sc); c.fill(); }
-      for (const q of st.players) if (q !== p && q.ph === 'land') { const sx = X(q.d), sy = Y(pgHill(q.d)); c.fillStyle = SEATS[q.seat].c; c.beginPath(); c.arc(sx, sy - 3, 7, 0, TAU); c.fill(); }
+      const gy = Hs * 0.8, vis = gy / sc, cx = (p.x || 0) - (W * 0.32) / sc, cy = Math.max(0, (p.y || 0) - vis * 0.55);
+      const X = (x) => (x - cx) * sc, Y = (y) => gy - (y - cy) * sc;
+      const g = c.createLinearGradient(0, 0, 0, Hs); g.addColorStop(0, '#5aa9ee'); g.addColorStop(1, '#e3f3ff'); c.fillStyle = g; c.fillRect(0, 0, W, Hs);
+      c.fillStyle = 'rgba(255,255,255,.85)'; for (let j = 0; j < 5; j++) { const bx = ((j * 330 - cx * sc * 0.15) % 1650 + 1650) % 1650 - 200, by = Hs * 0.15 + (j % 3) * Hs * 0.08 + cy * sc * 0.1; c.beginPath(); c.ellipse(bx, by, 60, 22, 0, 0, TAU); c.ellipse(bx + 45, by - 12, 45, 26, 0, 0, TAU); c.fill(); }
+      for (const [k, col, hh] of [[0.1, '#c3d9ee', 0.45], [0.22, '#a5c5e2', 0.3]]) { c.fillStyle = col; c.beginPath(); c.moveTo(0, Y(0)); for (let j = -1; j < 9; j++) { const bx = j * 240 - (((cx * sc * k) % 240) + 240) % 240; c.lineTo(bx + 120, Y(0) - Hs * hh + ((j * 53) % 50) + cy * sc * (1 - k)); c.lineTo(bx + 240, Y(0)); } c.fill(); }
+      c.fillStyle = '#fbfdff'; c.fillRect(0, Y(0), W, Hs); c.fillStyle = '#d9eaf7'; c.fillRect(0, Y(0), W, 6);
+      c.font = `900 ${Math.max(18, sc * 0.9)}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'top';
+      for (let m = Math.ceil(cx / 25) * 25; m < cx + W / sc + 25; m += 25) { if (m <= 0) continue; c.fillStyle = m % 100 ? '#9cc4e4' : '#2f6db5'; c.fillRect(X(m) - 1.5, Y(0), 3, sc * 0.8); if (!(m % 50)) c.fillText(m + ' m', X(m), Y(0) + sc * 0.9); }
+      if (st.rec) { const sx = X(st.rec); c.fillStyle = '#ffb300'; c.fillRect(sx - 2, Y(0) - sc * 3, 4, sc * 3); c.beginPath(); c.moveTo(sx + 2, Y(0) - sc * 3); c.lineTo(sx + sc * 1.4, Y(0) - sc * 2.5); c.lineTo(sx + 2, Y(0) - sc * 2); c.fill(); }
+      for (const q of st.players) if (q !== p && q.ph !== 'drop') { const sx = X(q.x); if (sx > 0 && sx < W) { c.fillStyle = SEATS[q.seat].c; c.beginPath(); c.moveTo(sx, Y(0) - 4); c.lineTo(sx - 9, Y(0) - 20); c.lineTo(sx + 9, Y(0) - 20); c.fill(); } }
+      // décor de la piste
+      for (let j = 0; j < (st.obj || []).length; j++) {
+        const o = st.obj[j], sx = X(o.x); if (sx < -sc * (o.w || 4) - 40 || sx > W + 60) continue; const used = p.used[j];
+        if (o.k === 'ice') { c.fillStyle = 'rgba(120,200,255,.55)'; c.fillRect(sx, Y(0) - 3, o.w * sc, 10); c.fillStyle = 'rgba(255,255,255,.8)'; for (let k = 1; k < o.w; k += 4) c.fillRect(sx + k * sc, Y(0) - 1, sc * 1.2, 3); }
+        else if (o.k === 'tramp') { const y = Y(0); c.fillStyle = '#444'; c.fillRect(sx - sc * 1.3, y - sc * 0.9, 6, sc * 0.9); c.fillRect(sx + sc * 1.3 - 6, y - sc * 0.9, 6, sc * 0.9); c.fillStyle = used ? '#e57373' : '#e53935'; c.beginPath(); c.ellipse(sx, y - sc * 0.9, sc * 1.5, sc * 0.35, 0, 0, TAU); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 3; c.stroke(); }
+        else if (o.k === 'bear') { const sw = o.sw && st.t - o.sw < 0.3; c.save(); c.translate(sx - sc * 0.6, Y(0) - sc * 2.2); c.rotate(sw ? -1.4 : 0.7); c.fillStyle = '#8a5a2a'; rr(c, -sc * 0.15, -sc * 2.4, sc * 0.3, sc * 2.4, 6); c.fill(); c.restore(); c.fillStyle = '#000'; emoji(c, '🐻‍❄️', sx - sc * 1.1, Y(0) - sc * 1.9, sc * 4.2, 0); }
+        else if (o.k === 'snow') { c.fillStyle = '#000'; c.globalAlpha = used ? 0.35 : 1; emoji(c, '⛄', sx, Y(0) - sc * 1.8, sc * 3.8, 0); c.globalAlpha = 1; }
+        else if (o.k === 'fish' && !used) { c.fillStyle = '#000'; emoji(c, '🐟', sx, Y(o.y) + Math.sin(st.t * 3 + j) * 6, sc * 2.4, 0); }
+      }
+      // l'ours frappeur au départ
+      { const sw = p.sw > 0 || p.ph !== 'drop'; c.save(); c.translate(X(-0.6), Y(1.6)); c.rotate(p.ph === 'drop' ? 0.9 : p.sw > 0 ? -1.2 + p.sw * 2 : -1.4); c.fillStyle = '#8a5a2a'; rr(c, -sc * 0.18, -sc * 2.6, sc * 0.36, sc * 2.6, 8); c.fill(); c.restore(); void sw; c.fillStyle = '#000'; emoji(c, '🐻‍❄️', X(-1.6), Y(1.8), sc * 4.6, 0); }
+      if (p.ph === 'drop') { c.strokeStyle = 'rgba(46,160,67,.8)'; c.lineWidth = 4; c.setLineDash([8, 8]); c.beginPath(); c.moveTo(X(-0.5), Y(PB_HIT)); c.lineTo(X(2.2), Y(PB_HIT)); c.stroke(); c.setLineDash([]); }
       // pingouin
-      const px = X(p.x), py = Y(p.y), sz = Math.max(70, sc * 7.5);
-      let rot = 0;
-      if (p.ph === 'ramp' || p.ph === 'wait') { const a = pgIn(p.s)[2] * PG_D; rot = p.tuck ? Math.PI / 2 + a : a * 0.4; }
-      else if (p.ph === 'fly') rot = Math.PI / 2 + Math.atan2(-p.vy, p.vx);
-      else rot = Math.PI / 2 + 0.6;
-      c.fillStyle = 'rgba(0,0,0,.15)'; if (p.ph === 'fly') { const gy = Y(pgHill(p.x)); c.beginPath(); c.ellipse(px, gy, sz * 0.4, 5, 0, 0, TAU); c.fill(); }
-      c.save(); c.translate(px, py - (p.ph === 'land' ? sz * 0.05 : sz * 0.38)); c.rotate(rot);
-      if (p.wing) { c.fillStyle = '#1d2733'; for (const sgn of [-1, 1]) { c.beginPath(); c.ellipse(sgn * sz * 0.5, sz * 0.05, sz * 0.42, sz * 0.13, sgn * 0.25, 0, TAU); c.fill(); } }
-      c.fillStyle = SEATS[p.seat].c; c.fillRect(-sz * 0.3, -sz * 0.12, sz * 0.6, sz * 0.1);
+      const sz = sc * 3.4; if (p.y > 0.3) { c.fillStyle = 'rgba(0,0,0,.15)'; c.beginPath(); c.ellipse(X(p.x), Y(0), sz * 0.4, 5, 0, 0, TAU); c.fill(); }
+      c.save(); c.translate(X(p.x), Y(p.y) - sz * 0.42); c.rotate(p.ph === 'done' ? Math.PI / 2 : p.rot);
+      if (p.sl) { c.fillStyle = 'rgba(255,255,255,.7)'; c.beginPath(); c.ellipse(0, -sz * 0.6, sz * 0.25, sz * 0.5, 0, 0, TAU); c.fill(); }
+      c.fillStyle = SEATS[p.seat].c; c.fillRect(-sz * 0.3, -sz * 0.1, sz * 0.6, sz * 0.12);
       c.fillStyle = '#000'; emoji(c, '🐧', 0, 0, sz, 0); c.restore();
-      if (p.ph === 'land') { c.fillStyle = '#fbfdff'; c.beginPath(); c.ellipse(px, py, sz * 0.55, sz * 0.18, 0, 0, TAU); c.fill(); }
-      c.fillStyle = '#fff'; for (const o of p.spl) { c.globalAlpha = Math.max(0, 1 - o.t / 1.2); c.beginPath(); c.arc(X(o.x), Y(o.y), 4 + sc * 0.4, 0, TAU); c.fill(); } c.globalAlpha = 1;
+      c.fillStyle = '#fff'; for (const o of p.spl) { c.globalAlpha = Math.max(0, 1 - o.t); c.beginPath(); c.arc(X(o.x), Y(o.y), 3 + sc * 0.2, 0, TAU); c.fill(); } c.globalAlpha = 1;
       // infos
       c.fillStyle = SEATS[p.seat].c; c.fillRect(0, 0, 12, Hs);
-      const fs = Math.min(34, Hs * 0.09); c.font = `900 ${fs}px ${FONT}`; c.textAlign = 'left'; c.textBaseline = 'top'; c.fillStyle = SEATS[p.seat].d; c.fillText((p.bot ? '🤖 ' : p.emo + ' ') + p.name, 26, 12);
-      c.textAlign = 'center'; c.textBaseline = 'bottom'; c.fillStyle = '#123'; c.font = `900 ${fs * 1.1}px ${FONT}`;
-      const kmh = Math.round((p.ph === 'fly' ? Math.hypot(p.vx, p.vy) : p.v) * 3.6);
-      if (p.ph === 'wait') c.fillText(st.t < 1.5 ? (p.bot ? 'Prêt…' : 'Appuie et garde !') : '', W / 2, Hs - 14);
-      else if (p.ph === 'ramp') c.fillText(kmh + ' km/h' + (p.q >= 0 ? ' · ' + p.res : p.tuck ? ' · lâche au vert !' : ''), W / 2, Hs - 14);
-      else if (p.ph === 'fly') c.fillText([p.res, p.wing ? 'Ailes ouvertes' : p.bot ? '' : 'Appuie : ailes !'].filter(Boolean).join(' · '), W / 2, Hs - 14);
-      else { c.font = `900 ${fs * 1.6}px ${FONT}`; c.fillText(p.d + ' m', W / 2, Hs - 14); }
+      const fs = Math.min(34, Hs * 0.08); c.font = `900 ${fs}px ${FONT}`; c.textAlign = 'left'; c.textBaseline = 'top'; c.fillStyle = SEATS[p.seat].d; c.fillText((p.bot ? '🤖 ' : p.emo + ' ') + p.name + '   🐟×' + p.slam, 26, 12);
+      c.textAlign = 'center'; c.textBaseline = 'bottom'; c.fillStyle = '#123'; c.font = `900 ${fs * 1.2}px ${FONT}`;
+      const msg = p.ph === 'drop' ? (st.t < 1 ? 'Prêt…' : p.bot ? '' : 'Touche quand il passe la ligne verte !') : p.ph === 'done' ? p.d + ' m' : Math.floor(p.d) + ' m' + (p.res && p.x < 25 ? ' · ' + p.res : !p.bot && p.slam && p.y > 1.2 ? ' · touche pour plonger' : '');
+      c.font = `900 ${p.ph === 'done' ? fs * 1.6 : fs * 1.1}px ${FONT}`; c.fillText(msg, W / 2, Hs - 14);
       c.restore();
       c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(0, y0 + Hs - 3, W, 3);
     });
