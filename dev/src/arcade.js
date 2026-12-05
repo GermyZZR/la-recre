@@ -9,7 +9,7 @@ const lastAlive = (st, alive, label) => {
 /* ---------- DUEL DE CANONS ---------- */
 const CN_X = [200, 1400], CN_G = 900;
 defGame({
-  id: 'canons', name: 'Duel de canons', icon: '💣', cat: 'physique', min: 2, max: 2, target: 2, input: 'flick', fixedView: true, sling: true, orient: 'landscape', board: [1600, 900], layout: 'full',
+  id: 'canons', name: 'Duel de canons', icon: '💥', cat: 'physique', min: 2, max: 2, target: 2, input: 'flick', fixedView: true, sling: true, orient: 'landscape', board: [1600, 900], layout: 'full',
   grad: ['#4b6cb7', '#182848'],
   tag: 'Vise par-dessus la colline',
   how: 'Chacun son tour. Pose le doigt, tire vers l’arrière comme une fronde (la ligne montre l’angle et la force), puis lâche : le boulet part en cloche. Attention au vent 🌬️ ! Chaque explosion creuse le terrain. Touche le canon adverse 3 fois pour gagner la manche.',

@@ -1541,44 +1541,33 @@ defGame({
 /* ---------- 13. BASKET ---------- */
 function hoopAt(t) { return [500 + 230 * Math.sin(t * 0.55), 500 + 190 * Math.sin(t * 0.8 + 1.3)]; }
 defGame({
-  id: 'basket', name: 'Basket', icon: '🏀', cat: 'sports', min: 2, max: 4, target: 7,
+  id: 'basket', name: 'Basket', icon: '🏀', cat: 'sports', min: 1, max: 4, target: 7, input: 'flick',
   grad: ['#ff8a3d', '#b4440e'],
-  tag: 'Dose ta puissance',
-  how: 'Maintiens ton bouton pour charger le tir, lâche quand le point blanc est sur le panier. Le panier bouge ! Le premier à 7 paniers gagne.',
+  tag: 'Lance la balle du doigt',
+  how: 'Lance ta balle d’un geste du doigt vers le panier : la direction du geste donne la direction, sa vitesse donne la distance. Le panier bouge, vise là où il sera ! Tout le monde tire en même temps. Le premier à 7 paniers gagne.',
   round(st) {
-    st.balls = st.players.map((p) => { const [x, y] = anchor(p.seat, 0.13); return { sx: x, sy: y, s: 'idle', pw: 0, t: 0, D: 0, a: 0 }; });
+    st.balls = st.players.map((p) => { const [x, y] = anchor(p.seat, 0.13); return { sx: x, sy: y, s: 'idle', t: 0, D: 0, a: 0 }; });
     st.flash = 0; st.fs = -1;
   },
-  update(st, dt, pr, held) {
+  throwB(st, p, vx, vy, D) { const b = st.balls[p.seat]; b.s = 'fly'; b.t = 0; b.a = Math.atan2(vy, vx); b.D = D; fx('swish'); },
+  update(st, dt, pr, held, taps, sticks, flicks) {
     st.flash = Math.max(0, st.flash - dt);
-    const T = 0.75, tol = 62;
+    const T = 0.75, tol = 70;
+    for (const f of flicks || []) { const p = st.players[f.seat], b = st.balls[f.seat]; if (!p || p.bot || b.s !== 'idle') continue; this.throwB(st, p, f.vx, f.vy, 120 + (Math.hypot(f.vx, f.vy) - 180) / 1320 * 1050); }
     for (const p of st.players) {
       const b = st.balls[p.seat];
-      let h = held[p.seat];
-      if (p.bot) {
-        if (b.s === 'idle') { p._wait = (p._wait || 0) - dt; h = p._wait <= 0 ? 1 : 0; }
-        else if (b.s === 'charge') {
-          const [hx, hy] = hoopAt(st.time + T), need = dist(b.sx, b.sy, hx, hy);
-          const err = [0, 140, 75, 35][p.bot];
-          if (p._e === undefined) p._e = rnd(-err, err);
-          h = Math.abs(b.pw * 1000 - (need + p._e)) < 18 ? 0 : 1;
-        }
+      if (p.bot && b.s === 'idle') {
+        p._wait = (p._wait === undefined ? rnd(0.6, 1.4) : p._wait) - dt;
+        if (p._wait <= 0) { const [hx, hy] = hoopAt(st.time + T), er = [0, 110, 65, 32][p.bot]; this.throwB(st, p, hx + rnd(-er, er) - b.sx, hy + rnd(-er, er) - b.sy, dist(b.sx, b.sy, hx, hy) + rnd(-er, er)); p._wait = undefined; }
       }
-      if (b.s === 'idle' && h) { b.s = 'charge'; b.ct = 0; }
-      else if (b.s === 'charge') {
-        b.ct += dt; const ph = (b.ct / 1.15) % 2; b.pw = ph < 1 ? ph : 2 - ph;
-        const [hx, hy] = hoopAt(st.time); b.a = Math.atan2(hy - b.sy, hx - b.sx);
-        if (!h) { b.s = 'fly'; b.t = 0; b.D = b.pw * 1000; fx('hit'); p._e = undefined; }
-      } else if (b.s === 'fly') {
+      if (b.s === 'fly') {
         b.t += dt;
-        const [hx, hy] = hoopAt(st.time); b.a = Math.atan2(hy - b.sy, hx - b.sx);
         if (b.t >= T) {
-          const hd = dist(b.sx, b.sy, hx, hy);
-          if (Math.abs(hd - b.D) < tol) {
+          const [hx, hy] = hoopAt(st.time), lx = b.sx + Math.cos(b.a) * b.D, ly = b.sy + Math.sin(b.a) * b.D;
+          if (dist(lx, ly, hx, hy) < tol) {
             p.score++; st.flash = 0.8; st.fs = p.seat; fx('goal'); b.s = 'wait'; b.t = 0.5; b.ok = 1;
             if (p.score >= st.target) { win(st, [p.seat], pname(st, p.seat) + ' champion du panier !', 2.2, false); return; }
           } else { b.s = 'wait'; b.t = 0.5; b.ok = 0; fx('bounce'); }
-          p._wait = rnd(0.3, 1.2);
         }
       } else if (b.s === 'wait') { b.t -= dt; if (b.t <= 0) b.s = 'idle'; }
     }
@@ -1609,7 +1598,7 @@ defGame({
         c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.arc(x, y, 26, 0, TAU); c.fill();
         emoji(c, '🏀', x, y - hgt * 90, 56 + hgt * 34);
       } else if (b.s === 'wait') emoji(c, b.ok ? '✅' : '❌', b.sx, b.sy, 60);
-      else emoji(c, '🏀', b.sx, b.sy, 62);
+      else { emoji(c, '🏀', b.sx, b.sy, 62 + Math.sin((st.time || 0) * 6) * 4); }
     }
   },
 });
@@ -2038,7 +2027,7 @@ const MK_A = 370, MK_B = 330, MK_W = 100, MK_PHI0 = Math.PI / 2, MK_LAPS = 3;
 function mkR(phi) { const c = Math.abs(Math.cos(phi)) / MK_A, s = Math.abs(Math.sin(phi)) / MK_B; return 1 / Math.pow(c ** 4 + s ** 4, 0.25); }
 function mkPos(phi, off) { const r = mkR(phi) + (off || 0); return [500 + Math.cos(phi) * r, 500 + Math.sin(phi) * r]; }
 defGame({
-  id: 'kart', vcenter: true, name: 'Mini-kart', icon: '🏎️', cat: 'agilite', min: 2, max: 4, target: 2,
+  id: 'kart', vcenter: true, name: 'Mini-kart', icon: '🛞', cat: 'agilite', min: 2, max: 4, target: 2,
   grad: ['#ff4d5e', '#3a3a5a'],
   tag: '3 tours, à fond',
   how: 'Ton kart accélère tout seul. Maintiens ton bouton pour tourner dans les virages, lâche dans les lignes droites. Hors de la piste, tu ralentis. Le premier à faire 3 tours gagne.',
@@ -2608,7 +2597,7 @@ defGame({
 
 /* ---------- 26. BRIS DE BRIQUES (version Récré) ---------- */
 defGame({
-  id: 'briques', name: 'Briques à 4', icon: '🧱', cat: 'modernes', min: 2, max: 4, target: 99, input: 'touch',
+  id: 'briques', name: 'Briques à 4', icon: '🟫', cat: 'modernes', min: 2, max: 4, target: 99, input: 'touch',
   ctrlPos(st, s) { const p = st.players[s]; return s < 2 ? [p.pos, s === 0 ? (st.H || 1000) - 45 : 45] : [s === 2 ? 45 : 955, p.pos]; },
   seatRot(s) { return E.st && E.st.H ? (s === 0 ? 0 : Math.PI) : CORNER_ROT[s]; },
   init(st) { if (st.players.length === 2) st.H = stretchH(); },
@@ -6464,19 +6453,33 @@ const EQ_AN = [
   ['🐍', 'box', 190, 30, '#7cc576'], ['🐷', 'circle', 50, 50, '#f4a6c0'], ['🐻', 'box', 100, 100, '#a0703f'], ['🦓', 'box', 140, 80, '#ddd'],
   ['🐸', 'circle', 40, 40, '#5fbf4f'], ['🦛', 'box', 160, 70, '#9a86a8'], ['🐊', 'box', 210, 40, '#4f8a4f'], ['🐙', 'tri', 110, 90, '#e8659a'],
 ];
-const EQ_PL = { x: 500, y: 640, w: 560 };
+const EQ_PL = { x: 500, y: 700, w: 780 }, EQ_GR = 905;
+// supports : [nom, forme, hauteur, inclinaison maxi (°), adhérence de la planche, rappel (+ stable / − instable), description]
+const EQ_SUP = [
+  ['Triangle', 'tri', 190, 12, 0.9, 0, 'classique'],
+  ['Boule', 'ball', 170, 22, 0.7, -2.5, 'très instable'],
+  ['Bloc', 'box', 150, 7, 1.0, 4, 'stable'],
+  ['Ressort', 'spring', 200, 16, 0.85, 6, 'rebondit, revient au centre'],
+  ['Rondin', 'log', 160, 15, 0.6, 0, 'un peu glissant'],
+  ['Glaçon', 'ice', 160, 10, 0.25, 1.5, 'très glissant'],
+];
 defGame({
   id: 'equilibre', vcenter: true, name: 'Équilibre animal', icon: '🐘', cat: 'physique', min: 1, max: 4, target: 2, input: 'raw', fixedView: true, noCorners: true,
   grad: ['#a8e063', '#56ab2f'],
   tag: 'Empile sans rien faire tomber',
-  how: 'Chacun son tour, un animal arrive en haut. Fais-le glisser avec le doigt pour le placer, tourne-le avec ⟲ ⟳, puis lâche-le. Le plateau est posé sur un pivot : il penche ! Celui qui fait tomber un animal perd la manche ; les autres marquent. Seul, essaie d’en empiler le plus possible.',
+  how: 'Chacun son tour, un animal arrive en haut. Fais-le glisser avec le doigt pour le placer, tourne-le avec les boutons ⟲ ⟳ à côté de lui, puis lâche-le. La planche est posée sur un support tiré au hasard (triangle, boule, bloc, ressort, rondin, glaçon) : chacun penche et glisse plus ou moins ! Celui qui fait tomber un animal perd la manche ; les autres marquent. Seul, essaie d’en empiler le plus possible.',
   round(st) {
     st.order = plOrder(st); st.ti = 0; st.turn = st.order[0]; st.held = { k: ri(0, EQ_AN.length - 1), x: 500, a: 0 }; st.bodies = []; st.state = 'aim'; st.wt = 0; st.count = 0; st._bt = rnd(1.2, 2);
-    const e = mtWorld(1); const base = MT.Bodies.polygon(EQ_PL.x, EQ_PL.y + 110, 3, 80, { isStatic: true, angle: -Math.PI / 2 });
-    const plank = MT.Bodies.rectangle(EQ_PL.x, EQ_PL.y, EQ_PL.w, 26, { friction: 0.9, density: 0.004, frictionStatic: 1.2 });
-    const pin = MT.Constraint.create({ pointA: { x: EQ_PL.x, y: EQ_PL.y }, bodyB: plank, pointB: { x: 0, y: 0 }, stiffness: 1, length: 0 });
-    const ground = MT.Bodies.rectangle(500, 1200, 3000, 200, { isStatic: true });
-    const stops = [EQ_PL.x - 250, EQ_PL.x + 250].map((x) => MT.Bodies.rectangle(x, EQ_PL.y + 75, 30, 40, { isStatic: true })); // butées : le plateau penche de 12° au plus
+    st.sup = ri(0, EQ_SUP.length - 1); // un support au hasard à chaque manche
+    const [, sh, sh_h, lim, fr, kk] = EQ_SUP[st.sup], py = EQ_GR - sh_h - 13; st.py = py;
+    const e = mtWorld(1), bo = { isStatic: true, friction: 0.8 }, cy = EQ_GR - sh_h / 2;
+    const base = sh === 'tri' ? MT.Bodies.polygon(EQ_PL.x, EQ_GR - sh_h / 3, 3, sh_h * 2 / 3, Object.assign(bo, { angle: -Math.PI / 2 })) : sh === 'ball' || sh === 'log' ? MT.Bodies.circle(EQ_PL.x, cy, sh_h / 2, bo) : MT.Bodies.rectangle(EQ_PL.x, cy, sh === 'spring' ? 90 : sh_h, sh_h, bo);
+    const plank = MT.Bodies.rectangle(EQ_PL.x, py, EQ_PL.w, 26, { friction: fr, density: 0.004, frictionStatic: fr < 0.5 ? 0.3 : 1.2, frictionAir: sh === 'spring' ? 0.005 : 0.02 });
+    const pin = MT.Constraint.create({ pointA: { x: EQ_PL.x, y: py }, bodyB: plank, pointB: { x: 0, y: 0 }, stiffness: 1, length: 0 });
+    const ground = MT.Bodies.rectangle(500, EQ_GR + 300, 3000, 600, { isStatic: true });
+    const d = EQ_PL.w / 2 - 40, sy = py + 13 + d * Math.tan(lim * Math.PI / 180) + 20;
+    const stops = [EQ_PL.x - d, EQ_PL.x + d].map((x) => MT.Bodies.rectangle(x, sy, 30, 40, { isStatic: true })); // butées invisibles : inclinaison maxi du support
+    MT.Events.on(e, 'beforeUpdate', () => { if (kk) MT.Body.setAngularVelocity(plank, plank.angularVelocity - kk * plank.angle * 0.0006); }); // facteur d'équilibre du support
     MT.Composite.add(e.world, [base, plank, pin, ground, ...stops]); st._w = e; st._plank = plank; st._list = [];
     st.plank = mtSnap(plank);
   },
@@ -6497,7 +6500,7 @@ defGame({
     mtStep(st._w, Math.min(dt, 1 / 30));
     st.plank = mtSnap(st._plank); st.bodies = st._list.map((b) => mtSnap(b).concat(b.plugin.k));
     if (st.phase !== 'play') return;
-    const fell = st._list.find((b) => b.position.y > EQ_PL.y + 200);
+    const fell = st._list.find((b) => (b.position.y > EQ_GR - 20 && Math.abs(b.position.x - EQ_PL.x) > 60) || b.position.y > EQ_GR + 40);
     if (fell && st.state !== 'over') {
       st.state = 'over'; const p = st.players[st.turn]; fx('boom');
       if (st.players.length === 1) { st.over = true; win(st, [], (st.count - 1) + ' animaux empilés !', 3); return; }
@@ -6508,21 +6511,22 @@ defGame({
     if (p.bot) {
       st._bt -= dt; if (st._bt > 0) { H.x = lerp(H.x, H.tx || 500, 0.05); return; }
       if (H.tx === undefined) { // compense la pente : pose du côté qui remonte
-        const ang = st._plank.angle, er = [0, 120, 60, 25][p.bot]; H.tx = clamp(EQ_PL.x - ang * 1400 + rnd(-er, er), EQ_PL.x - 220, EQ_PL.x + 220); H.a = EQ_AN[H.k][1] === 'box' && EQ_AN[H.k][3] > EQ_AN[H.k][2] * 1.5 && p.bot >= 2 ? Math.PI / 2 : 0; st._bt = 0.8; return;
+        const ang = st._plank.angle, er = [0, 120, 60, 25][p.bot]; H.tx = clamp(EQ_PL.x - ang * 1900 + rnd(-er, er), EQ_PL.x - 300, EQ_PL.x + 300); H.a = EQ_AN[H.k][1] === 'box' && EQ_AN[H.k][3] > EQ_AN[H.k][2] * 1.5 && p.bot >= 2 ? Math.PI / 2 : 0; st._bt = 0.8; return;
       }
       this.drop(st); return;
     }
     for (const ev of raw) {
       if (ev.seat >= 0 && ev.seat !== p.seat) continue;
       if (ev.ty === 'd') {
-        if (ev.y > 880 && Math.abs(ev.x - 380) < 70) { H.a -= Math.PI / 4; fx('tick'); continue; }
-        if (ev.y > 880 && Math.abs(ev.x - 620) < 70) { H.a += Math.PI / 4; fx('tick'); continue; }
-        st._grab = ev.id; H.x = clamp(ev.x, 120, 880);
-      } else if (ev.ty === 'm' && st._grab === ev.id) H.x = clamp(ev.x, 120, 880);
+        const [l, r] = this.rotBtns(H); if (dist(ev.x, ev.y, l[0], l[1]) < 58) { H.a -= Math.PI / 4; fx('tick'); continue; }
+        if (dist(ev.x, ev.y, r[0], r[1]) < 58) { H.a += Math.PI / 4; fx('tick'); continue; }
+        st._grab = ev.id; st._gdx = Math.abs(ev.x - H.x) < 120 && Math.abs(ev.y - 170) < 140 ? H.x - ev.x : 0; H.x = clamp(ev.x + st._gdx, 80, 920);
+      } else if (ev.ty === 'm' && st._grab === ev.id) H.x = clamp(ev.x + (st._gdx || 0), 80, 920);
       else if (ev.ty === 'u' && st._grab === ev.id) { st._grab = null; this.drop(st); return; }
-      else if (ev.ty === 'kd') { const a = String(ev.id).split(':')[1]; if (a === 'left') H.x = clamp(H.x - 40, 120, 880); else if (a === 'right') H.x = clamp(H.x + 40, 120, 880); else if (a === 'jump') H.a += Math.PI / 4; else if (a === 'act') { this.drop(st); return; } }
+      else if (ev.ty === 'kd') { const a = String(ev.id).split(':')[1]; if (a === 'left') H.x = clamp(H.x - 40, 80, 920); else if (a === 'right') H.x = clamp(H.x + 40, 80, 920); else if (a === 'jump') H.a += Math.PI / 4; else if (a === 'act') { this.drop(st); return; } }
     }
   },
+  rotBtns(H) { const w = Math.max(EQ_AN[H.k][2], EQ_AN[H.k][3]) / 2 + 70; return [[H.x - w, 170], [H.x + w, 170]]; },
   animal(c, k, x, y, a, alpha) {
     const [e, sh, w, h, col] = EQ_AN[k]; c.save(); c.translate(x, y); c.rotate(a); c.globalAlpha = alpha || 1;
     c.fillStyle = col; c.strokeStyle = 'rgba(0,0,0,.35)'; c.lineWidth = 3;
@@ -6534,16 +6538,24 @@ defGame({
   },
   draw(c, st) {
     const g = c.createLinearGradient(0, 0, 0, 1000); g.addColorStop(0, '#bfe6ff'); g.addColorStop(1, '#e9f7d8'); c.fillStyle = g; c.fillRect(0, -(E.OY || 0), 1000, 1000 + 2 * (E.OY || 0));
-    c.fillStyle = '#7cb35a'; c.fillRect(0, 900, 1000, 100);
-    c.fillStyle = '#8a6a4a'; c.beginPath(); c.moveTo(EQ_PL.x, EQ_PL.y + 30); c.lineTo(EQ_PL.x - 80, EQ_PL.y + 150); c.lineTo(EQ_PL.x + 80, EQ_PL.y + 150); c.closePath(); c.fill();
-    if (!st.plank) return;
-    const [px, py, pa] = st.plank; c.save(); c.translate(px, py); c.rotate(pa); c.fillStyle = '#c8955a'; rr(c, -EQ_PL.w / 2, -13, EQ_PL.w, 26, 8); c.fill(); c.strokeStyle = '#7a5530'; c.lineWidth = 4; c.stroke(); c.restore();
+    c.fillStyle = '#7cb35a'; c.fillRect(0, EQ_GR, 1000, 1000 - EQ_GR + (E.OY || 0)); c.fillStyle = '#5f9a40'; c.fillRect(0, EQ_GR, 1000, 8);
+    if (!st.plank || st.sup === undefined) return;
+    const [nm, sh, h, , , , ds] = EQ_SUP[st.sup], X = EQ_PL.x, cy = EQ_GR - h / 2;
+    c.fillStyle = 'rgba(0,0,0,.18)'; c.beginPath(); c.ellipse(X, EQ_GR + 4, h * 0.6, 12, 0, 0, TAU); c.fill(); c.lineWidth = 5; c.strokeStyle = 'rgba(0,0,0,.35)';
+    if (sh === 'tri') { c.fillStyle = '#8a6a4a'; c.beginPath(); c.moveTo(X, EQ_GR - h); c.lineTo(X - h * 0.6, EQ_GR); c.lineTo(X + h * 0.6, EQ_GR); c.closePath(); c.fill(); c.stroke(); }
+    else if (sh === 'ball') { const gg = c.createRadialGradient(X - h * 0.15, cy - h * 0.15, 5, X, cy, h / 2); gg.addColorStop(0, '#ff8a8a'); gg.addColorStop(1, '#c0392b'); c.fillStyle = gg; c.beginPath(); c.arc(X, cy, h / 2, 0, TAU); c.fill(); c.stroke(); c.fillStyle = '#fff'; c.beginPath(); c.arc(X, cy, h * 0.17, 0, TAU); c.fill(); }
+    else if (sh === 'box') { c.fillStyle = '#6d7b8a'; rr(c, X - h / 2, EQ_GR - h, h, h, 12); c.fill(); c.stroke(); c.strokeStyle = 'rgba(255,255,255,.2)'; c.strokeRect(X - h / 2 + 18, EQ_GR - h + 18, h - 36, h - 36); }
+    else if (sh === 'spring') { c.fillStyle = '#555'; rr(c, X - 60, EQ_GR - 22, 120, 22, 6); c.fill(); c.strokeStyle = '#b8c2cc'; c.lineWidth = 12; c.lineCap = 'round'; c.beginPath(); const n = 7; for (let i = 0; i <= n; i++) { const y = EQ_GR - 22 - i * (h - 22) / n, x = i === 0 || i === n ? X : X + (i % 2 ? 42 : -42); i ? c.lineTo(x, y) : c.moveTo(x, y); } c.stroke(); }
+    else if (sh === 'log') { c.fillStyle = '#9a6a3a'; c.beginPath(); c.arc(X, cy, h / 2, 0, TAU); c.fill(); c.stroke(); c.strokeStyle = '#c99a62'; c.lineWidth = 4; for (const r of [0.33, 0.22, 0.1]) { c.beginPath(); c.arc(X, cy, h * r, 0, TAU); c.stroke(); } }
+    else { c.fillStyle = 'rgba(170,225,255,.85)'; rr(c, X - h / 2, EQ_GR - h, h, h, 22); c.fill(); c.strokeStyle = '#7cc4ee'; c.stroke(); c.fillStyle = 'rgba(255,255,255,.7)'; rr(c, X - h / 2 + 16, EQ_GR - h + 14, h * 0.35, 18, 9); c.fill(); }
+    c.fillStyle = 'rgba(255,255,255,.85)'; rr(c, 250, EQ_GR + 22, 500, 56, 28); c.fill(); c.fillStyle = '#203040'; c.font = `900 26px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('Support : ' + nm + ' · ' + ds, 500, EQ_GR + 50);
+    const [px, py, pa] = st.plank; c.save(); c.translate(px, py); c.rotate(pa); c.fillStyle = EQ_SUP[st.sup][4] < 0.5 ? '#bfe3f5' : '#c8955a'; rr(c, -EQ_PL.w / 2, -13, EQ_PL.w, 26, 8); c.fill(); c.strokeStyle = '#7a5530'; c.lineWidth = 4; c.stroke(); c.restore();
     for (const [x, y, a, k] of st.bodies || []) this.animal(c, k, x, y, a);
     const p = st.players[st.turn];
     if (st.state === 'aim' && st.held && st.phase === 'play') {
-      const H = st.held; c.strokeStyle = 'rgba(0,0,0,.15)'; c.setLineDash([10, 10]); c.lineWidth = 3; c.beginPath(); c.moveTo(H.x, 230); c.lineTo(H.x, 880); c.stroke(); c.setLineDash([]);
+      const H = st.held; c.strokeStyle = 'rgba(0,0,0,.15)'; c.setLineDash([10, 10]); c.lineWidth = 3; c.beginPath(); c.moveTo(H.x, 230); c.lineTo(H.x, (st.py || 700) - 20); c.stroke(); c.setLineDash([]);
       this.animal(c, H.k, H.x, 170, H.a, 0.9);
-      if (!p.bot) for (const [x, t] of [[380, '⟲'], [620, '⟳']]) { c.fillStyle = SEATS[p.seat].c; c.beginPath(); c.arc(x, 940, 50, 0, TAU); c.fill(); c.fillStyle = '#fff'; c.font = `900 54px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, x, 944); }
+      if (!p.bot) this.rotBtns(H).forEach(([x, y], i) => { c.fillStyle = SEATS[p.seat].c; c.beginPath(); c.arc(x, y, 46, 0, TAU); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 4; c.stroke(); c.fillStyle = '#fff'; c.font = `900 50px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(i ? '⟳' : '⟲', x, y + 3); });
     }
     say(c, (p.bot ? '🤖 ' : p.emo + ' ') + p.name + (st.state === 'aim' ? (p.bot ? ' place un animal…' : ' : glisse, tourne, lâche') : '') + ' · ' + st.count + ' animaux', -460, 28, '#203040', { single: true, noStroke: true });
   },
@@ -6846,7 +6858,7 @@ const lastAlive = (st, alive, label) => {
 /* ---------- DUEL DE CANONS ---------- */
 const CN_X = [200, 1400], CN_G = 900;
 defGame({
-  id: 'canons', name: 'Duel de canons', icon: '💣', cat: 'physique', min: 2, max: 2, target: 2, input: 'flick', fixedView: true, sling: true, orient: 'landscape', board: [1600, 900], layout: 'full',
+  id: 'canons', name: 'Duel de canons', icon: '💥', cat: 'physique', min: 2, max: 2, target: 2, input: 'flick', fixedView: true, sling: true, orient: 'landscape', board: [1600, 900], layout: 'full',
   grad: ['#4b6cb7', '#182848'],
   tag: 'Vise par-dessus la colline',
   how: 'Chacun son tour. Pose le doigt, tire vers l’arrière comme une fronde (la ligne montre l’angle et la force), puis lâche : le boulet part en cloche. Attention au vent 🌬️ ! Chaque explosion creuse le terrain. Touche le canon adverse 3 fois pour gagner la manche.',
@@ -7083,7 +7095,7 @@ function pBtnRect(c, x, y, w, h, col, txt, size, rot) {
 
 /* ---------- PATATE CHAUDE ---------- */
 defGame({
-  id: 'patate', name: 'Patate chaude', icon: '💣', cat: 'reflexes', min: 2, max: 4, target: 3,
+  id: 'patate', name: 'Patate chaude', icon: '🥔', cat: 'reflexes', min: 2, max: 4, target: 3,
   init(st) { st.H = stretchH(); },
   grad: ['#ff7e5f', '#b3202a'],
   tag: 'Passe la bombe avant qu’elle saute',
@@ -7384,7 +7396,7 @@ defGame({
 /* ---------- SUMO DE TOUPIES ---------- */
 const TP_R = 440, TP_r = 50;
 defGame({
-  id: 'toupies', name: 'Sumo de toupies', icon: '🌀', cat: 'physique', min: 2, max: 4, target: 3, input: 'flick', noCorners: true,
+  id: 'toupies', name: 'Sumo de toupies', icon: '🪀', cat: 'physique', min: 2, max: 4, target: 3, input: 'flick', noCorners: true,
   grad: ['#c471f5', '#5b2a86'],
   tag: 'La dernière qui tourne gagne',
   how: 'Lance ta toupie d’un geste depuis ton bord : plus le geste est rapide, plus elle tourne vite (et fort !). Dans l’arène creuse, les toupies se cognent : la plus rapide repousse l’autre et lui vole de la vitesse. Pendant le combat, un petit geste donne un coup de pouce à ta toupie (ça lui coûte un peu de rotation). Éjectée de l’arène ou à l’arrêt : éliminée !',
@@ -7709,7 +7721,7 @@ function pxPlan(word, PX_A) { // traits du robot, découpés tous les ~12 px
   return PX_T[word].map((pr) => { const pts = pxShape(pr).map(([u, v]) => [PX_A[0] + u * PX_A[2], PX_A[1] + v * PX_A[2]]), out = [pts[0]]; for (let i = 1; i < pts.length; i++) { const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], n = Math.max(1, Math.ceil(dist(x0, y0, x1, y1) / 12)); for (let k = 1; k <= n; k++) out.push([lerp(x0, x1, k / n), lerp(y0, y1, k / n)]); } return out; });
 }
 defGame({
-  id: 'dessin', name: 'Dessin express', icon: '🎨', cat: 'plateau', min: 2, max: 4, target: 6, input: 'raw', fixedView: true, noCorners: true,
+  id: 'dessin', name: 'Dessin express', icon: '🖍️', cat: 'plateau', min: 2, max: 4, target: 6, input: 'raw', fixedView: true, noCorners: true,
   grad: ['#f6d365', '#fda085'],
   tag: 'Dessine, les autres devinent',
   how: 'Chacun son tour, un joueur reçoit un mot secret (les autres ferment les yeux !) et le dessine au doigt sur la feuille. Les autres choisissent la bonne réponse parmi 4, dans leur coin. Le premier qui trouve marque 1 point (2 s’il trouve en moins de 15 s), et le dessinateur aussi. Une mauvaise réponse et tu ne peux plus répondre pour ce dessin. Les robots dessinent aussi !',
@@ -7813,7 +7825,7 @@ defGame({
 
 /* ---------- HOCKEY 2 PALETS ---------- */
 defGame({
-  id: 'hockey2', name: 'Hockey à 2 palets', icon: '🥅', cat: 'agilite', min: 2, max: 4, target: 7, input: 'touch',
+  id: 'hockey2', name: 'Hockey à 2 palets', icon: '🏑', cat: 'agilite', min: 2, max: 4, target: 7, input: 'touch',
   seatRot(s) { return GMAP.hockey.seatRot(s); }, grip(st, s) { return GMAP.hockey.grip(st, s); }, ctrlPos(st, s) { return GMAP.hockey.ctrlPos(st, s); }, touchSeat(st, x, y) { return GMAP.hockey.touchSeat(st, x, y); },
   grad: ['#ffd26f', '#3677ff'],
   tag: 'Le air hockey, en double chaos',
@@ -7989,7 +8001,7 @@ function ttEval(b) { // heuristique classique : hauteur, trous, irrégularités
 }
 function ttClear(b) { let n = 0; for (let y = TT_H - 1; y >= 0; y--) { let full = true; for (let x = 0; x < TT_W; x++) if (!b[y * TT_W + x]) { full = false; break; } if (full) { b.splice(y * TT_W, TT_W); b.unshift(...new Array(TT_W).fill(0)); n++; y++; } } return n; }
 defGame({
-  id: 'tetris', name: 'Tetris duel', icon: '🧱', cat: 'modernes', min: 1, max: 4, humans: [1, 2], target: 3, input: 'raw', fixedView: true, noCorners: true,
+  id: 'tetris', name: 'Tetris duel', icon: '🟦', cat: 'modernes', min: 1, max: 4, humans: [1, 2], target: 3, input: 'raw', fixedView: true, noCorners: true,
   grad: ['#5b4cff', '#14103a'],
   tag: 'Tes lignes tombent chez les autres',
   how: 'Fais glisser le doigt à gauche ou à droite pour déplacer la pièce, touche pour la tourner, glisse vite vers le bas pour la lâcher (ou garde le doigt vers le bas pour accélérer). Complète des lignes pour les effacer. En effaçant 2 lignes d’un coup, tu envoies 1 ligne de déchets à un adversaire, 3 lignes → 2, 4 lignes → 4 ! Celui dont la pile atteint le haut est éliminé. Seul : tiens le plus longtemps possible. Clavier : flèches, ↑ pour tourner, ↓ pour lâcher.',
@@ -8135,7 +8147,7 @@ function skCard(c, x, y, w, h, cd, o) {
   c.restore();
 }
 defGame({
-  id: 'skyjo', name: 'Skyjo', icon: '🃏', cat: 'cartes', min: 2, max: 4, target: 1e9, input: 'tap', fixedView: true, noCorners: true,
+  id: 'skyjo', name: 'Skyjo', icon: '🌤️', cat: 'cartes', min: 2, max: 4, target: 1e9, input: 'tap', fixedView: true, noCorners: true,
   grad: ['#4a90e2', '#1a2f6b'],
   tag: 'Le moins de points possible',
   how: 'Chacun a 12 cartes face cachée (de −2 à 12) et en retourne 2 au départ. À ton tour : prends la carte de la défausse ou pioche. Échange-la avec une de tes cartes (cachée ou visible) ; si tu as pioché, tu peux aussi la jeter et retourner une de tes cartes cachées. 3 cartes identiques visibles dans une colonne disparaissent ! Quand quelqu’un a tout retourné, les autres jouent un dernier tour. S’il n’a pas le score le plus bas de la manche, ses points sont doublés. À 100 points, le plus petit total gagne.',
@@ -8902,7 +8914,7 @@ function ymScore(k, d) {
 function ymUp(sc) { return ['1', '2', '3', '4', '5', '6'].reduce((a, k) => a + (sc[k] || 0), 0); }
 function ymTot(sc) { const up = ymUp(sc); return up + (up >= 63 ? 35 : 0) + YM_CAT.slice(6).reduce((a, [k]) => a + (sc[k] || 0), 0); }
 defGame({
-  id: 'yams', name: 'Yams', icon: '🎲', cat: 'plateau', min: 1, max: 4, target: 1e9, input: 'tap', fixedView: true, noCorners: true,
+  id: 'yams', name: 'Yams', icon: '🎰', cat: 'plateau', min: 1, max: 4, target: 1e9, input: 'tap', fixedView: true, noCorners: true,
   grad: ['#1e88e5', '#0b2e5a'],
   tag: '5 dés, 3 lancers, 13 cases',
   how: 'À ton tour, lance les 5 dés jusqu’à 3 fois : entre deux lancers, touche les dés que tu veux garder. Puis inscris ton résultat dans une case libre de ta colonne (la feuille montre en gris ce que chaque case rapporterait). As à Six : total des dés de cette valeur (bonus de 35 si tu atteins 63). Brelan / Carré : total des 5 dés. Full 25, Petite suite (4 qui se suivent) 30, Grande suite 40, Yams (5 identiques) 50, Chance : total. Après 13 tours, le plus gros total gagne.',
@@ -8984,7 +8996,7 @@ defGame({
 /* ---------- PRÉSIDENT ---------- */
 const PR_LAB = { 3: '3', 4: '4', 5: '5', 6: '6', 7: '7', 8: '8', 9: '9', 10: '10', 11: 'V', 12: 'D', 13: 'R', 14: 'A', 15: '2' }, PR_TIT = ['👑 Président', '🎩 Vice-président', '😐 Vice-trou', '🕳️ Trou'];
 defGame({
-  id: 'president', name: 'Président', icon: '👑', cat: 'cartes', min: 3, max: 4, target: 1e9, input: 'tap', fixedView: true, music: 'calm', ...CARDS_LAND,
+  id: 'president', name: 'Président', icon: '🎩', cat: 'cartes', min: 3, max: 4, target: 1e9, input: 'tap', fixedView: true, music: 'calm', ...CARDS_LAND,
   grad: ['#c9a227', '#3a2a05'],
   tag: 'Deviens Président, évite d’être Trou',
   how: 'Débarrasse-toi de tes cartes le plus vite possible. Le premier joueur pose une carte, une paire, un brelan ou un carré ; les suivants doivent poser le même nombre de cartes, de valeur plus forte, ou passer. Ordre : 3 (le plus faible) … Roi, As, 2 (le plus fort). Un 2 ferme le pli. Quand tout le monde passe, le dernier à avoir joué recommence. Le premier qui n’a plus de cartes est Président (+2 points), le second Vice-président (+1). À la manche suivante, le Trou donne ses 2 meilleures cartes au Président, qui lui rend ses 2 plus mauvaises. Le premier à 10 points gagne.',
@@ -9134,7 +9146,7 @@ defGame({
 
 /* ---------- PERUDO ---------- */
 defGame({
-  id: 'perudo', name: 'Perudo', icon: '🥤', cat: 'plateau', min: 2, max: 4, target: 1e9, input: 'tap', fixedView: true, music: 'calm', ...CARDS_LAND,
+  id: 'perudo', name: 'Perudo', icon: '🏴‍☠️', cat: 'plateau', min: 2, max: 4, target: 1e9, input: 'tap', fixedView: true, music: 'calm', ...CARDS_LAND,
   grad: ['#d35400', '#3d1400'],
   tag: 'Le bluff aux dés cachés',
   how: 'Chacun a 5 dés cachés sous son gobelet. À ton tour, annonce combien de dés d’une valeur il y a sur TOUTE la table (ex. « cinq 3 »), en tenant compte que les 1 (Pacos) sont des jokers. Le suivant doit surenchérir (plus de dés, ou une valeur plus haute) ou crier « Dudo ! » s’il pense que c’est faux. On soulève les gobelets : celui qui s’est trompé perd un dé. Annoncer des Pacos : il suffit de la moitié de la quantité. Le dernier à avoir des dés gagne.',
@@ -9308,7 +9320,7 @@ function ufCard(c, x, y, w, h, k, side, o) {
   c.restore();
 }
 defGame({
-  id: 'unoflip', name: 'Uno Flip', icon: '🔄', cat: 'cartes', min: 2, max: 4, target: 2, input: 'tap', fixedView: true, orient: 'landscape', board: [1600, 1000], layout: 'full',
+  id: 'unoflip', name: 'Uno Flip', icon: '🌗', cat: 'cartes', min: 2, max: 4, target: 2, input: 'tap', fixedView: true, orient: 'landscape', board: [1600, 1000], layout: 'full',
   grad: ['#ff4fa3', '#1a1030'],
   tag: 'Le Uno qui se retourne',
   how: 'Comme le Uno : pose une carte de même couleur ou même symbole. Mais chaque carte a deux faces ! Face claire : +1, ⇄, ⊘, joker, joker +2. La carte 🔄 RETOURNE tout : la pioche, la défausse et les mains passent sur la face sombre, bien plus méchante : +5, ⊘⊘ (tout le monde passe, tu rejoues), joker 🎨 (le suivant pioche jusqu’à trouver la couleur choisie). Un autre 🔄 ramène la face claire. Le premier sans carte gagne la manche.',
@@ -9405,7 +9417,7 @@ function swipeDir(dx, dy, min) { if (Math.max(Math.abs(dx), Math.abs(dy)) < min)
 
 /* ---------- DÉMINEUR ---------- */
 defGame({
-  id: 'demineur', name: 'Démineur', icon: '💣', cat: 'strategie', min: 1, max: 4, target: 1e9, input: 'tap', fixedView: true, noCorners: true,
+  id: 'demineur', name: 'Démineur', icon: '⛏️', cat: 'strategie', min: 1, max: 4, target: 1e9, input: 'tap', fixedView: true, noCorners: true,
   grad: ['#7f8c8d', '#2c3e50'],
   tag: 'Seul ou chacun son tour',
   how: 'Touche une case pour la découvrir. Un chiffre indique combien de mines la touchent (même en diagonale). Seul : découvre toutes les cases sans mine ; le bouton 🚩 sert à poser des drapeaux. À plusieurs : chacun son tour découvre UNE case et marque autant de points que de cases ouvertes ; tomber sur une mine coûte une vie (3 vies). Quand tout est découvert, le meilleur score gagne.',
@@ -9484,7 +9496,7 @@ function t48Move(g, dir) { // renvoie [nouvelle grille, gains, plus grande fusio
 function t48Add(g) { const e = g.map((v, i) => (v === 0 ? i : -1)).filter((i) => i >= 0); if (e.length) g[pick(e)] = Math.random() < 0.9 ? 2 : 4; }
 const T48_OPT = { maxCell: 210, smallTop: 300, smallCell: 55 };
 defGame({
-  id: 'duel2048', name: '2048 duel', icon: '🔢', cat: 'modernes', min: 1, max: 4, humans: [1, 2], target: 2, input: 'raw', fixedView: true, noCorners: true,
+  id: 'duel2048', name: '2048 duel', icon: '🟧', cat: 'modernes', min: 1, max: 4, humans: [1, 2], target: 2, input: 'raw', fixedView: true, noCorners: true,
   grad: ['#edc22e', '#7a5a12'],
   tag: 'Fusionne, et envoie des rochers',
   how: 'Glisse le doigt dans une direction : toutes les tuiles glissent, et deux tuiles identiques fusionnent. À chaque fusion de 64 ou plus, tu envoies un rocher 🪨 chez un adversaire : il bloque une case (et coupe les lignes) pendant 12 coups. Celui qui ne peut plus bouger est éliminé ; le premier à 2048 gagne aussi ! Seul : fais le meilleur score. Clavier : flèches.',
@@ -9620,7 +9632,7 @@ function jsCard(c, x, y, s, cd, rot) {
   c.restore();
 }
 defGame({
-  id: 'jungle', name: 'Jungle Speed', icon: '🗿', cat: 'reflexes', min: 2, max: 4, target: 2,
+  id: 'jungle', name: 'Jungle Speed', icon: '🌴', cat: 'reflexes', min: 2, max: 4, target: 2,
   grad: ['#27ae60', '#0b3d20'],
   tag: 'Attrape le totem le premier !',
   how: 'Chacun retourne à son tour la carte du dessus de son paquet. Dès que TA carte visible a le même symbole que celle d’un autre joueur (la couleur ne compte pas !), c’est un duel : appuie sur ton bouton pour attraper le totem. Le gagnant donne sa pile visible au perdant, qui reprend aussi la sienne. Attraper pour rien = tu ramasses toutes les piles visibles ! Carte ➡️⬅️ : tout le monde attrape, le plus rapide pose sa pile au centre. Carte 4 couleurs : jusqu’à la prochaine, on compare les COULEURS. Le premier sans carte gagne.',
@@ -9707,7 +9719,7 @@ function sdMake(clues) {
   return { g, sol };
 }
 defGame({
-  id: 'sudoku', name: 'Sudoku', icon: '🔢', cat: 'strategie', min: 1, max: 4, humans: [1, 1], target: 1e9, input: 'tap', fixedView: true, noCorners: true,
+  id: 'sudoku', name: 'Sudoku', icon: '✍️', cat: 'strategie', min: 1, max: 4, humans: [1, 1], target: 1e9, input: 'tap', fixedView: true, noCorners: true,
   grad: ['#5c6bc0', '#1a237e'],
   tag: 'Seul, ou en course en ligne',
   how: 'Remplis la grille : chaque ligne, chaque colonne et chaque carré de 3×3 doit contenir les chiffres de 1 à 9, une seule fois. Touche une case, puis un chiffre en bas. Les erreurs s’affichent en rouge. À plusieurs (en ligne ou contre des robots), c’est une course : le premier qui complète sa grille gagne !',

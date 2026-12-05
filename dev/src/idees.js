@@ -12,7 +12,7 @@ function pBtnRect(c, x, y, w, h, col, txt, size, rot) {
 
 /* ---------- PATATE CHAUDE ---------- */
 defGame({
-  id: 'patate', name: 'Patate chaude', icon: '💣', cat: 'reflexes', min: 2, max: 4, target: 3,
+  id: 'patate', name: 'Patate chaude', icon: '🥔', cat: 'reflexes', min: 2, max: 4, target: 3,
   init(st) { st.H = stretchH(); },
   grad: ['#ff7e5f', '#b3202a'],
   tag: 'Passe la bombe avant qu’elle saute',
@@ -313,7 +313,7 @@ defGame({
 /* ---------- SUMO DE TOUPIES ---------- */
 const TP_R = 440, TP_r = 50;
 defGame({
-  id: 'toupies', name: 'Sumo de toupies', icon: '🌀', cat: 'physique', min: 2, max: 4, target: 3, input: 'flick', noCorners: true,
+  id: 'toupies', name: 'Sumo de toupies', icon: '🪀', cat: 'physique', min: 2, max: 4, target: 3, input: 'flick', noCorners: true,
   grad: ['#c471f5', '#5b2a86'],
   tag: 'La dernière qui tourne gagne',
   how: 'Lance ta toupie d’un geste depuis ton bord : plus le geste est rapide, plus elle tourne vite (et fort !). Dans l’arène creuse, les toupies se cognent : la plus rapide repousse l’autre et lui vole de la vitesse. Pendant le combat, un petit geste donne un coup de pouce à ta toupie (ça lui coûte un peu de rotation). Éjectée de l’arène ou à l’arrêt : éliminée !',
@@ -638,7 +638,7 @@ function pxPlan(word, PX_A) { // traits du robot, découpés tous les ~12 px
   return PX_T[word].map((pr) => { const pts = pxShape(pr).map(([u, v]) => [PX_A[0] + u * PX_A[2], PX_A[1] + v * PX_A[2]]), out = [pts[0]]; for (let i = 1; i < pts.length; i++) { const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], n = Math.max(1, Math.ceil(dist(x0, y0, x1, y1) / 12)); for (let k = 1; k <= n; k++) out.push([lerp(x0, x1, k / n), lerp(y0, y1, k / n)]); } return out; });
 }
 defGame({
-  id: 'dessin', name: 'Dessin express', icon: '🎨', cat: 'plateau', min: 2, max: 4, target: 6, input: 'raw', fixedView: true, noCorners: true,
+  id: 'dessin', name: 'Dessin express', icon: '🖍️', cat: 'plateau', min: 2, max: 4, target: 6, input: 'raw', fixedView: true, noCorners: true,
   grad: ['#f6d365', '#fda085'],
   tag: 'Dessine, les autres devinent',
   how: 'Chacun son tour, un joueur reçoit un mot secret (les autres ferment les yeux !) et le dessine au doigt sur la feuille. Les autres choisissent la bonne réponse parmi 4, dans leur coin. Le premier qui trouve marque 1 point (2 s’il trouve en moins de 15 s), et le dessinateur aussi. Une mauvaise réponse et tu ne peux plus répondre pour ce dessin. Les robots dessinent aussi !',
@@ -742,7 +742,7 @@ defGame({
 
 /* ---------- HOCKEY 2 PALETS ---------- */
 defGame({
-  id: 'hockey2', name: 'Hockey à 2 palets', icon: '🥅', cat: 'agilite', min: 2, max: 4, target: 7, input: 'touch',
+  id: 'hockey2', name: 'Hockey à 2 palets', icon: '🏑', cat: 'agilite', min: 2, max: 4, target: 7, input: 'touch',
   seatRot(s) { return GMAP.hockey.seatRot(s); }, grip(st, s) { return GMAP.hockey.grip(st, s); }, ctrlPos(st, s) { return GMAP.hockey.ctrlPos(st, s); }, touchSeat(st, x, y) { return GMAP.hockey.touchSeat(st, x, y); },
   grad: ['#ffd26f', '#3677ff'],
   tag: 'Le air hockey, en double chaos',

@@ -267,7 +267,7 @@ const MK_A = 370, MK_B = 330, MK_W = 100, MK_PHI0 = Math.PI / 2, MK_LAPS = 3;
 function mkR(phi) { const c = Math.abs(Math.cos(phi)) / MK_A, s = Math.abs(Math.sin(phi)) / MK_B; return 1 / Math.pow(c ** 4 + s ** 4, 0.25); }
 function mkPos(phi, off) { const r = mkR(phi) + (off || 0); return [500 + Math.cos(phi) * r, 500 + Math.sin(phi) * r]; }
 defGame({
-  id: 'kart', vcenter: true, name: 'Mini-kart', icon: '🏎️', cat: 'agilite', min: 2, max: 4, target: 2,
+  id: 'kart', vcenter: true, name: 'Mini-kart', icon: '🛞', cat: 'agilite', min: 2, max: 4, target: 2,
   grad: ['#ff4d5e', '#3a3a5a'],
   tag: '3 tours, à fond',
   how: 'Ton kart accélère tout seul. Maintiens ton bouton pour tourner dans les virages, lâche dans les lignes droites. Hors de la piste, tu ralentis. Le premier à faire 3 tours gagne.',
@@ -837,7 +837,7 @@ defGame({
 
 /* ---------- 26. BRIS DE BRIQUES (version Récré) ---------- */
 defGame({
-  id: 'briques', name: 'Briques à 4', icon: '🧱', cat: 'modernes', min: 2, max: 4, target: 99, input: 'touch',
+  id: 'briques', name: 'Briques à 4', icon: '🟫', cat: 'modernes', min: 2, max: 4, target: 99, input: 'touch',
   ctrlPos(st, s) { const p = st.players[s]; return s < 2 ? [p.pos, s === 0 ? (st.H || 1000) - 45 : 45] : [s === 2 ? 45 : 955, p.pos]; },
   seatRot(s) { return E.st && E.st.H ? (s === 0 ? 0 : Math.PI) : CORNER_ROT[s]; },
   init(st) { if (st.players.length === 2) st.H = stretchH(); },

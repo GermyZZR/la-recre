@@ -17,7 +17,7 @@ function ttEval(b) { // heuristique classique : hauteur, trous, irrégularités
 }
 function ttClear(b) { let n = 0; for (let y = TT_H - 1; y >= 0; y--) { let full = true; for (let x = 0; x < TT_W; x++) if (!b[y * TT_W + x]) { full = false; break; } if (full) { b.splice(y * TT_W, TT_W); b.unshift(...new Array(TT_W).fill(0)); n++; y++; } } return n; }
 defGame({
-  id: 'tetris', name: 'Tetris duel', icon: '🧱', cat: 'modernes', min: 1, max: 4, humans: [1, 2], target: 3, input: 'raw', fixedView: true, noCorners: true,
+  id: 'tetris', name: 'Tetris duel', icon: '🟦', cat: 'modernes', min: 1, max: 4, humans: [1, 2], target: 3, input: 'raw', fixedView: true, noCorners: true,
   grad: ['#5b4cff', '#14103a'],
   tag: 'Tes lignes tombent chez les autres',
   how: 'Fais glisser le doigt à gauche ou à droite pour déplacer la pièce, touche pour la tourner, glisse vite vers le bas pour la lâcher (ou garde le doigt vers le bas pour accélérer). Complète des lignes pour les effacer. En effaçant 2 lignes d’un coup, tu envoies 1 ligne de déchets à un adversaire, 3 lignes → 2, 4 lignes → 4 ! Celui dont la pile atteint le haut est éliminé. Seul : tiens le plus longtemps possible. Clavier : flèches, ↑ pour tourner, ↓ pour lâcher.',
@@ -163,7 +163,7 @@ function skCard(c, x, y, w, h, cd, o) {
   c.restore();
 }
 defGame({
-  id: 'skyjo', name: 'Skyjo', icon: '🃏', cat: 'cartes', min: 2, max: 4, target: 1e9, input: 'tap', fixedView: true, noCorners: true,
+  id: 'skyjo', name: 'Skyjo', icon: '🌤️', cat: 'cartes', min: 2, max: 4, target: 1e9, input: 'tap', fixedView: true, noCorners: true,
   grad: ['#4a90e2', '#1a2f6b'],
   tag: 'Le moins de points possible',
   how: 'Chacun a 12 cartes face cachée (de −2 à 12) et en retourne 2 au départ. À ton tour : prends la carte de la défausse ou pioche. Échange-la avec une de tes cartes (cachée ou visible) ; si tu as pioché, tu peux aussi la jeter et retourner une de tes cartes cachées. 3 cartes identiques visibles dans une colonne disparaissent ! Quand quelqu’un a tout retourné, les autres jouent un dernier tour. S’il n’a pas le score le plus bas de la manche, ses points sont doublés. À 100 points, le plus petit total gagne.',

@@ -145,44 +145,33 @@ defGame({
 /* ---------- 13. BASKET ---------- */
 function hoopAt(t) { return [500 + 230 * Math.sin(t * 0.55), 500 + 190 * Math.sin(t * 0.8 + 1.3)]; }
 defGame({
-  id: 'basket', name: 'Basket', icon: '🏀', cat: 'sports', min: 2, max: 4, target: 7,
+  id: 'basket', name: 'Basket', icon: '🏀', cat: 'sports', min: 1, max: 4, target: 7, input: 'flick',
   grad: ['#ff8a3d', '#b4440e'],
-  tag: 'Dose ta puissance',
-  how: 'Maintiens ton bouton pour charger le tir, lâche quand le point blanc est sur le panier. Le panier bouge ! Le premier à 7 paniers gagne.',
+  tag: 'Lance la balle du doigt',
+  how: 'Lance ta balle d’un geste du doigt vers le panier : la direction du geste donne la direction, sa vitesse donne la distance. Le panier bouge, vise là où il sera ! Tout le monde tire en même temps. Le premier à 7 paniers gagne.',
   round(st) {
-    st.balls = st.players.map((p) => { const [x, y] = anchor(p.seat, 0.13); return { sx: x, sy: y, s: 'idle', pw: 0, t: 0, D: 0, a: 0 }; });
+    st.balls = st.players.map((p) => { const [x, y] = anchor(p.seat, 0.13); return { sx: x, sy: y, s: 'idle', t: 0, D: 0, a: 0 }; });
     st.flash = 0; st.fs = -1;
   },
-  update(st, dt, pr, held) {
+  throwB(st, p, vx, vy, D) { const b = st.balls[p.seat]; b.s = 'fly'; b.t = 0; b.a = Math.atan2(vy, vx); b.D = D; fx('swish'); },
+  update(st, dt, pr, held, taps, sticks, flicks) {
     st.flash = Math.max(0, st.flash - dt);
-    const T = 0.75, tol = 62;
+    const T = 0.75, tol = 70;
+    for (const f of flicks || []) { const p = st.players[f.seat], b = st.balls[f.seat]; if (!p || p.bot || b.s !== 'idle') continue; this.throwB(st, p, f.vx, f.vy, 120 + (Math.hypot(f.vx, f.vy) - 180) / 1320 * 1050); }
     for (const p of st.players) {
       const b = st.balls[p.seat];
-      let h = held[p.seat];
-      if (p.bot) {
-        if (b.s === 'idle') { p._wait = (p._wait || 0) - dt; h = p._wait <= 0 ? 1 : 0; }
-        else if (b.s === 'charge') {
-          const [hx, hy] = hoopAt(st.time + T), need = dist(b.sx, b.sy, hx, hy);
-          const err = [0, 140, 75, 35][p.bot];
-          if (p._e === undefined) p._e = rnd(-err, err);
-          h = Math.abs(b.pw * 1000 - (need + p._e)) < 18 ? 0 : 1;
-        }
+      if (p.bot && b.s === 'idle') {
+        p._wait = (p._wait === undefined ? rnd(0.6, 1.4) : p._wait) - dt;
+        if (p._wait <= 0) { const [hx, hy] = hoopAt(st.time + T), er = [0, 110, 65, 32][p.bot]; this.throwB(st, p, hx + rnd(-er, er) - b.sx, hy + rnd(-er, er) - b.sy, dist(b.sx, b.sy, hx, hy) + rnd(-er, er)); p._wait = undefined; }
       }
-      if (b.s === 'idle' && h) { b.s = 'charge'; b.ct = 0; }
-      else if (b.s === 'charge') {
-        b.ct += dt; const ph = (b.ct / 1.15) % 2; b.pw = ph < 1 ? ph : 2 - ph;
-        const [hx, hy] = hoopAt(st.time); b.a = Math.atan2(hy - b.sy, hx - b.sx);
-        if (!h) { b.s = 'fly'; b.t = 0; b.D = b.pw * 1000; fx('hit'); p._e = undefined; }
-      } else if (b.s === 'fly') {
+      if (b.s === 'fly') {
         b.t += dt;
-        const [hx, hy] = hoopAt(st.time); b.a = Math.atan2(hy - b.sy, hx - b.sx);
         if (b.t >= T) {
-          const hd = dist(b.sx, b.sy, hx, hy);
-          if (Math.abs(hd - b.D) < tol) {
+          const [hx, hy] = hoopAt(st.time), lx = b.sx + Math.cos(b.a) * b.D, ly = b.sy + Math.sin(b.a) * b.D;
+          if (dist(lx, ly, hx, hy) < tol) {
             p.score++; st.flash = 0.8; st.fs = p.seat; fx('goal'); b.s = 'wait'; b.t = 0.5; b.ok = 1;
             if (p.score >= st.target) { win(st, [p.seat], pname(st, p.seat) + ' champion du panier !', 2.2, false); return; }
           } else { b.s = 'wait'; b.t = 0.5; b.ok = 0; fx('bounce'); }
-          p._wait = rnd(0.3, 1.2);
         }
       } else if (b.s === 'wait') { b.t -= dt; if (b.t <= 0) b.s = 'idle'; }
     }
@@ -213,7 +202,7 @@ defGame({
         c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.arc(x, y, 26, 0, TAU); c.fill();
         emoji(c, '🏀', x, y - hgt * 90, 56 + hgt * 34);
       } else if (b.s === 'wait') emoji(c, b.ok ? '✅' : '❌', b.sx, b.sy, 60);
-      else emoji(c, '🏀', b.sx, b.sy, 62);
+      else { emoji(c, '🏀', b.sx, b.sy, 62 + Math.sin((st.time || 0) * 6) * 4); }
     }
   },
 });

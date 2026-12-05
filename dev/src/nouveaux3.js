@@ -20,7 +20,7 @@ function swipeDir(dx, dy, min) { if (Math.max(Math.abs(dx), Math.abs(dy)) < min)
 
 /* ---------- DÉMINEUR ---------- */
 defGame({
-  id: 'demineur', name: 'Démineur', icon: '💣', cat: 'strategie', min: 1, max: 4, target: 1e9, input: 'tap', fixedView: true, noCorners: true,
+  id: 'demineur', name: 'Démineur', icon: '⛏️', cat: 'strategie', min: 1, max: 4, target: 1e9, input: 'tap', fixedView: true, noCorners: true,
   grad: ['#7f8c8d', '#2c3e50'],
   tag: 'Seul ou chacun son tour',
   how: 'Touche une case pour la découvrir. Un chiffre indique combien de mines la touchent (même en diagonale). Seul : découvre toutes les cases sans mine ; le bouton 🚩 sert à poser des drapeaux. À plusieurs : chacun son tour découvre UNE case et marque autant de points que de cases ouvertes ; tomber sur une mine coûte une vie (3 vies). Quand tout est découvert, le meilleur score gagne.',
@@ -99,7 +99,7 @@ function t48Move(g, dir) { // renvoie [nouvelle grille, gains, plus grande fusio
 function t48Add(g) { const e = g.map((v, i) => (v === 0 ? i : -1)).filter((i) => i >= 0); if (e.length) g[pick(e)] = Math.random() < 0.9 ? 2 : 4; }
 const T48_OPT = { maxCell: 210, smallTop: 300, smallCell: 55 };
 defGame({
-  id: 'duel2048', name: '2048 duel', icon: '🔢', cat: 'modernes', min: 1, max: 4, humans: [1, 2], target: 2, input: 'raw', fixedView: true, noCorners: true,
+  id: 'duel2048', name: '2048 duel', icon: '🟧', cat: 'modernes', min: 1, max: 4, humans: [1, 2], target: 2, input: 'raw', fixedView: true, noCorners: true,
   grad: ['#edc22e', '#7a5a12'],
   tag: 'Fusionne, et envoie des rochers',
   how: 'Glisse le doigt dans une direction : toutes les tuiles glissent, et deux tuiles identiques fusionnent. À chaque fusion de 64 ou plus, tu envoies un rocher 🪨 chez un adversaire : il bloque une case (et coupe les lignes) pendant 12 coups. Celui qui ne peut plus bouger est éliminé ; le premier à 2048 gagne aussi ! Seul : fais le meilleur score. Clavier : flèches.',
@@ -235,7 +235,7 @@ function jsCard(c, x, y, s, cd, rot) {
   c.restore();
 }
 defGame({
-  id: 'jungle', name: 'Jungle Speed', icon: '🗿', cat: 'reflexes', min: 2, max: 4, target: 2,
+  id: 'jungle', name: 'Jungle Speed', icon: '🌴', cat: 'reflexes', min: 2, max: 4, target: 2,
   grad: ['#27ae60', '#0b3d20'],
   tag: 'Attrape le totem le premier !',
   how: 'Chacun retourne à son tour la carte du dessus de son paquet. Dès que TA carte visible a le même symbole que celle d’un autre joueur (la couleur ne compte pas !), c’est un duel : appuie sur ton bouton pour attraper le totem. Le gagnant donne sa pile visible au perdant, qui reprend aussi la sienne. Attraper pour rien = tu ramasses toutes les piles visibles ! Carte ➡️⬅️ : tout le monde attrape, le plus rapide pose sa pile au centre. Carte 4 couleurs : jusqu’à la prochaine, on compare les COULEURS. Le premier sans carte gagne.',

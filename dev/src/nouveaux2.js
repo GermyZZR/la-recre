@@ -13,7 +13,7 @@ function ymScore(k, d) {
 function ymUp(sc) { return ['1', '2', '3', '4', '5', '6'].reduce((a, k) => a + (sc[k] || 0), 0); }
 function ymTot(sc) { const up = ymUp(sc); return up + (up >= 63 ? 35 : 0) + YM_CAT.slice(6).reduce((a, [k]) => a + (sc[k] || 0), 0); }
 defGame({
-  id: 'yams', name: 'Yams', icon: '🎲', cat: 'plateau', min: 1, max: 4, target: 1e9, input: 'tap', fixedView: true, noCorners: true,
+  id: 'yams', name: 'Yams', icon: '🎰', cat: 'plateau', min: 1, max: 4, target: 1e9, input: 'tap', fixedView: true, noCorners: true,
   grad: ['#1e88e5', '#0b2e5a'],
   tag: '5 dés, 3 lancers, 13 cases',
   how: 'À ton tour, lance les 5 dés jusqu’à 3 fois : entre deux lancers, touche les dés que tu veux garder. Puis inscris ton résultat dans une case libre de ta colonne (la feuille montre en gris ce que chaque case rapporterait). As à Six : total des dés de cette valeur (bonus de 35 si tu atteins 63). Brelan / Carré : total des 5 dés. Full 25, Petite suite (4 qui se suivent) 30, Grande suite 40, Yams (5 identiques) 50, Chance : total. Après 13 tours, le plus gros total gagne.',
@@ -95,7 +95,7 @@ defGame({
 /* ---------- PRÉSIDENT ---------- */
 const PR_LAB = { 3: '3', 4: '4', 5: '5', 6: '6', 7: '7', 8: '8', 9: '9', 10: '10', 11: 'V', 12: 'D', 13: 'R', 14: 'A', 15: '2' }, PR_TIT = ['👑 Président', '🎩 Vice-président', '😐 Vice-trou', '🕳️ Trou'];
 defGame({
-  id: 'president', name: 'Président', icon: '👑', cat: 'cartes', min: 3, max: 4, target: 1e9, input: 'tap', fixedView: true, music: 'calm', ...CARDS_LAND,
+  id: 'president', name: 'Président', icon: '🎩', cat: 'cartes', min: 3, max: 4, target: 1e9, input: 'tap', fixedView: true, music: 'calm', ...CARDS_LAND,
   grad: ['#c9a227', '#3a2a05'],
   tag: 'Deviens Président, évite d’être Trou',
   how: 'Débarrasse-toi de tes cartes le plus vite possible. Le premier joueur pose une carte, une paire, un brelan ou un carré ; les suivants doivent poser le même nombre de cartes, de valeur plus forte, ou passer. Ordre : 3 (le plus faible) … Roi, As, 2 (le plus fort). Un 2 ferme le pli. Quand tout le monde passe, le dernier à avoir joué recommence. Le premier qui n’a plus de cartes est Président (+2 points), le second Vice-président (+1). À la manche suivante, le Trou donne ses 2 meilleures cartes au Président, qui lui rend ses 2 plus mauvaises. Le premier à 10 points gagne.',
@@ -245,7 +245,7 @@ defGame({
 
 /* ---------- PERUDO ---------- */
 defGame({
-  id: 'perudo', name: 'Perudo', icon: '🥤', cat: 'plateau', min: 2, max: 4, target: 1e9, input: 'tap', fixedView: true, music: 'calm', ...CARDS_LAND,
+  id: 'perudo', name: 'Perudo', icon: '🏴‍☠️', cat: 'plateau', min: 2, max: 4, target: 1e9, input: 'tap', fixedView: true, music: 'calm', ...CARDS_LAND,
   grad: ['#d35400', '#3d1400'],
   tag: 'Le bluff aux dés cachés',
   how: 'Chacun a 5 dés cachés sous son gobelet. À ton tour, annonce combien de dés d’une valeur il y a sur TOUTE la table (ex. « cinq 3 »), en tenant compte que les 1 (Pacos) sont des jokers. Le suivant doit surenchérir (plus de dés, ou une valeur plus haute) ou crier « Dudo ! » s’il pense que c’est faux. On soulève les gobelets : celui qui s’est trompé perd un dé. Annoncer des Pacos : il suffit de la moitié de la quantité. Le dernier à avoir des dés gagne.',
@@ -419,7 +419,7 @@ function ufCard(c, x, y, w, h, k, side, o) {
   c.restore();
 }
 defGame({
-  id: 'unoflip', name: 'Uno Flip', icon: '🔄', cat: 'cartes', min: 2, max: 4, target: 2, input: 'tap', fixedView: true, orient: 'landscape', board: [1600, 1000], layout: 'full',
+  id: 'unoflip', name: 'Uno Flip', icon: '🌗', cat: 'cartes', min: 2, max: 4, target: 2, input: 'tap', fixedView: true, orient: 'landscape', board: [1600, 1000], layout: 'full',
   grad: ['#ff4fa3', '#1a1030'],
   tag: 'Le Uno qui se retourne',
   how: 'Comme le Uno : pose une carte de même couleur ou même symbole. Mais chaque carte a deux faces ! Face claire : +1, ⇄, ⊘, joker, joker +2. La carte 🔄 RETOURNE tout : la pioche, la défausse et les mains passent sur la face sombre, bien plus méchante : +5, ⊘⊘ (tout le monde passe, tu rejoues), joker 🎨 (le suivant pioche jusqu’à trouver la couleur choisie). Un autre 🔄 ramène la face claire. Le premier sans carte gagne la manche.',
