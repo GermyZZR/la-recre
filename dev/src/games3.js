@@ -227,7 +227,8 @@ defGame({
     st.flash = Math.max(0, (st.flash || 0) - dt);
   },
   draw(c, st) {
-    bgGrad(c, '#f4fbff', '#cfe8f7');
+    bgGrad(c, '#f4fbff', '#cfe8f7'); iceScratches(c, 1000, st.H || 1000);
+    c.fillStyle = 'rgba(255,255,255,.25)'; for (let i = 0; i < 6; i++) { c.beginPath(); c.ellipse(150 + i * 140, 200 + (i % 3) * 260, 120, 30, -0.4, 0, TAU); c.fill(); }
     c.lineWidth = 8;
     const Y = (y) => y * (st.H || 1000) / 1000;
     if (st.duo) {
@@ -252,9 +253,7 @@ defGame({
     for (const p of st.players) {
       if (!p.alive || p.mx === undefined) continue;
       const my = p.my;
-      c.fillStyle = 'rgba(0,0,0,.2)'; c.beginPath(); c.arc(p.mx + 5, my + 8, AH_MR, 0, TAU); c.fill();
-      c.fillStyle = SEATS[p.seat].c; c.beginPath(); c.arc(p.mx, my, AH_MR, 0, TAU); c.fill();
-      c.fillStyle = SEATS[p.seat].d; c.beginPath(); c.arc(p.mx, my, 28, 0, TAU); c.fill();
+      token3d(c, p.mx, my, AH_MR, SEATS[p.seat].c, SEATS[p.seat].d); token3d(c, p.mx, my - 3, 28, SEATS[p.seat].c, SEATS[p.seat].d, { ridges: false });
       emoji(c, p.bot ? '🤖' : p.emo, p.mx, my, 34);
     }
     if (st.px !== undefined) { const py = st.py; c.fillStyle = '#1b1b2a'; c.shadowColor = '#0006'; c.shadowBlur = 10; c.beginPath(); c.arc(st.px, py, AH_PR, 0, TAU); c.fill(); c.shadowBlur = 0; c.strokeStyle = '#ffd84a'; c.lineWidth = 5; c.beginPath(); c.arc(st.px, py, AH_PR * 0.6, 0, TAU); c.stroke(); }
@@ -305,9 +304,11 @@ defGame({
   },
   draw(c, st) {
     c.fillStyle = '#3f9a4a'; c.fillRect(0, -(E.OY || 0), 1000, 1000 + 2 * (E.OY || 0));
-    for (let i = 0; i < 12; i++) { c.fillStyle = 'rgba(255,255,255,.04)'; c.fillRect(0, i * 90, 1000, 45); }
+    for (let i = -6; i < 18; i++) { c.fillStyle = i % 2 ? 'rgba(255,255,255,.05)' : 'rgba(0,0,0,.04)'; c.fillRect(0, i * 70, 1000, 70); }
+    c.fillStyle = 'rgba(30,90,30,.35)'; for (let i = 0; i < 300; i++) { c.fillRect((i * 397) % 1000, ((i * 613) % 1400) - 200, 3, 7); }
     const path = (off) => { c.moveTo(...mkPos(0, off)); for (let k = 1; k <= 120; k++) c.lineTo(...mkPos(k * TAU / 120, off)); c.closePath(); };
-    c.beginPath(); path(MK_W + 14); path(-MK_W - 14); c.fillStyle = '#e8e8f0'; c.fill('evenodd');
+    c.save(); c.shadowColor = 'rgba(0,0,0,.4)'; c.shadowBlur = 20; c.beginPath(); path(MK_W + 14); path(-MK_W - 14); c.fillStyle = '#e8e8f0'; c.fill('evenodd'); c.restore();
+    for (const off of [MK_W + 7, -MK_W - 7]) { c.lineWidth = 14; c.setLineDash([22, 22]); c.strokeStyle = '#e53935'; c.beginPath(); path(off); c.stroke(); c.setLineDash([]); } // vibreurs rouges et blancs
     c.beginPath(); path(MK_W); path(-MK_W); c.fillStyle = '#4b4f63'; c.fill('evenodd');
     c.strokeStyle = 'rgba(255,255,255,.5)'; c.lineWidth = 5; c.setLineDash([26, 24]); c.beginPath(); path(0); c.stroke(); c.setLineDash([]);
     // ligne d'arrivée
@@ -318,9 +319,7 @@ defGame({
     for (const p of st.players) {
       if (p.x === undefined) continue;
       c.save(); c.translate(p.x, p.y); c.rotate(p.a);
-      c.fillStyle = '#111'; c.fillRect(-26, -26, 16, 52); c.fillRect(14, -26, 14, 52);
-      c.fillStyle = SEATS[p.seat].c; rr(c, -32, -20, 70, 40, 14); c.fill();
-      c.fillStyle = '#fff'; c.beginPath(); c.moveTo(42, 0); c.lineTo(28, -12); c.lineTo(28, 12); c.closePath(); c.fill();
+      carSprite(c, 76, 48, SEATS[p.seat].c, SEATS[p.seat].d);
       c.restore();
       emoji(c, p.bot ? '🤖' : p.emo, p.x, p.y, 40);
       if (st.phase === 'play') { c.save(); c.translate(p.x, p.y - 46); c.rotate(-E.V.rot); c.font = `900 26px ${FONT}`; c.textAlign = 'center'; c.fillStyle = '#fff'; c.strokeStyle = '#000a'; c.lineWidth = 6; const t = 'T' + Math.min(MK_LAPS, p.lap + 1) + '/' + MK_LAPS; c.strokeText(t, 0, 0); c.fillText(t, 0, 0); c.restore(); }
@@ -379,21 +378,19 @@ defGame({
     }
   },
   draw(c, st) {
-    bgGrad(c, '#f3fbff', '#d3ebf7');
-    [[190, '#2f6fd6'], [135, '#fff'], [85, '#e5484d'], [30, '#fff']].forEach(([r, col]) => { c.fillStyle = col; c.beginPath(); c.arc(500, 500, r, 0, TAU); c.fill(); });
+    bgGrad(c, '#f3fbff', '#d3ebf7'); iceScratches(c, 1000, 1000);
+    c.fillStyle = 'rgba(255,255,255,.5)'; for (let i = 0; i < 80; i++) { c.beginPath(); c.arc((i * 397) % 1000, (i * 613) % 1000, 1.5, 0, TAU); c.fill(); } // gouttelettes (pebble)
+    [[190, '#2f6fd6'], [135, '#fff'], [85, '#e5484d'], [30, '#fff']].forEach(([r, col]) => { c.fillStyle = col; c.globalAlpha = 0.88; c.beginPath(); c.arc(500, 500, r, 0, TAU); c.fill(); c.globalAlpha = 1; });
     c.strokeStyle = 'rgba(0,0,0,.12)'; c.lineWidth = 3; c.beginPath(); c.moveTo(500, 280); c.lineTo(500, 720); c.moveTo(280, 500); c.lineTo(720, 500); c.stroke();
     if (!st.stones) return;
     for (const s of st.stones) {
-      c.fillStyle = 'rgba(0,0,0,.2)'; c.beginPath(); c.arc(s.x + 4, s.y + 6, 30, 0, TAU); c.fill();
-      c.fillStyle = '#8b8f9c'; c.beginPath(); c.arc(s.x, s.y, 30, 0, TAU); c.fill();
-      c.fillStyle = SEATS[s.s].c; c.beginPath(); c.arc(s.x, s.y, 20, 0, TAU); c.fill();
-      c.fillStyle = SEATS[s.s].d; c.fillRect(s.x - 12, s.y - 4, 24, 8);
+      curlStone(c, s.x, s.y, SEATS[s.s].c, SEATS[s.s].d);
     }
     if (st.ci < st.order.length && st.th && st.th.sx !== undefined && st.phase === 'play') {
       const th = st.th, col = SEATS[th.seat];
       c.strokeStyle = col.c; c.lineWidth = 9; c.setLineDash([14, 12]); c.beginPath(); c.moveTo(th.sx, th.sy);
       const L = th.s === 'charge' ? 120 + th.pw * 330 : 200; c.lineTo(th.sx + Math.cos(th.a) * L, th.sy + Math.sin(th.a) * L); c.stroke(); c.setLineDash([]);
-      c.fillStyle = '#8b8f9c'; c.beginPath(); c.arc(th.sx, th.sy, 30, 0, TAU); c.fill(); c.fillStyle = col.c; c.beginPath(); c.arc(th.sx, th.sy, 20, 0, TAU); c.fill();
+      curlStone(c, th.sx, th.sy, col.c, col.d);
       const left = st.order.slice(st.ci).filter((x) => x === th.seat).length;
       say(c, (st.players[th.seat].bot ? '🤖 ' : st.players[th.seat].emo + ' ') + st.players[th.seat].name + ' lance (' + left + ' pierre' + (left > 1 ? 's' : '') + ')', 330, 34, col.d, { single: true, noStroke: true });
     }

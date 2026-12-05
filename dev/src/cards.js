@@ -69,7 +69,22 @@ function cBtn(c, b) {
   c.fillStyle = b.on === false ? 'rgba(255,255,255,.4)' : b.tc || '#2a1d00'; c.font = `900 ${b.fs || 32}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2 + 2); c.restore();
 }
 function cBtnHit(bs, t) { return bs.find((b) => b.on !== false && t.x >= b.x && t.x <= b.x + b.w && t.y >= b.y && t.y <= b.y + b.h); }
-function cTable(c, col) { const g = c.createRadialGradient(800, 470, 100, 800, 500, 1000); g.addColorStop(0, col || '#227a4c'); g.addColorStop(1, '#0c3a22'); c.fillStyle = g; c.fillRect(0, 0, 1600, 1000); }
+let FELT_PAT = null;
+function feltPattern(c) { // grain de feutrine, calculé une fois
+  if (FELT_PAT) return FELT_PAT; try { const cv = document.createElement('canvas'); cv.width = cv.height = 96; const x = cv.getContext('2d'), im = x.createImageData(96, 96); for (let i = 0; i < im.data.length; i += 4) { const v = Math.random() * 255; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 14; } x.putImageData(im, 0, 0); FELT_PAT = c.createPattern(cv, 'repeat'); } catch (e) { FELT_PAT = 'rgba(0,0,0,0)'; } return FELT_PAT;
+}
+function cTable(c, col) {
+  // bois du rebord
+  const wd = c.createLinearGradient(0, 0, 0, 1000); wd.addColorStop(0, '#5a3418'); wd.addColorStop(0.5, '#7a4a24'); wd.addColorStop(1, '#3e220e'); c.fillStyle = wd; c.fillRect(0, 0, 1600, 1000);
+  c.strokeStyle = 'rgba(0,0,0,.18)'; c.lineWidth = 2; for (let y = 6; y < 1000; y += 14) { c.beginPath(); c.moveTo(0, y); c.bezierCurveTo(500, y + 6, 1100, y - 6, 1600, y + 3); c.stroke(); }
+  // feutrine avec lumière centrale
+  c.save(); rr(c, 18, 18, 1564, 964, 60); c.clip();
+  const g = c.createRadialGradient(800, 450, 80, 800, 500, 1000); g.addColorStop(0, col || '#2a8a57'); g.addColorStop(0.6, col ? col : '#1a6a40'); g.addColorStop(1, '#0a3320'); c.fillStyle = g; c.fillRect(0, 0, 1600, 1000);
+  c.fillStyle = feltPattern(c); c.fillRect(0, 0, 1600, 1000);
+  const v = c.createRadialGradient(800, 500, 500, 800, 500, 1000); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.35)'); c.fillStyle = v; c.fillRect(0, 0, 1600, 1000);
+  c.restore();
+  c.strokeStyle = 'rgba(0,0,0,.45)'; c.lineWidth = 6; rr(c, 18, 18, 1564, 964, 60); c.stroke(); c.strokeStyle = 'rgba(255,220,170,.25)'; c.lineWidth = 2; rr(c, 10, 10, 1580, 980, 66); c.stroke();
+}
 function cChips(c, st, info) { // bandeau des joueurs
   const o = cOrder(st), n = o.length, w = Math.min(300, 1460 / n);
   o.forEach((s, i) => {

@@ -44,20 +44,21 @@ defGame({
     bgGrad(c, L === 'red' ? '#5a1d26' : L === 'orange' ? '#5a3d1d' : '#1d4a32', '#10141f');
     for (const p of st.players) {
       const [x0, y0] = anchor(p.seat, 0.1);
-      c.strokeStyle = 'rgba(255,255,255,.12)'; c.lineWidth = 120; c.lineCap = 'round';
-      c.beginPath(); c.moveTo(x0, y0); c.lineTo(500, 500); c.stroke();
-      c.strokeStyle = SEATS[p.seat].c + '66'; c.lineWidth = 6; c.setLineDash([22, 22]);
+      c.lineCap = 'round'; c.strokeStyle = 'rgba(0,0,0,.35)'; c.lineWidth = 140; c.beginPath(); c.moveTo(x0, y0); c.lineTo(500, 500); c.stroke();
+      c.strokeStyle = '#3a3f4a'; c.lineWidth = 124; c.beginPath(); c.moveTo(x0, y0); c.lineTo(500, 500); c.stroke();
+      c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 4; for (const sd of [-1, 1]) { const dx = 500 - x0, dy = 500 - y0, L = Math.hypot(dx, dy), nx = (-dy / L) * 56 * sd, ny = (dx / L) * 56 * sd; c.beginPath(); c.moveTo(x0 + nx, y0 + ny); c.lineTo(500 + nx, 500 + ny); c.stroke(); }
+      c.strokeStyle = SEATS[p.seat].c; c.lineWidth = 6; c.setLineDash([22, 22]);
       c.beginPath(); c.moveTo(x0, y0); c.lineTo(500, 500); c.stroke(); c.setLineDash([]);
     }
-    c.fillStyle = '#fff'; c.beginPath(); c.arc(500, 500, 95, 0, TAU); c.fill();
     const lc = { green: '#3fe07f', orange: '#ffb12b', red: '#ff3b47' }[L];
-    c.fillStyle = lc; c.shadowColor = lc; c.shadowBlur = 50; c.beginPath(); c.arc(500, 500, 78, 0, TAU); c.fill(); c.shadowBlur = 0;
-    emoji(c, L === 'red' ? '✋' : L === 'orange' ? '⚠️' : '🏁', 500, 500, 80);
+    // feu tricolore : boîtier, visières, lampes allumées/éteintes
+    c.fillStyle = 'rgba(0,0,0,.4)'; rr(c, 432, 318, 150, 380, 30); c.fill();
+    { const g = c.createLinearGradient(420, 0, 580, 0); g.addColorStop(0, '#2b2f38'); g.addColorStop(0.5, '#454b57'); g.addColorStop(1, '#22262e'); c.fillStyle = g; rr(c, 425, 305, 150, 380, 30); c.fill(); c.strokeStyle = '#111'; c.lineWidth = 4; c.stroke(); }
+    [['red', '#ff3b47', 380], ['orange', '#ffb12b', 495], ['green', '#3fe07f', 610]].forEach(([k, cl, y]) => { const on = k === L; c.fillStyle = '#15171c'; c.beginPath(); c.arc(500, y, 50, 0, TAU); c.fill(); const g = c.createRadialGradient(488, y - 14, 4, 500, y, 46); g.addColorStop(0, on ? '#fff' : 'rgba(255,255,255,.15)'); g.addColorStop(0.3, on ? cl : cl + '40'); g.addColorStop(1, on ? cl : cl + '22'); if (on) { c.shadowColor = cl; c.shadowBlur = 50; } c.fillStyle = g; c.beginPath(); c.arc(500, y, 44, 0, TAU); c.fill(); c.shadowBlur = 0; c.fillStyle = '#2b2f38'; c.beginPath(); c.ellipse(500, y - 44, 54, 12, 0, Math.PI, TAU); c.fill(); });
     for (const p of st.players) {
       const [x0, y0] = anchor(p.seat, 0.1), t = Math.min(1, p.d || 0) * 0.82;
       const x = lerp(x0, 500, t) + (p.sh ? Math.sin(st.time * 60) * 10 : 0), y = lerp(y0, 500, t);
-      c.fillStyle = SEATS[p.seat].c; c.beginPath(); c.arc(x, y, 58, 0, TAU); c.fill();
-      c.lineWidth = 6; c.strokeStyle = '#fff'; c.stroke();
+      token3d(c, x, y, 58, SEATS[p.seat].c, SEATS[p.seat].d, { ridges: false }); c.lineWidth = 5; c.strokeStyle = 'rgba(255,255,255,.85)'; c.beginPath(); c.arc(x, y, 58, 0, TAU); c.stroke();
       emoji(c, p.sh ? '😵' : p.bot ? '🤖' : p.emo, x, y, 64, viewRot(p.seat));
     }
     if (st.phase === 'play') say(c, L === 'red' ? 'STOP !' : L === 'orange' ? 'Attention…' : 'Cours !', 230, 64, lc);
@@ -125,17 +126,15 @@ defGame({
     }
   },
   draw(c, st) {
-    c.fillStyle = '#1e2140'; c.fillRect(0, 0, 1000, Math.max(1000, st.H || 1000));
-    for (let i = 0; i < 10; i++) for (let j = 0; j < Math.ceil((st.H || 1000) / 100); j++) if ((i + j) % 2) { c.fillStyle = '#23274b'; c.fillRect(i * 100, j * 100, 100, 100); }
+    { const H = Math.max(1000, st.H || 1000), g = c.createRadialGradient(500, H / 2, 100, 500, H / 2, H * 0.8); g.addColorStop(0, '#3a3f4d'); g.addColorStop(1, '#22252e'); c.fillStyle = g; c.fillRect(0, 0, 1000, H);
+      c.fillStyle = 'rgba(255,255,255,.035)'; for (let i = 0; i < 400; i++) c.fillRect((i * 397) % 1000, (i * 613) % H, 3, 3);
+      c.strokeStyle = 'rgba(0,0,0,.25)'; c.lineWidth = 10; c.lineCap = 'round'; for (let i = 0; i < 6; i++) { c.beginPath(); c.arc(200 + (i * 173) % 600, 200 + ((i * 311) % (H - 400)), 120 + i * 20, i, i + 1.6); c.stroke(); } }
     c.strokeStyle = '#ffcf3d'; c.lineWidth = 14; c.setLineDash([40, 30]); rr(c, 8, 8, 984, (st.H || 1000) - 16, 40); c.stroke(); c.setLineDash([]);
     if (st.stars) for (const s of st.stars) emoji(c, '⭐', s.x, s.y + Math.sin(st.time * 4 + s.x) * 4, 50);
     for (const p of st.players) {
       if (p.x === undefined) continue;
       c.save(); c.translate(p.x, p.y); c.rotate(p.a);
-      c.fillStyle = 'rgba(0,0,0,.3)'; rr(c, -40, -30, 86, 66, 22); c.fill();
-      c.fillStyle = p.hit ? '#fff' : SEATS[p.seat].c; rr(c, -46, -34, 88, 68, 22); c.fill();
-      c.fillStyle = SEATS[p.seat].d; rr(c, 22, -26, 16, 52, 6); c.fill();
-      c.fillStyle = '#111'; c.beginPath(); c.arc(-56, 0, 10, 0, TAU); c.fill();
+      carSprite(c, 96, 68, SEATS[p.seat].c, SEATS[p.seat].d, { hit: p.hit });
       c.restore();
       emoji(c, p.bot ? '🤖' : p.emo, p.x, p.y, 46);
     }
