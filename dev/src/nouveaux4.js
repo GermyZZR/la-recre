@@ -140,7 +140,7 @@ defGame({
   id: 'superrun', name: 'Super Run', icon: '🐾', cat: 'modernes', min: 1, max: 4, target: 3, orient: 'landscape', board: [1600, 900], layout: 'full', fixedView: true, input: 'raw', noCorners: true,
   grad: ['#5ec8ff', '#e84a3a'],
   tag: 'La course de plateformes à plusieurs',
-  how: 'Tout le monde court sur le même parcours, l’écran suit le premier. Chacun choisit d’abord son animal. Un seul bouton : touche pour sauter, plus tu gardes le doigt appuyé, plus le saut est haut et long : petite pression = petit saut, appui long = grand saut. Saute par-dessus les trous et les tuyaux, écrase les hérissons en leur sautant dessus (les toucher de face te sonne), ramasse les pièces. Si tu tombes dans un trou ou si tu sors de l’écran par la gauche, tu perds une vie. Le dernier coureur encore en jeu gagne la manche. Seul : va le plus loin possible !',
+  how: 'Tout le monde court sur le même parcours, l’écran suit le premier. Chacun choisit d’abord son animal. Un seul bouton : touche pour sauter, plus tu gardes le doigt appuyé, plus le saut est haut et long : petite pression = petit saut, appui long = grand saut. Retouche en l’air pour un double saut ! Saute par-dessus les trous et les tuyaux, écrase les hérissons en leur sautant dessus (les toucher de face te sonne), ramasse les pièces. Si tu tombes dans un trou ou si tu sors de l’écran par la gauche, tu perds une vie. Le dernier coureur encore en jeu gagne la manche. Seul : va le plus loin possible !',
   init(st) { st.anim = {}; st.pickI = 0; st.pk = st.players.length ? 'pick' : 'run'; st._pt = 0.8; },
   round(st) {
     st.col = {}; st.gen = 0; st.cam = 0; st.en = []; st.t = 0; st.seed = ri(1, 1e6); st._rs = st.seed;
@@ -208,20 +208,23 @@ defGame({
         const ahead = (d) => this.solid(this.tile(st, p.x + d, p.y + 10)), groundAt = (d) => this.solid(this.tile(st, p.x + d, p.y + 40));
         const err = [0, 0.25, 0.1, 0.02][p.bot]; p._hold = Math.max(0, (p._hold || 0) - dt);
         if (p.on) { const gap = !groundAt(55) || !groundAt(80), wall = ahead(70) || this.solid(this.tile(st, p.x + 70, p.y - 30)), foe = st.en.some((e) => !e.dead && e.x - p.x > 20 && e.x - p.x < 150 && Math.abs(e.y - p.y) < 50); if ((gap || wall || foe) && Math.random() > err) { jump = true; p._hold = (gap || wall ? 0.22 : 0.08) * (1 - Math.random() * err * 2.5); } /* les robots dosent leur appui plus ou moins bien */ }
+        if (!p.on && p.dj && p.vy > 150 && (p.coy || 0) <= 0 && Math.random() > err * 3) { let fl = false; for (let r = 1; r < 5; r++) if (this.solid(this.tile(st, p.x + 40, p.y + r * SR_T - 20))) fl = true; if (!fl) { jump = true; p._hold = 0.18 * (1 - Math.random() * err * 2.5); } } /* robots : double saut au-dessus du vide */
         hold = p._hold > 0;
       }
       if (p.stun <= 0) p.vx = 400 + Math.min(220, st.t * 1.5); else p.vx = 0;
       // saut tolérant : appui mémorisé 0,2 s (pris à l'atterrissage) et saut encore possible 0,15 s après avoir quitté le sol
       if (jump) p.buf = 0.2; else p.buf = Math.max(0, (p.buf || 0) - dt);
       p.coy = p.on ? 0.15 : Math.max(0, (p.coy || 0) - dt);
-      if (p.buf > 0 && (p.on || p.coy > 0) && !(p.vy < 0 && !p.on)) { p.vy = -560; p.on = 0; p.coy = 0; p.buf = 0; p.jt = 0; fx('bounce'); }
+      if (p.buf > 0 && (p.on || p.coy > 0) && !(p.vy < 0 && !p.on)) { p.vy = -560; p.on = 0; p.coy = 0; p.buf = 0; p.jt = 0; p.dj = 1; fx('bounce'); }
+      else if (jump && !p.on && p.coy <= 0 && p.dj) { p.vy = -560; p.buf = 0; p.jt = 0; p.dj = 0; p.spin = 0.35; fx('pop'); } /* double saut : un 2e appui en l'air relance (lui aussi dosable) */
+      p.spin = Math.max(0, (p.spin || 0) - dt);
       p.jt += dt; const g = hold && p.vy < 0 && p.jt < 0.22 ? 0 : SR_G; /* durée de l'appui : petit saut (1 case) → grand saut (3 cases) */ p.vy = Math.min(1500, p.vy + g * dt);
       // déplacement horizontal
       const hw = 18, hh = 50; let nx = p.x + p.vx * dt;
       if (this.solid(this.tile(st, nx + hw, p.y - 4)) || this.solid(this.tile(st, nx + hw, p.y - hh + 4))) nx = Math.floor((nx + hw) / SR_T) * SR_T - hw - 0.1;
       p.x = nx;
       let ny = p.y + p.vy * dt; p.on = 0;
-      if (p.vy > 0) { if (this.solid(this.tile(st, p.x - hw + 2, ny)) || this.solid(this.tile(st, p.x + hw - 2, ny))) { ny = Math.floor(ny / SR_T) * SR_T; p.vy = 0; p.on = 1; } }
+      if (p.vy > 0) { if (this.solid(this.tile(st, p.x - hw + 2, ny)) || this.solid(this.tile(st, p.x + hw - 2, ny))) { ny = Math.floor(ny / SR_T) * SR_T; p.vy = 0; p.on = 1; p.dj = 1; } }
       else if (this.solid(this.tile(st, p.x, ny - hh))) { const r = Math.floor((ny - hh) / SR_T), cx = Math.floor(p.x / SR_T); if (st.col[cx] && st.col[cx][r] === 'Q') { st.col[cx] = st.col[cx].slice(0, r) + 'B' + st.col[cx].slice(r + 1); p.coins += 3; fx('good'); } ny = (r + 1) * SR_T + hh; p.vy = 60; }
       p.y = ny;
       // pièces
@@ -259,7 +262,7 @@ defGame({
       if (!p.alive) continue; if (p.inv > 0 && Math.floor(p.inv * 12) % 2) continue;
       const a = (st.anim && st.anim[p.seat]) || p.emo, bob = p.on ? Math.abs(Math.sin(st.time * 18 + p.seat)) * 8 : 0, tilt = p.on ? Math.sin(st.time * 18 + p.seat) * 0.12 : clamp(p.vy / 2000, -0.3, 0.4);
       c.fillStyle = 'rgba(0,0,0,.2)'; c.beginPath(); c.ellipse(p.x, p.y - 2, 26, 7, 0, 0, TAU); c.fill();
-      c.save(); c.translate(p.x, p.y - 34 - bob); c.rotate(tilt);
+      c.save(); c.translate(p.x, p.y - 34 - bob); c.rotate(tilt + (p.spin > 0 ? (1 - p.spin / 0.35) * TAU : 0)); if (p.spin > 0.2) { c.fillStyle = 'rgba(255,255,255,.8)'; for (let q = 0; q < 3; q++) { c.beginPath(); c.arc(-20 + q * 20, 40, 10 * (p.spin / 0.35), 0, TAU); c.fill(); } }
       c.strokeStyle = SEATS[p.seat].c; c.lineWidth = 9; c.lineCap = 'round'; c.beginPath(); c.moveTo(-6, 14); c.quadraticCurveTo(-30, 10 + Math.sin(st.time * 20) * 6, -44, 20 + Math.sin(st.time * 20) * 8); c.stroke();
       srEm(c, a, 0, 0, 72, 0); c.restore();
       if (p.stun > 0) srEm(c, '💫', p.x, p.y - 96, 30, 0);
