@@ -427,11 +427,11 @@ defGame({
   round(st) {
     st.t = 0; st.end = 0;
     let r = ri(1, 1e9); const R = () => ((r = (r * 16807) % 2147483647) / 2147483647);
-    st.obj = []; for (let x = 45; x < 2500; x += 22 + R() * 45) { const v = R(); st.obj.push(v < 0.2 ? { x, k: 'tramp' } : v < 0.32 ? { x, k: 'bear' } : v < 0.55 ? { x, k: 'snow' } : v < 0.8 ? { x, k: 'fish', y: 3 + R() * 9 } : { x, k: 'ice', w: 14 + R() * 12 }); }
+    st.obj = []; for (let x = 45; x < 2500; x += 22 + R() * 45) { const v = R(); st.obj.push(v < 0.2 ? { x, k: 'tramp' } : v < 0.32 ? { x, k: 'bear' } : v < 0.55 ? { x, k: 'snow' } : v < 0.8 ? { x, k: 'fish', y: 2.5 + R() * 6 } : { x, k: 'ice', w: 14 + R() * 12 }); }
     for (const p of st.players) Object.assign(p, { ph: 'drop', x: 0.7, y: 14, vx: 0, vy: 0, rot: 0, slam: 3, sl: 0, d: 0, res: '', used: {}, sw: 0, spl: [], _hy: undefined, _ft: 0 });
   },
   hit(st, p) {
-    const q = clamp(1 - Math.abs(p.y - PB_HIT) / 1.6, 0, 1), ang = clamp(28 + (p.y - PB_HIT) * 10, 8, 55) * Math.PI / 180, v = 10 + q * 26;
+    const q = clamp(1 - Math.abs(p.y - PB_HIT) / 1.6, 0, 1), ang = clamp(24 + (p.y - PB_HIT) * 8, 8, 40) * Math.PI / 180, v = 10 + q * 24;
     p.vx = Math.cos(ang) * v; p.vy = Math.sin(ang) * v; p.ph = 'fly'; p.sw = 0.3;
     p.res = q > 0.85 ? 'Coup parfait !' : q > 0.5 ? 'Bon coup' : q > 0.15 ? 'Coup moyen' : 'Raté…'; fx(q > 0.5 ? 'big' : 'hit');
   },
@@ -457,13 +457,13 @@ defGame({
           const ice = st.obj.some((o) => o.k === 'ice' && p.x > o.x && p.x < o.x + o.w);
           if (p.y <= 0) {
             p.y = 0;
-            if (p.vy < -2) { const k = p.sl ? 1.05 : ice ? 0.7 : 0.58; p.vy = -p.vy * k + (p.sl ? 4 : 0); p.vx *= ice ? 0.97 : p.sl ? 0.95 : 0.86; fx('bounce'); for (let j = 0; j < 6; j++) p.spl.push({ x: p.x, y: 0, vx: rnd(-3, 3) + p.vx * 0.2, vy: rnd(2, 6), t: 0 }); p.sl = 0; }
+            if (p.vy < -2) { const k = p.sl ? 0.9 : ice ? 0.6 : 0.5; p.vy = Math.min(14, -p.vy * k + (p.sl ? 2 : 0)); /* hauteur des rebonds plafonnée (≈ 10 m) */ p.vx *= ice ? 0.97 : p.sl ? 0.95 : 0.86; fx('bounce'); for (let j = 0; j < 6; j++) p.spl.push({ x: p.x, y: 0, vx: rnd(-3, 3) + p.vx * 0.2, vy: rnd(2, 6), t: 0 }); p.sl = 0; }
             else { p.vy = 0; p.vx = Math.max(0, p.vx - (ice ? 1.2 : 7) * d); }
           }
           for (let j = 0; j < st.obj.length; j++) {
             const o = st.obj[j]; if (p.used[j] || Math.abs(o.x + (o.k === 'ice' ? 1e9 : 0) - p.x) > 1.6) continue;
-            if (o.k === 'tramp' && p.y < 1.8) { p.used[j] = 1; p.vy = Math.max(Math.abs(p.vy) * 1.1, 17); p.vx += 4; fx('pop'); }
-            else if (o.k === 'bear' && p.y < 3.6) { p.used[j] = 1; p.vx = Math.max(p.vx, 24); p.vy = 13; p.sw = 0.3; o.sw = st.t; fx('big'); }
+            if (o.k === 'tramp' && p.y < 1.8) { p.used[j] = 1; p.vy = clamp(Math.abs(p.vy), 11, 14); p.vx += 4; fx('pop'); }
+            else if (o.k === 'bear' && p.y < 3.6) { p.used[j] = 1; p.vx = Math.max(p.vx, 24); p.vy = 9; p.sw = 0.3; o.sw = st.t; fx('big'); }
             else if (o.k === 'snow' && p.y < 2.8) { p.used[j] = 1; p.vx *= 0.45; p.vy = Math.abs(p.vy) * 0.3 + 2; fx('hit'); for (let q = 0; q < 10; q++) p.spl.push({ x: o.x, y: 1.5, vx: rnd(-4, 6), vy: rnd(1, 7), t: 0 }); }
             else if (o.k === 'fish' && Math.abs(p.y - o.y) < 2) { p.used[j] = 1; p.slam++; fx('good'); }
           }
@@ -483,7 +483,7 @@ defGame({
   },
   press(st, p) {
     if (p.ph === 'drop' && st.t >= 1) this.hit(st, p);
-    else if (p.ph === 'fly' && p.slam > 0 && p.y > 1.2 && !p.sl) { p.slam--; p.sl = 1; p.vy = Math.min(p.vy, -26); fx('swish'); }
+    else if (p.ph === 'fly' && p.slam > 0 && p.y > 1.2 && !p.sl) { p.slam--; p.sl = 1; p.vy = Math.min(p.vy, -16); fx('swish'); }
   },
   draw(c, st) {
     const n = st.players.length, Hs = (st.H || 1000) / n, W = 1000, sc = clamp(Hs / 18, 9, 28);
