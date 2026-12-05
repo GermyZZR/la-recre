@@ -140,7 +140,7 @@ defGame({
   id: 'superrun', name: 'Super Run', icon: '🐾', cat: 'modernes', min: 1, max: 4, target: 3, orient: 'landscape', board: [1600, 900], layout: 'full', fixedView: true, input: 'raw', noCorners: true,
   grad: ['#5ec8ff', '#e84a3a'],
   tag: 'La course de plateformes à plusieurs',
-  how: 'Tout le monde court sur le même parcours, l’écran suit le premier. Chacun choisit d’abord son animal. Un seul bouton : touche pour sauter, garde appuyé un peu pour sauter un peu plus haut. Saute par-dessus les trous et les tuyaux, écrase les hérissons en leur sautant dessus (les toucher de face te sonne), ramasse les pièces. Si tu tombes dans un trou ou si tu sors de l’écran par la gauche, tu perds une vie. Le dernier coureur encore en jeu gagne la manche. Seul : va le plus loin possible !',
+  how: 'Tout le monde court sur le même parcours, l’écran suit le premier. Chacun choisit d’abord son animal. Un seul bouton : touche pour sauter, plus tu gardes le doigt appuyé, plus le saut est haut et long : petite pression = petit saut, appui long = grand saut. Saute par-dessus les trous et les tuyaux, écrase les hérissons en leur sautant dessus (les toucher de face te sonne), ramasse les pièces. Si tu tombes dans un trou ou si tu sors de l’écran par la gauche, tu perds une vie. Le dernier coureur encore en jeu gagne la manche. Seul : va le plus loin possible !',
   init(st) { st.anim = {}; st.pickI = 0; st.pk = st.players.length ? 'pick' : 'run'; st._pt = 0.8; },
   round(st) {
     st.col = {}; st.gen = 0; st.cam = 0; st.en = []; st.t = 0; st.seed = ri(1, 1e6); st._rs = st.seed;
@@ -207,15 +207,15 @@ defGame({
       if (p.bot) { // regarde devant : trou, mur, champignon
         const ahead = (d) => this.solid(this.tile(st, p.x + d, p.y + 10)), groundAt = (d) => this.solid(this.tile(st, p.x + d, p.y + 40));
         const err = [0, 0.25, 0.1, 0.02][p.bot]; p._hold = Math.max(0, (p._hold || 0) - dt);
-        if (p.on) { const gap = !groundAt(55) || !groundAt(80), wall = ahead(70) || this.solid(this.tile(st, p.x + 70, p.y - 30)), foe = st.en.some((e) => !e.dead && e.x - p.x > 20 && e.x - p.x < 150 && Math.abs(e.y - p.y) < 50); if ((gap || wall || foe) && Math.random() > err) { jump = true; p._hold = gap || wall ? 0.2 : 0.05; } }
+        if (p.on) { const gap = !groundAt(55) || !groundAt(80), wall = ahead(70) || this.solid(this.tile(st, p.x + 70, p.y - 30)), foe = st.en.some((e) => !e.dead && e.x - p.x > 20 && e.x - p.x < 150 && Math.abs(e.y - p.y) < 50); if ((gap || wall || foe) && Math.random() > err) { jump = true; p._hold = (gap || wall ? 0.22 : 0.08) * (1 - Math.random() * err * 2.5); } /* les robots dosent leur appui plus ou moins bien */ }
         hold = p._hold > 0;
       }
-      if (p.stun <= 0) p.vx = 400 + Math.min(120, st.t * 1.5); else p.vx = 0;
+      if (p.stun <= 0) p.vx = 400 + Math.min(220, st.t * 1.5); else p.vx = 0;
       // saut tolérant : appui mémorisé 0,2 s (pris à l'atterrissage) et saut encore possible 0,15 s après avoir quitté le sol
       if (jump) p.buf = 0.2; else p.buf = Math.max(0, (p.buf || 0) - dt);
       p.coy = p.on ? 0.15 : Math.max(0, (p.coy || 0) - dt);
-      if (p.buf > 0 && (p.on || p.coy > 0) && !(p.vy < 0 && !p.on)) { p.vy = -820; p.on = 0; p.coy = 0; p.buf = 0; p.jt = 0; fx('bounce'); }
-      p.jt += dt; const g = hold && p.vy < 0 && p.jt < 0.2 ? SR_G * 0.55 : SR_G; p.vy = Math.min(1500, p.vy + g * dt);
+      if (p.buf > 0 && (p.on || p.coy > 0) && !(p.vy < 0 && !p.on)) { p.vy = -560; p.on = 0; p.coy = 0; p.buf = 0; p.jt = 0; fx('bounce'); }
+      p.jt += dt; const g = hold && p.vy < 0 && p.jt < 0.22 ? 0 : SR_G; /* durée de l'appui : petit saut (1 case) → grand saut (3 cases) */ p.vy = Math.min(1500, p.vy + g * dt);
       // déplacement horizontal
       const hw = 18, hh = 50; let nx = p.x + p.vx * dt;
       if (this.solid(this.tile(st, nx + hw, p.y - 4)) || this.solid(this.tile(st, nx + hw, p.y - hh + 4))) nx = Math.floor((nx + hw) / SR_T) * SR_T - hw - 0.1;
