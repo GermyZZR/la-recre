@@ -244,7 +244,7 @@ defGame({
 });
 
 /* ---------- CORNHOLE ---------- */
-const CH_FA = { board: 0.036, grass: 0.28 }, CH_BAGS = 4, CH_WIN = 21, CH_MAXM = 5;
+const CH_FA = { board: 0.05, grass: 0.28 }, CH_BAGS = 4, CH_WIN = 21, CH_MAXM = 5;
 defGame({
   id: 'cornhole', noCorners: true, name: 'Cornhole', icon: '🎒', cat: 'adresse', min: 1, max: 4, target: 1, input: 'flick', fixedView: true,
   grad: ['#f39c12', '#7e5109'],
@@ -264,19 +264,30 @@ defGame({
   land(st) {
     const f = st.fly, G = this.B(st), sp = Math.hypot(f.vx, f.vy) || 1, ux = f.vx / sp, uy = f.vy / sp;
     let x = f.x + f.vx * f.T, y = f.y + f.vy * f.T;
-    for (let k = 0; k < 40; k++) { const hit = st._b.find((o) => !o.inn && dist(x, y, o.body.position.x, o.body.position.y) < G.bs * 0.92); if (!hit) break; x -= ux * 4; y -= uy * 4; } // posé juste avant le sac touché : la physique fait le choc
-    const on = this.onBoard(st, x, y), body = MT.Bodies.rectangle(x, y, G.bs, G.bs * 0.86, { chamfer: { radius: G.bs * 0.2 }, frictionAir: on ? CH_FA.board : CH_FA.grass, friction: 0.25, restitution: 0.15, density: 0.002, angle: f.a });
-    const v = sp * (on ? 0.32 : 0.12) / 60; MT.Body.setVelocity(body, { x: ux * v, y: uy * v }); MT.Body.setAngularVelocity(body, rnd(-0.03, 0.03));
-    MT.Composite.add(st._w.world, body); st._b.push({ body, s: f.s, inn: 0, fall: 0 }); fx(on ? 'knock' : 'tap'); st.fly = null; st.wait = 0.5;
+    // atterrit sur d'autres sacs ? il s'empile dessus (et les bouscule un peu)
+    const under = st._b.filter((o) => !o.inn && dist(x, y, o.body.position.x, o.body.position.y) < G.bs * 0.8);
+    const lv = under.length ? Math.min(2, Math.max(...under.map((o) => o.lv)) + 1) : 0;
+    if (!under.length) for (let k = 0; k < 10; k++) { const hit = st._b.find((o) => !o.inn && o.lv === 0 && dist(x, y, o.body.position.x, o.body.position.y) < G.bs * 0.92); if (!hit) break; x -= ux * 4; y -= uy * 4; } // simple frôlement : la physique fait le choc
+    const on = this.onBoard(st, x, y), body = MT.Bodies.rectangle(x, y, G.bs, G.bs * 0.86, { chamfer: { radius: G.bs * 0.2 }, frictionAir: on ? CH_FA.board : CH_FA.grass, friction: 0.25, restitution: 0.15, density: 0.002, angle: f.a, collisionFilter: this.cf(lv) });
+    const v = sp * (lv ? 0.1 : on ? 0.24 : 0.1) / 60; MT.Body.setVelocity(body, { x: ux * v, y: uy * v }); MT.Body.setAngularVelocity(body, rnd(-0.03, 0.03));
+    for (const o of under) MT.Body.setVelocity(o.body, { x: o.body.velocity.x + ux * sp * 0.12 / 60, y: o.body.velocity.y + uy * sp * 0.12 / 60 });
+    MT.Composite.add(st._w.world, body); st._b.push({ body, s: f.s, inn: 0, fall: 0, lv }); fx(on || lv ? 'knock' : 'tap'); st.fly = null; st.wait = 0.5;
   },
-  sync(st) { st.bags = st._b.map((b) => ({ x: Math.round(b.body.position.x), y: Math.round(b.body.position.y), a: Math.round(b.body.angle * 100) / 100, s: b.s, inn: b.inn, f: Math.round(b.fall * 100) / 100 })); },
+  cf(lv) { const c = 2 << lv; return { group: 0, category: c, mask: c }; }, // un sac ne heurte que les sacs du même étage
+  sync(st) { st.bags = st._b.map((b) => ({ x: Math.round(b.body.position.x), y: Math.round(b.body.position.y), a: Math.round(b.body.angle * 100) / 100, s: b.s, inn: b.inn, f: Math.round(b.fall * 100) / 100, lv: b.lv || 0 })); },
   count(st) { const r = {}; for (const p of st.players) r[p.seat] = { h: 0, b: 0 }; for (const b of st.bags) { if (b.inn) r[b.s].h++; else if (this.onBoard(st, b.x, b.y)) r[b.s].b++; } return r; },
   update(st, dt, pr, held, taps, sticks, flicks) {
     if (!st.order || st.phase !== 'play' || !st._w) return;
     const G = this.B(st);
     for (const b of st._b) {
       if (b.inn) { b.fall = Math.min(1, b.fall + dt * 3); continue; }
-      const p = b.body.position; b.body.frictionAir = this.onBoard(st, p.x, p.y) ? CH_FA.board : CH_FA.grass;
+      const p = b.body.position;
+      if (b.lv > 0) { // sac empilé : il suit les sacs qui le portent, et retombe d'un étage s'il n'est plus porté
+        const sup = st._b.filter((o) => !o.inn && o.lv === b.lv - 1 && dist(p.x, p.y, o.body.position.x, o.body.position.y) < G.bs * 0.78);
+        if (!sup.length) { b.lv--; b.body.collisionFilter = this.cf(b.lv); fx('tap'); }
+        else { const vx = sup.reduce((a, o) => a + o.body.velocity.x, 0) / sup.length, vy = sup.reduce((a, o) => a + o.body.velocity.y, 0) / sup.length; MT.Body.setVelocity(b.body, { x: b.body.velocity.x * 0.85 + vx * 0.15, y: b.body.velocity.y * 0.85 + vy * 0.15 }); b.body.frictionAir = 0.12; continue; }
+      }
+      b.body.frictionAir = this.onBoard(st, p.x, p.y) ? CH_FA.board : CH_FA.grass;
       const dh = dist(p.x, p.y, G.hx, G.hy);
       if (dh < G.hr * 0.72) { b.inn = 1; MT.Composite.remove(st._w.world, b.body); fx('goal'); } // tombe dans le trou
       else if (dh < G.hr && b.body.speed > 0.15) MT.Body.applyForce(b.body, p, { x: (G.hx - p.x) / dh * 0.00004 * b.body.mass, y: (G.hy - p.y) / dh * 0.00004 * b.body.mass }); // bord du trou : le sac bascule s'il bouge encore
@@ -300,7 +311,7 @@ defGame({
     const p = st.players[st.turn];
     if (p.bot) {
       st._bt -= dt; if (st._bt > 0) return;
-      const er = [0, 0.5, 0.3, 0.15][p.bot], tx = G.hx + rnd(-1, 1) * er * 240, ty = G.hy + 95 + rnd(-1, 1) * er * 280, dx = tx - G.ox, dy = ty - G.oy, L = Math.hypot(dx, dy);
+      const er = [0, 0.5, 0.3, 0.15][p.bot], tx = G.hx + rnd(-1, 1) * er * 240, ty = G.hy + 55 + rnd(-1, 1) * er * 280, dx = tx - G.ox, dy = ty - G.oy, L = Math.hypot(dx, dy);
       this.throwBag(st, dx, dy, (L - 120) / this.reach(st)); return;
     }
     for (const f of flicks) { if (f.seat !== st.turn || f.vy > -60) continue; const raw = (Math.hypot(f.vx, f.vy) - 180) / 1320, a = Math.atan2(f.vx, -f.vy) * 0.6; this.throwBag(st, Math.sin(a), -Math.cos(a), 0.62 + (raw - 0.62) * 0.55); return; }
@@ -328,7 +339,7 @@ defGame({
     const hg = c.createRadialGradient(G.hx, G.hy - G.hr * 0.3, G.hr * 0.2, G.hx, G.hy, G.hr); hg.addColorStop(0, '#000'); hg.addColorStop(1, '#2a1a0a'); c.fillStyle = hg; c.beginPath(); c.arc(G.hx, G.hy, G.hr, 0, TAU); c.fill(); c.strokeStyle = '#6b4a20'; c.lineWidth = 6; c.stroke();
     if (!st.order) return;
     for (const b of st.bags || []) if (b.inn && b.f < 1) this.bag(c, G.hx + (b.x - G.hx) * (1 - b.f), G.hy + (b.y - G.hy) * (1 - b.f), b.a, b.s, 1 - b.f * 0.7, bs, 1 - b.f);
-    for (const b of st.bags || []) if (!b.inn) this.bag(c, b.x, b.y, b.a, b.s, 1, bs);
+    for (const lv of [0, 1, 2]) for (const b of st.bags || []) if (!b.inn && (b.lv || 0) === lv) this.bag(c, b.x, b.y - lv * 6, b.a, b.s, 1 + lv * 0.06, bs);
     // sacs tombés : pastilles autour du trou
     const inn = (st.bags || []).filter((b) => b.inn && b.f >= 1); inn.forEach((b, i) => { const a = -Math.PI / 2 + (i - (inn.length - 1) / 2) * 0.42; c.fillStyle = SEATS[b.s].c; c.beginPath(); c.arc(G.hx + Math.cos(a) * (G.hr + 22), G.hy + Math.sin(a) * (G.hr + 22), 11, 0, TAU); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 3; c.stroke(); });
     if (st.fly) { const f = st.fly, k = f.t / f.T, x = f.x + f.vx * f.t, y = f.y + f.vy * f.t, z = Math.sin(k * Math.PI) * 220; c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.ellipse(x, y, bs * 0.5, bs * 0.25, 0, 0, TAU); c.fill(); this.bag(c, x, y - z, f.a + k * 3, f.s, 1 + z / 400, bs); }
