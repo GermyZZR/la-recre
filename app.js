@@ -10112,11 +10112,23 @@ defGame({
   id: 'tirsaubut', name: 'Penalties', icon: '🥅', cat: 'sports', min: 2, max: 2, target: 1, input: 'raw', fixedView: true, noCorners: true,
   grad: ['#2ecc71', '#145a32'],
   tag: 'Le tireur et le gardien, au doigt',
-  how: 'Chacun tire à son tour et garde les buts à son tour, 5 tirs chacun puis mort subite. TIREUR : pose le doigt sur le ballon et lance-le vers le but d’un geste. La direction du geste vise ; plus le geste est LONG, plus la frappe est forte et haute (une flèche et une jauge ⚡ te montrent la frappe ; dans le rouge, gare à la barre !) ; un geste courbé donne de l’EFFET au ballon. GARDIEN : fais un geste dans la zone du but pour plonger : la direction et la longueur décident jusqu’où et à quelle hauteur tu plonges. Tu peux anticiper… ou attendre le tir !',
+  how: 'Chacun tire à son tour et garde les buts à son tour, 5 tirs chacun puis mort subite. TIREUR : pose le doigt n’importe où en bas et glisse vers le but : la direction vise à gauche ou à droite, la LONGUEUR du geste règle la hauteur (court = à ras de terre, long = sous la barre), la VITESSE règle la puissance (trop vite = moins précis). Un viseur te montre où partira le ballon avant de lâcher ; un geste courbé donne de l’EFFET au ballon. GARDIEN : fais un geste dans la zone du but pour plonger : la direction et la longueur décident jusqu’où et à quelle hauteur tu plonges. Tu peux anticiper… ou attendre le tir !',
   init(st) { st.H = stretchH(40, 2); st.sc = [[], []]; st.k = 0; },
   round(st) { st.shooter = st.k % 2; st.keeper = 1 - st.shooter; st.ball = null; st.kp = { u: 0, v: 0, tu: 0, tv: 0, t: -1 }; st.res = null; st.drag = {}; st._bt = rnd(1.2, 2); st._kb = null; },
   geo(st) { const H = st.H || 1000, gl = Math.min(620, H * 0.36); return { gl, gw: 360, gh: 250, bx: 500, by: H - 300, H }; },
   P(G, u, v) { return [G.bx + u * G.gw, G.gl - v * G.gh]; },
+  aim(st, d, now) { // geste → point visé dans le but (u, v), vitesse de frappe, effet
+    const G = this.geo(st), [x0, y0] = d.pts[0], [x1, y1] = d.pts[d.pts.length - 1], dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy);
+    if (dy > -40) return null;
+    const D = G.by - G.gl, u = clamp(((D * dx) / -dy / G.gw) * 0.55, -1.6, 1.6), v = clamp((len - 200) / 800, 0, 1.5); /* visée adoucie : un coin = geste nettement en biais */
+    const T = Math.max(0.06, (now - d.t0) / 1000), sp = clamp(len / T / 2400, 0.3, 1.2);
+    let dev = 0; for (const [x, y] of d.pts) { const c = ((x - x0) * dy - (y - y0) * dx) / Math.max(1, len); if (Math.abs(c) > Math.abs(dev)) dev = c; }
+    return { u, v, sp, spin: clamp((-dev / Math.max(1, len)) * 2.6, -1, 1) };
+  },
+  shoot2(st, a) {
+    const err = 0.02 + Math.max(0, a.sp - 0.9) * 0.35;
+    st.ball = { u: a.u + a.spin * 0.25 + (Math.random() - 0.5) * 2 * err, v: a.v + (Math.random() - 0.5) * 2 * err, spin: a.spin, T: 0.95 - a.sp * 0.42, t: 0, pw: a.sp }; fx('hit');
+  },
   shoot(st, dx, dy, len, spd, dev) {
     // geste long : la longueur donne la puissance (et la hauteur), la direction vise, la courbe donne l'effet
     const pw = clamp((len - 80) / 620, 0.2, 1.25), err = 0.03 + Math.max(0, pw - 0.85) * 0.4, spin = clamp(dev * 2.6, -1, 1);
@@ -10141,11 +10153,11 @@ defGame({
     if (st.kp.t >= 0) st.kp.t += dt;
     for (const ev of raw) {
       if (ev.ty[0] === 'k') continue; const key = ev.seat + ':' + ev.id;
-      if (ev.ty === 'd') { let role = ev.seat >= 0 ? (ev.seat === st.shooter ? 'S' : 'K') : (dist(ev.x, ev.y, G.bx, G.by) < 170 ? 'S' : ev.y < G.gl + 260 ? 'K' : null); if (role === 'S' && (sh.bot || st.ball || dist(ev.x, ev.y, G.bx, G.by) > 200)) role = null; if (role === 'K' && kp.bot) role = null; if (role) st.drag[key] = { role, pts: [[ev.x, ev.y]], t: st.time || 0, t0: performance.now() }; }
+      if (ev.ty === 'd') { let role = ev.seat >= 0 ? (ev.seat === st.shooter ? 'S' : 'K') : (ev.y > G.gl + 320 ? 'S' : 'K'); if (role === 'S' && (sh.bot || st.ball)) role = null; if (role === 'K' && kp.bot) role = null; if (role) st.drag[key] = { role, pts: [[ev.x, ev.y]], t: st.time || 0, t0: performance.now() }; }
       else if (ev.ty === 'm') { const d = st.drag[key]; if (d) d.pts.push([ev.x, ev.y]); }
       else if (ev.ty === 'u') {
         const d = st.drag[key]; delete st.drag[key]; if (!d) continue; d.pts.push([ev.x, ev.y]); const [x0, y0] = d.pts[0], dx = ev.x - x0, dy = ev.y - y0, len = Math.hypot(dx, dy);
-        if (d.role === 'S' && !st.ball && dy < -60) { const T = Math.max(0.05, (performance.now() - d.t0) / 1000); let dev = 0; for (const [x, y] of d.pts) { const c = ((x - x0) * dy - (y - y0) * dx) / Math.max(1, len); if (Math.abs(c) > Math.abs(dev)) dev = c; } this.shoot(st, dx, dy, len, len / T * 1.6, -dev / Math.max(1, len)); }
+        if (d.role === 'S' && !st.ball) { const a = this.aim(st, d, performance.now()); if (a) this.shoot2(st, a); }
         else if (d.role === 'K' && len > 25) this.dive(st, dx, dy);
       }
     }
@@ -10174,16 +10186,17 @@ defGame({
     if (st.res && st.res.goal) { const [tx, ty] = this.P(G, bl.u, bl.v); bx = tx; by = ty; bs = 24; }
     c.fillStyle = '#fff'; c.beginPath(); c.arc(bx, by, bs, 0, TAU); c.fill(); c.strokeStyle = '#222'; c.lineWidth = 3; c.stroke(); c.fillStyle = '#222'; c.beginPath(); c.arc(bx, by, bs * 0.35, 0, TAU); c.fill();
     // trace du doigt du tireur
-    for (const k2 in st.drag) { const d = st.drag[k2]; if (d.role !== 'S' || d.pts.length < 2) continue; const [x0, y0] = d.pts[0], [x1, y1] = d.pts[d.pts.length - 1], len = Math.hypot(x1 - x0, y1 - y0), pw = clamp((len - 80) / 620, 0, 1.25); if (y1 >= y0) continue;
-      const ux = (x1 - x0) / (len || 1), uy = (y1 - y0) / (len || 1), L = 120 + pw * 260, col = pw > 1 ? '#ff5252' : pw > 0.75 ? '#ffd23d' : '#7CFC8A';
-      c.strokeStyle = col; c.lineWidth = 14; c.lineCap = 'round'; c.beginPath(); c.moveTo(G.bx, G.by); c.lineTo(G.bx + ux * L, G.by + uy * L); c.stroke(); c.fillStyle = col; c.beginPath(); c.moveTo(G.bx + ux * (L + 30), G.by + uy * (L + 30)); c.lineTo(G.bx + ux * L - uy * 22, G.by + uy * L + ux * 22); c.lineTo(G.bx + ux * L + uy * 22, G.by + uy * L - ux * 22); c.fill();
-      c.fillStyle = 'rgba(0,0,0,.45)'; rr(c, 830, G.by - 160, 40, 200, 12); c.fill(); c.fillStyle = col; rr(c, 834, G.by + 36 - 192 * Math.min(1, pw / 1.25), 32, 192 * Math.min(1, pw / 1.25), 10); c.fill(); c.fillStyle = '#fff'; c.font = `900 22px ${FONT}`; c.textAlign = 'center'; c.fillText('⚡', 850, G.by + 70); }
+    for (const k2 in st.drag) { const d = st.drag[k2]; if (d.role !== 'S' || d.pts.length < 2) continue; const a = this.aim(st, d, performance.now()); if (!a) continue;
+      const [tx, ty] = this.P(G, a.u, a.v), out = Math.abs(a.u) > 1 || a.v > 1, col = out ? '#ff5252' : '#ffe14d';
+      c.setLineDash([14, 12]); c.strokeStyle = 'rgba(255,255,255,.6)'; c.lineWidth = 5; c.beginPath(); c.moveTo(G.bx, G.by); c.quadraticCurveTo((G.bx + tx) / 2 - a.spin * 120, (G.by + ty) / 2, tx, ty); c.stroke(); c.setLineDash([]);
+      c.strokeStyle = col; c.lineWidth = 6; c.beginPath(); c.arc(tx, ty, 30, 0, TAU); c.moveTo(tx - 44, ty); c.lineTo(tx + 44, ty); c.moveTo(tx, ty - 44); c.lineTo(tx, ty + 44); c.stroke();
+      c.fillStyle = 'rgba(0,0,0,.45)'; rr(c, 830, G.by - 160, 40, 200, 12); c.fill(); const k = (a.sp - 0.3) / 0.9; c.fillStyle = a.sp > 0.9 ? '#ff5252' : '#7CFC8A'; rr(c, 834, G.by + 36 - 192 * k, 32, 192 * k, 10); c.fill(); c.fillStyle = '#fff'; c.font = `900 22px ${FONT}`; c.textAlign = 'center'; c.fillText('⚡', 850, G.by + 70); }
     for (const k2 in st.drag) { const d = st.drag[k2]; if (d.pts.length < 2) continue; c.strokeStyle = d.role === 'S' ? 'rgba(255,255,255,.7)' : 'rgba(255,220,80,.7)'; c.lineWidth = 8; c.beginPath(); d.pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke(); }
     // tableau
     st.players.forEach((p, i) => { const y = 40 + i * 90; c.fillStyle = 'rgba(0,0,0,.4)'; rr(c, 30, y, 940, 76, 24); c.fill(); emoji(c, p.bot ? '🤖' : p.emo, 72, y + 38, 40, 0); c.fillStyle = '#fff'; c.font = `900 28px ${FONT}`; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(p.name.slice(0, 8), 104, y + 38); const s = st.sc[i]; for (let j = 0; j < Math.max(5, s.length); j++) emoji(c, j < s.length ? (s[j] ? '⚽' : '❌') : '⚪', 330 + j * 58, y + 38, 36, 0); });
     const sh = st.players[st.shooter], kp = st.players[st.keeper];
     if (st.res) say(c, st.res.txt, G.gl + 150 - H / 2, 70, st.res.goal ? '#ffe08a' : '#fff', { single: true, box: 'rgba(0,0,0,.45)' });
-    else if (!st.ball) { c.fillStyle = '#fff'; c.font = `900 30px ${FONT}`; c.textAlign = 'center'; c.fillText((sh.bot ? '🤖 ' : sh.emo + ' ') + sh.name + ' tire · ' + (kp.bot ? '🤖 ' : kp.emo + ' ') + kp.name + ' garde', 500, H - 120); if (!sh.bot) { c.font = `800 24px ${FONT}`; c.fillText('Fais glisser le doigt depuis le ballon : long geste = frappe forte', 500, H - 80); } }
+    else if (!st.ball) { c.fillStyle = '#fff'; c.font = `900 30px ${FONT}`; c.textAlign = 'center'; c.fillText((sh.bot ? '🤖 ' : sh.emo + ' ') + sh.name + ' tire · ' + (kp.bot ? '🤖 ' : kp.emo + ' ') + kp.name + ' garde', 500, H - 120); if (!sh.bot) { c.font = `800 24px ${FONT}`; c.fillText('Glisse vers le but : le viseur montre où ira le ballon', 500, H - 80); } }
   },
 });
 
