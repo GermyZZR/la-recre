@@ -137,7 +137,7 @@ defGame({
 function srEm(c, e, x, y, z, r) { c.fillStyle = '#000'; emoji(c, e, x, y, z, r); }
 const SR_T = 60, SR_ROWS = 15, SR_G = 2900, SR_AN = ['🦊', '🐼', '🐸', '🐷', '🐰', '🐯', '🐶', '🐱', '🐵', '🐨', '🦁', '🐧'];
 defGame({
-  id: 'superrun', name: 'Super Run', icon: '🏃', cat: 'modernes', min: 1, max: 4, target: 3, orient: 'landscape', board: [1600, 900], layout: 'full', fixedView: true, input: 'raw', noCorners: true,
+  id: 'superrun', name: 'Super Run', icon: '🐾', cat: 'modernes', min: 1, max: 4, target: 3, orient: 'landscape', board: [1600, 900], layout: 'full', fixedView: true, input: 'raw', noCorners: true,
   grad: ['#5ec8ff', '#e84a3a'],
   tag: 'La course de plateformes à plusieurs',
   how: 'Tout le monde court sur le même parcours, l’écran suit le premier. Chacun choisit d’abord son animal. Un seul bouton : touche pour sauter, garde appuyé un peu pour sauter un peu plus haut. Saute par-dessus les trous et les tuyaux, écrase les hérissons en leur sautant dessus (les toucher de face te sonne), ramasse les pièces. Si tu tombes dans un trou ou si tu sors de l’écran par la gauche, tu perds une vie. Le dernier coureur encore en jeu gagne la manche. Seul : va le plus loin possible !',
@@ -211,7 +211,10 @@ defGame({
         hold = p._hold > 0;
       }
       if (p.stun <= 0) p.vx = 400 + Math.min(120, st.t * 1.5); else p.vx = 0;
-      if (jump && p.on) { p.vy = -820; p.on = 0; p.jt = 0; fx('bounce'); }
+      // saut tolérant : appui mémorisé 0,2 s (pris à l'atterrissage) et saut encore possible 0,15 s après avoir quitté le sol
+      if (jump) p.buf = 0.2; else p.buf = Math.max(0, (p.buf || 0) - dt);
+      p.coy = p.on ? 0.15 : Math.max(0, (p.coy || 0) - dt);
+      if (p.buf > 0 && (p.on || p.coy > 0) && !(p.vy < 0 && !p.on)) { p.vy = -820; p.on = 0; p.coy = 0; p.buf = 0; p.jt = 0; fx('bounce'); }
       p.jt += dt; const g = hold && p.vy < 0 && p.jt < 0.2 ? SR_G * 0.55 : SR_G; p.vy = Math.min(1500, p.vy + g * dt);
       // déplacement horizontal
       const hw = 18, hh = 50; let nx = p.x + p.vx * dt;
@@ -251,7 +254,7 @@ defGame({
       else if (tl === 'Q') { srEm(c, '🎁', x + 30, y + 30, 58, 0); }
       else if (tl === 'P') { const cap = col[r - 1] !== 'P'; c.fillStyle = '#7a4a24'; c.fillRect(x + 6, y, SR_T - 12, SR_T + 1); c.fillStyle = 'rgba(0,0,0,.15)'; c.fillRect(x + 6, y, 10, SR_T); if (cap) { c.fillStyle = '#c8955a'; c.beginPath(); c.ellipse(x + 30, y + 4, 28, 10, 0, 0, TAU); c.fill(); c.strokeStyle = '#7a4a24'; c.lineWidth = 2; c.beginPath(); c.ellipse(x + 30, y + 4, 16, 5, 0, 0, TAU); c.stroke(); } }
       else if (tl === 'C') { const sc = Math.abs(Math.sin(st.time * 4 + k)); c.fillStyle = '#ffd23d'; c.beginPath(); c.ellipse(x + 30, y + 30, 18 * sc + 4, 22, 0, 0, TAU); c.fill(); c.strokeStyle = '#c98f00'; c.lineWidth = 3; c.stroke(); c.fillStyle = 'rgba(255,255,255,.6)'; c.beginPath(); c.ellipse(x + 26, y + 24, 4 * sc + 1, 7, 0, 0, TAU); c.fill(); } } }
-    for (const e of st.en) { const sq = e.dead ? 0.4 : 1; c.save(); c.translate(e.x, e.y + 20); c.scale(e.vx > 0 ? -1 : 1, sq); srEm(c, '🦔', 0, -26, 60, 0); c.restore(); }
+    for (const e of st.en) { const sq = e.dead ? 0.4 : 1; c.fillStyle = 'rgba(0,0,0,.2)'; c.beginPath(); c.ellipse(e.x, e.y + 40, 24, 6, 0, 0, TAU); c.fill(); c.save(); c.translate(e.x, e.y + 40); c.scale(e.vx > 0 ? -1 : 1, sq); srEm(c, '🦔', 0, -24 + Math.abs(Math.sin(st.time * 10 + e.x)) * -3, 60, 0); c.restore(); }
     for (const p of st.players) {
       if (!p.alive) continue; if (p.inv > 0 && Math.floor(p.inv * 12) % 2) continue;
       const a = (st.anim && st.anim[p.seat]) || p.emo, bob = p.on ? Math.abs(Math.sin(st.time * 18 + p.seat)) * 8 : 0, tilt = p.on ? Math.sin(st.time * 18 + p.seat) * 0.12 : clamp(p.vy / 2000, -0.3, 0.4);
