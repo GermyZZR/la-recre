@@ -6285,62 +6285,103 @@ defGame({
 });
 
 /* ---------- CORNHOLE ---------- */
-const CH_B = { x: 500, y: 300, w: 240, h: 400, hx: 500, hy: 190, hr: 42 };
+const CH_FA = { board: 0.036, grass: 0.28 }, CH_BAGS = 4, CH_WIN = 21, CH_MAXM = 5;
 defGame({
   id: 'cornhole', noCorners: true, name: 'Cornhole', icon: '🎒', cat: 'adresse', min: 1, max: 4, target: 1, input: 'flick', fixedView: true,
   grad: ['#f39c12', '#7e5109'],
   tag: 'Le sac dans le trou !',
-  how: 'Chacun son tour, 4 sacs. Lance le sac d’un geste du doigt vers la planche, comme si tu le jetais : la direction du geste vise, et plus il est rapide, plus le sac va loin. Le sac vole puis glisse sur la planche. Sac dans le trou = 3 points, sur la planche = 1. Un sac peut en pousser un autre… dans le trou ! 2 manches.',
-  init(st) { st.H = stretchH(40, 2); },
+  how: 'Chacun lance un sac à tour de rôle (4 sacs chacun par manche) d’un geste du doigt vers la planche : la direction du geste vise, la vitesse règle la distance. Les sacs restent en place : ils glissent sur la planche, se poussent, se gênent… et un sac peut en pousser un autre dans le trou ! On compte à la fin de la manche : sac dans le trou = 3 points, sac sur la planche = 1. Le premier à 21 points gagne (ou le meilleur après 5 manches).',
+  init(st) { st.H = stretchH(40, 2); st.tot = {}; st.m = 0; },
   B(st) { const H = st.H || 1000, h = Math.min(820, H * 0.46), w = Math.min(560, h * 0.62), y = 130 + h / 2; return { x: 500, y, w, h, hx: 500, hy: y - h * 0.27, hr: w * 0.16, ox: 500, oy: H - 240, bs: Math.min(118, w * 0.25) }; },
-  round(st) { st.order = plOrder(st); st.ti = 0; st.turn = st.order[0]; st.n = 0; st.end = 0; st.bags = []; st.fly = null; st.fb = null; st.players.forEach((p) => (p.pts = 0)); st._bt = rnd(1.2, 2); },
-  flickSeat(st) { return turnSeat(st); },
-  reach(st) { const G = this.B(st); return (G.oy - G.hy - 120) / 0.62; }, // portée maxi : le trou est atteint vers 62 % de la vitesse maxi
-  throwBag(st, dx, dy, pw) { const G = this.B(st), L = Math.hypot(dx, dy) || 1, d = 120 + clamp(pw, 0, 1.15) * this.reach(st), T = 0.8; st.fly = { t: 0, T, x: G.ox, y: G.oy, vx: dx / L * d / T, vy: dy / L * d / T, s: st.turn }; fx('swish'); },
-  onBoard(b) { const G = this.B(E.st || {}); return Math.abs(b.x - G.x) < G.w / 2 && Math.abs(b.y - G.y) < G.h / 2; },
-  score(st) { // décompte de la manche du joueur
-    let v = 0; for (const b of st.bags) if (b.s === st.turn) v += b.inn ? 3 : this.onBoard(b) ? 1 : 0; return v;
+  round(st) { st.order = plOrder(st); st.tot = {}; st.players.forEach((p) => { p.pts = 0; st.tot[p.seat] = 0; }); st.m = 0; this.manche(st); },
+  manche(st) {
+    const n = st.order.length; st.first = st.m % n; st.k = 0; st.turn = st.order[st.first]; st.bags = []; st.fly = null; st.fb = null; st.sum = null; st.wait = 0; st._bt = rnd(1, 1.6);
+    const e = mtWorld(0); st._w = e; st._b = [];
   },
+  flickSeat(st) { return turnSeat(st); },
+  reach(st) { const G = this.B(st); return (G.oy - G.hy - 120) / 0.62; },
+  onBoard(st, x, y) { const G = this.B(st); return Math.abs(x - G.x) < G.w / 2 && Math.abs(y - G.y) < G.h / 2; },
+  throwBag(st, dx, dy, pw) { const G = this.B(st), L = Math.hypot(dx, dy) || 1, d = 120 + clamp(pw, 0, 1.15) * this.reach(st), T = 0.8; st.fly = { t: 0, T, x: G.ox, y: G.oy, vx: dx / L * d / T, vy: dy / L * d / T, s: st.turn, a: rnd(-0.3, 0.3) }; fx('swish'); },
+  land(st) {
+    const f = st.fly, G = this.B(st), sp = Math.hypot(f.vx, f.vy) || 1, ux = f.vx / sp, uy = f.vy / sp;
+    let x = f.x + f.vx * f.T, y = f.y + f.vy * f.T;
+    for (let k = 0; k < 40; k++) { const hit = st._b.find((o) => !o.inn && dist(x, y, o.body.position.x, o.body.position.y) < G.bs * 0.92); if (!hit) break; x -= ux * 4; y -= uy * 4; } // posé juste avant le sac touché : la physique fait le choc
+    const on = this.onBoard(st, x, y), body = MT.Bodies.rectangle(x, y, G.bs, G.bs * 0.86, { chamfer: { radius: G.bs * 0.2 }, frictionAir: on ? CH_FA.board : CH_FA.grass, friction: 0.25, restitution: 0.15, density: 0.002, angle: f.a });
+    const v = sp * (on ? 0.32 : 0.12) / 60; MT.Body.setVelocity(body, { x: ux * v, y: uy * v }); MT.Body.setAngularVelocity(body, rnd(-0.03, 0.03));
+    MT.Composite.add(st._w.world, body); st._b.push({ body, s: f.s, inn: 0, fall: 0 }); fx(on ? 'knock' : 'tap'); st.fly = null; st.wait = 0.5;
+  },
+  sync(st) { st.bags = st._b.map((b) => ({ x: Math.round(b.body.position.x), y: Math.round(b.body.position.y), a: Math.round(b.body.angle * 100) / 100, s: b.s, inn: b.inn, f: Math.round(b.fall * 100) / 100 })); },
+  count(st) { const r = {}; for (const p of st.players) r[p.seat] = { h: 0, b: 0 }; for (const b of st.bags) { if (b.inn) r[b.s].h++; else if (this.onBoard(st, b.x, b.y)) r[b.s].b++; } return r; },
   update(st, dt, pr, held, taps, sticks, flicks) {
-    if (!st.order || st.phase !== 'play') return;
+    if (!st.order || st.phase !== 'play' || !st._w) return;
+    const G = this.B(st);
+    for (const b of st._b) {
+      if (b.inn) { b.fall = Math.min(1, b.fall + dt * 3); continue; }
+      const p = b.body.position; b.body.frictionAir = this.onBoard(st, p.x, p.y) ? CH_FA.board : CH_FA.grass;
+      const dh = dist(p.x, p.y, G.hx, G.hy);
+      if (dh < G.hr * 0.72) { b.inn = 1; MT.Composite.remove(st._w.world, b.body); fx('goal'); } // tombe dans le trou
+      else if (dh < G.hr && b.body.speed > 0.15) MT.Body.applyForce(b.body, p, { x: (G.hx - p.x) / dh * 0.00004 * b.body.mass, y: (G.hy - p.y) / dh * 0.00004 * b.body.mass }); // bord du trou : le sac bascule s'il bouge encore
+    }
+    mtStep(st._w, dt); this.sync(st);
     if (st.fb) { st.fb.t -= dt; if (st.fb.t <= 0) st.fb = null; }
-    const G = this.B(st), moving = st.bags.some((b) => b.v > 5 && !b.inn);
-    for (const b of st.bags) { // glissade
-      if (b.inn || b.v <= 0) continue;
-      const fr = this.onBoard(b) ? 700 : 2000; b.v = Math.max(0, b.v - fr * dt); b.x += b.dx * b.v * dt; b.y += b.dy * b.v * dt;
-      if (dist(b.x, b.y, G.hx, G.hy) < G.hr - 8 && b.v < 700) { b.inn = 1; fx('goal'); }
-      for (const o of st.bags) if (o !== b && !o.inn && dist(b.x, b.y, o.x, o.y) < G.bs) { const nx = (o.x - b.x) / (dist(b.x, b.y, o.x, o.y) || 1), ny = (o.y - b.y) / (dist(b.x, b.y, o.x, o.y) || 1); o.dx = nx; o.dy = ny; o.v = b.v * 0.6; b.v *= 0.35; o.x += nx * 6; o.y += ny * 6; fx('knock'); }
-    }
-    if (st.fly) {
-      const f = st.fly; f.t += dt; if (f.t < f.T) return;
-      const x = f.x + f.vx * f.T, y = f.y + f.vy * f.T, sp = Math.hypot(f.vx, f.vy) * 0.3;
-      st.bags.push({ x, y, s: f.s, v: sp, dx: f.vx / (Math.hypot(f.vx, f.vy) || 1), dy: f.vy / (Math.hypot(f.vx, f.vy) || 1), inn: 0 }); fx('knock'); st.fly = null; st.settle = 0.9; return;
-    }
+    if (st.sum) { st.sum.t -= dt; if (st.sum.t > 0) return; st.sum = null; st.m++; const best = Math.max(...st.players.map((q) => q.pts)); if (best >= CH_WIN || st.m >= CH_MAXM) { const ws = st.players.filter((q) => q.pts === best).map((q) => q.seat); if (ws.length === 1 || st.m >= CH_MAXM + 2) { win(st, ws, ws.length === 1 ? pname(st, ws[0]) + ' : ' + best + ' points !' : 'Égalité !', 2.6); return; } } this.manche(st); return; }
+    if (st.fly) { st.fly.t += dt; if (st.fly.t >= st.fly.T) this.land(st); return; }
+    const moving = st._b.some((b) => !b.inn && b.body.speed > 0.05) || st._b.some((b) => b.inn && b.fall < 1);
     if (moving) return;
-    if (st.settle > 0) { st.settle -= dt; if (st.settle > 0) return; st.n++; st._bt = rnd(0.8, 1.4); if (st.n >= 4) { const v = this.score(st), p = st.players[st.turn]; p.pts += v; st.fb = { lab: p.name + ' : +' + v, t: 1.6 }; st.n = 0; st.bags = []; st.ti++; if (st.ti >= st.order.length) { st.ti = 0; st.end++; } if (st.end >= 2) { const best = Math.max(...st.players.map((q) => q.pts)), ws = st.players.filter((q) => q.pts === best).map((q) => q.seat); win(st, ws, ws.length === 1 ? pname(st, ws[0]) + ' : ' + best + ' points !' : 'Égalité !', 2.6); return; } st.turn = st.order[st.ti]; } return; }
+    if (st.wait > 0) {
+      st.wait -= dt; if (st.wait > 0) return;
+      st.k++; const n = st.order.length;
+      if (st.k >= CH_BAGS * n) { // fin de manche : on compte
+        const r = this.count(st), lines = [];
+        for (const p of st.players) { const v = r[p.seat].h * 3 + r[p.seat].b; p.pts += v; lines.push([p.seat, v, r[p.seat].h, r[p.seat].b]); }
+        st.sum = { t: 3.2, lines }; fx('win'); return;
+      }
+      st.turn = st.order[(st.first + st.k) % n]; st._bt = rnd(0.8, 1.4); return;
+    }
     const p = st.players[st.turn];
-    if (p.bot) { st._bt -= dt; if (st._bt > 0) return; const er = [0, 0.3, 0.18, 0.1][p.bot], tx = G.hx + rnd(-1, 1) * er * 260, ty = G.hy + 25 + rnd(-1, 1) * er * 300, dx = tx - G.ox, dy = ty - G.oy, L = Math.hypot(dx, dy); this.throwBag(st, dx, dy, (L - 15 - 120) / this.reach(st)); return; }
-    for (const f of flicks) { if (f.seat !== st.turn || f.vy > -60) continue; const raw = (Math.hypot(f.vx, f.vy) - 180) / 1320, a = Math.atan2(f.vx, -f.vy) * 0.6; this.throwBag(st, Math.sin(a), -Math.cos(a), 0.62 + (raw - 0.62) * 0.55); return; } // sensibilité réduite : puissance et angle amortis
+    if (p.bot) {
+      st._bt -= dt; if (st._bt > 0) return;
+      const er = [0, 0.5, 0.3, 0.15][p.bot], tx = G.hx + rnd(-1, 1) * er * 240, ty = G.hy + 95 + rnd(-1, 1) * er * 280, dx = tx - G.ox, dy = ty - G.oy, L = Math.hypot(dx, dy);
+      this.throwBag(st, dx, dy, (L - 120) / this.reach(st)); return;
+    }
+    for (const f of flicks) { if (f.seat !== st.turn || f.vy > -60) continue; const raw = (Math.hypot(f.vx, f.vy) - 180) / 1320, a = Math.atan2(f.vx, -f.vy) * 0.6; this.throwBag(st, Math.sin(a), -Math.cos(a), 0.62 + (raw - 0.62) * 0.55); return; }
+  },
+  bag(c, x, y, a, s, k, bs, alpha) {
+    k = k || 1; const w = bs * k, h = bs * 0.86 * k; c.save(); c.translate(x, y); c.rotate(a || 0); c.globalAlpha = alpha === undefined ? 1 : alpha;
+    c.fillStyle = 'rgba(0,0,0,.28)'; rr(c, -w / 2 + 5, -h / 2 + 7, w, h, w * 0.22); c.fill();
+    const g = c.createLinearGradient(-w / 2, -h / 2, w / 2, h / 2); g.addColorStop(0, SEATS[s].c); g.addColorStop(1, SEATS[s].d); c.fillStyle = g; rr(c, -w / 2, -h / 2, w, h, w * 0.22); c.fill();
+    c.strokeStyle = 'rgba(0,0,0,.35)'; c.lineWidth = 3; c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 2.5; c.setLineDash([6, 6]); rr(c, -w / 2 + 8, -h / 2 + 8, w - 16, h - 16, w * 0.15); c.stroke(); c.setLineDash([]);
+    c.fillStyle = 'rgba(255,255,255,.18)'; c.beginPath(); c.ellipse(-w * 0.15, -h * 0.18, w * 0.25, h * 0.14, -0.4, 0, TAU); c.fill();
+    c.restore();
   },
   draw(c, st) {
     const H = st.H || 1000, G = this.B(st), bs = G.bs;
     c.fillStyle = '#5fa04e'; c.fillRect(0, 0, 1000, Math.max(1000, H)); c.fillStyle = 'rgba(255,255,255,.06)'; for (let i = 0; i < H; i += 100) c.fillRect(0, i, 1000, 50);
-    c.fillStyle = 'rgba(0,0,0,.25)'; rr(c, G.x - G.w / 2 + 16, G.y - G.h / 2 + 22, G.w, G.h, 16); c.fill();
-    c.fillStyle = '#d9a35b'; rr(c, G.x - G.w / 2, G.y - G.h / 2, G.w, G.h, 16); c.fill(); c.strokeStyle = '#8a5a2b'; c.lineWidth = 12; c.stroke();
-    c.fillStyle = '#1e3a8a'; c.fillRect(G.x - G.w / 2 + 40, G.y + G.h * 0.05, G.w - 80, G.h * 0.14);
-    c.fillStyle = '#1b1208'; c.beginPath(); c.arc(G.hx, G.hy, G.hr, 0, TAU); c.fill(); c.strokeStyle = '#6b4a20'; c.lineWidth = 6; c.stroke();
+    // planche : ombre, pieds, lattes, bordure, bande, trou
+    c.fillStyle = 'rgba(0,0,0,.28)'; rr(c, G.x - G.w / 2 + 18, G.y - G.h / 2 + 26, G.w, G.h, 14); c.fill();
+    const L = G.x - G.w / 2, T = G.y - G.h / 2;
+    const wg = c.createLinearGradient(L, 0, L + G.w, 0); wg.addColorStop(0, '#e2b06b'); wg.addColorStop(0.5, '#efc382'); wg.addColorStop(1, '#d9a35b'); c.fillStyle = wg; rr(c, L, T, G.w, G.h, 14); c.fill();
+    c.strokeStyle = 'rgba(120,70,20,.25)'; c.lineWidth = 2; for (let i = 1; i < 5; i++) { c.beginPath(); c.moveTo(L + (G.w * i) / 5, T + 8); c.lineTo(L + (G.w * i) / 5, T + G.h - 8); c.stroke(); }
+    c.strokeStyle = 'rgba(120,70,20,.12)'; c.lineWidth = 1.5; for (let i = 0; i < 26; i++) { const x = L + 12 + ((i * 137) % (G.w - 24)), y = T + 20 + ((i * 251) % (G.h - 60)); c.beginPath(); c.ellipse(x, y, 4, 16, 0, 0, TAU); c.stroke(); }
+    c.strokeStyle = '#8a5a2b'; c.lineWidth = 12; rr(c, L, T, G.w, G.h, 14); c.stroke();
+    c.fillStyle = '#1e3a8a'; c.fillRect(L + 6, G.y + G.h * 0.06, G.w - 12, G.h * 0.12); c.fillStyle = '#f2f2f2'; c.fillRect(L + 6, G.y + G.h * 0.06 + G.h * 0.045, G.w - 12, G.h * 0.03);
+    const hg = c.createRadialGradient(G.hx, G.hy - G.hr * 0.3, G.hr * 0.2, G.hx, G.hy, G.hr); hg.addColorStop(0, '#000'); hg.addColorStop(1, '#2a1a0a'); c.fillStyle = hg; c.beginPath(); c.arc(G.hx, G.hy, G.hr, 0, TAU); c.fill(); c.strokeStyle = '#6b4a20'; c.lineWidth = 6; c.stroke();
     if (!st.order) return;
-    const bag = (x, y, s, k) => { k = k || 1; c.fillStyle = 'rgba(0,0,0,.3)'; rr(c, x - bs / 2 + 5, y - bs * 0.44 + 7, bs, bs * 0.88, 16); c.fill(); c.fillStyle = SEATS[s].c; rr(c, x - bs / 2 * k, y - bs * 0.44 * k, bs * k, bs * 0.88 * k, 16); c.fill(); c.strokeStyle = 'rgba(0,0,0,.3)'; c.lineWidth = 4; c.stroke(); c.strokeStyle = 'rgba(255,255,255,.35)'; c.setLineDash([8, 8]); rr(c, x - bs / 2 * k + 8, y - bs * 0.44 * k + 8, bs * k - 16, bs * 0.88 * k - 16, 10); c.stroke(); c.setLineDash([]); };
-    for (const b of st.bags) if (!b.inn) bag(b.x, b.y, b.s);
-    if (st.fly) { const f = st.fly, k = f.t / f.T, x = f.x + f.vx * f.t, y = f.y + f.vy * f.t, z = Math.sin(k * Math.PI) * 220; c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.ellipse(x, y, bs * 0.5, bs * 0.25, 0, 0, TAU); c.fill(); bag(x, y - z, f.s, 1 + z / 400); }
+    for (const b of st.bags || []) if (b.inn && b.f < 1) this.bag(c, G.hx + (b.x - G.hx) * (1 - b.f), G.hy + (b.y - G.hy) * (1 - b.f), b.a, b.s, 1 - b.f * 0.7, bs, 1 - b.f);
+    for (const b of st.bags || []) if (!b.inn) this.bag(c, b.x, b.y, b.a, b.s, 1, bs);
+    // sacs tombés : pastilles autour du trou
+    const inn = (st.bags || []).filter((b) => b.inn && b.f >= 1); inn.forEach((b, i) => { const a = -Math.PI / 2 + (i - (inn.length - 1) / 2) * 0.42; c.fillStyle = SEATS[b.s].c; c.beginPath(); c.arc(G.hx + Math.cos(a) * (G.hr + 22), G.hy + Math.sin(a) * (G.hr + 22), 11, 0, TAU); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 3; c.stroke(); });
+    if (st.fly) { const f = st.fly, k = f.t / f.T, x = f.x + f.vx * f.t, y = f.y + f.vy * f.t, z = Math.sin(k * Math.PI) * 220; c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.ellipse(x, y, bs * 0.5, bs * 0.25, 0, 0, TAU); c.fill(); this.bag(c, x, y - z, f.a + k * 3, f.s, 1 + z / 400, bs); }
     const d = myDrag(st);
     if (d && !st.fly) { c.strokeStyle = 'rgba(255,255,255,.8)'; c.lineWidth = 10; c.lineCap = 'round'; c.beginPath(); c.moveTo(d.sx, d.sy); c.lineTo(d.x, d.y); c.stroke(); }
-    if (!st.fly) bag(G.ox, G.oy, st.players[st.turn].seat);
-    const left = 3 - st.n; for (let i = 0; i < left; i++) bag(G.ox - (left - 1) * 55 + i * 110, H - 110, st.players[st.turn].seat, 0.7);
+    const cur = st.players[st.turn], n = st.order.length, K = st.k + (st.fly || st.wait > 0 ? 1 : 0);
+    if (!st.fly && !st.sum && st.wait <= 0) this.bag(c, G.ox, G.oy, 0, cur.seat, 1, bs);
+    // sacs restants de chaque joueur
+    st.order.forEach((s, i) => { const r = (i - st.first + n) % n, thrown = Math.floor((K - r + n - 1) / n); const left = clamp(CH_BAGS - Math.max(0, thrown), 0, CH_BAGS); const x0 = 40 + (i % 2) * 520, y0 = H - 110 - Math.floor(i / 2) * 50; for (let j = 0; j < left; j++) { c.fillStyle = SEATS[s].c; rr(c, x0 + j * 34, y0, 28, 24, 7); c.fill(); } });
     scoreLine(c, st, H - 40, (p) => p.pts);
-    const cur = st.players[st.turn];
-    say(c, (cur.bot ? '🤖 ' : cur.emo + ' ') + cur.name + ' · sac ' + Math.min(4, st.n + 1) + '/4 · manche ' + (st.end + 1) + '/2', G.oy - 120 - (st.H || 1000) / 2, 30, '#fff', { single: true });
-    if (st.fb) say(c, st.fb.lab, 0, 46, '#ffd84a', { single: true, box: 'rgba(0,0,0,.55)' });
+    say(c, (cur.bot ? '🤖 ' : cur.emo + ' ') + cur.name + ' · manche ' + (st.m + 1) + ' · premier à ' + CH_WIN, G.oy - 120 - (st.H || 1000) / 2, 30, '#fff', { single: true });
+    if (st.sum) { const L2 = st.sum.lines; c.fillStyle = 'rgba(0,0,0,.6)'; rr(c, 150, H / 2 - 40 - L2.length * 40, 700, 100 + L2.length * 80, 30); c.fill(); c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `900 40px ${FONT}`; c.fillStyle = '#ffd84a'; c.fillText('Fin de manche', 500, H / 2 - L2.length * 40); L2.forEach(([s, v, h, b], i) => { const p = st.players[s]; c.font = `900 34px ${FONT}`; c.fillStyle = SEATS[s].c; c.fillText((p.bot ? '🤖 ' : p.emo + ' ') + p.name + ' : ' + h + '×3 + ' + b + ' = +' + v + '  (' + p.pts + ')', 500, H / 2 - L2.length * 40 + 70 + i * 70); }); }
   },
 });
 
