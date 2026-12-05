@@ -420,11 +420,11 @@ function drawSkier(c, x, y, rot, sz, col) {
 const PB_G = 9.8, PB_HIT = 1.4;
 const PB_AN = { phoque: { e: '🦭', h: 1.4, z: 2.6, sz: 3.6 }, baleine: { e: '🐋', h: 2.2, z: 4, sz: 5.5 }, ours: { e: '🐻‍❄️', h: 2.4, z: 2.4, sz: 4.4 } };
 defGame({
-  id: 'pingouins', name: 'Pingouin volant', icon: '🐧', cat: 'sports', min: 1, max: 4, target: 3, fixedView: true,
+  id: 'pingouins', name: 'Pingouin volant', icon: '🐧', cat: 'sports', min: 1, max: 4, target: 3, fixedView: true, layout: 'full', input: 'raw',
   grad: ['#bfe3ff', '#2f6db5'],
   tag: 'Frappe et rebondis sur les animaux',
   how: 'Le pingouin tombe sur l’ours : touche au bon moment pour le frapper (à hauteur de la ligne verte = coup parfait). Il s’envole, puis redescend doucement. Quand il passe au-dessus d’un animal (🦭 phoque, 🐋 baleine, 🐻‍❄️ ours), TOUCHE pour rebondir dessus : plus il est proche de l’animal, plus le rebond est fort. S’il touche la neige, il glisse jusqu’à l’arrêt. Attrape les pièces en vol (+1 m chacune). Le plus loin gagne la manche.',
-  init(st) { st.H = stretchH(); st.rec = 0; },
+  init(st) { st.H = stretchH(16, 2.4); st.rec = 0; },
   round(st) {
     st.t = 0; st.end = 0;
     let r = ri(1, 1e9); const R = () => ((r = (r * 16807) % 2147483647) / 2147483647);
@@ -446,8 +446,10 @@ defGame({
     }
   },
   say(p, t) { p.res = t; p.rt = 1.2; },
-  update(st, dt, pr) {
-    st.t += dt;
+  update(st, dt, pr, held, taps, sticks, flicks, touch, raw) {
+    st.t += dt; pr = [];
+    const n = st.players.length, Hs = (st.H || 1000) / n;
+    for (const ev of raw || []) { if (ev.ty !== 'd' && ev.ty !== 'kd') continue; let s = ev.seat; if (!(s >= 0)) { if (ev.ty === 'kd') { const h = st.players.find((q) => !q.bot); s = h ? h.seat : -1; } else { const q = st.players[clamp(Math.floor(ev.y / Hs), 0, n - 1)]; s = q ? q.seat : -1; } } if (s >= 0) pr.push(s); } // chacun touche sa bande
     for (const s of pr) { const p = st.players[s]; if (p && !p.bot) this.press(st, p); }
     for (const p of st.players) {
       if (p.bot) {
@@ -522,7 +524,7 @@ defGame({
       if (p.rt > 0 && p.res) { c.globalAlpha = Math.min(1, p.rt * 2); c.font = `900 ${Math.min(48, Hs * 0.09)}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 6; c.strokeStyle = '#123'; c.strokeText(p.res, X(p.x), Y(p.y) - sz * 1.3); c.fillStyle = '#ffd23d'; c.fillText(p.res, X(p.x), Y(p.y) - sz * 1.3); c.globalAlpha = 1; }
       // infos
       c.fillStyle = SEATS[p.seat].c; c.fillRect(0, 0, 12, Hs);
-      const fs = Math.min(34, Hs * 0.08); c.font = `900 ${fs}px ${FONT}`; c.textAlign = 'left'; c.textBaseline = 'top'; c.fillStyle = SEATS[p.seat].d; c.fillText((p.bot ? '🤖 ' : p.emo + ' ') + p.name + (p.bon ? '   🪙' + p.bon : ''), 26, 12);
+      const fs = Math.min(34, Hs * 0.08); c.font = `900 ${fs}px ${FONT}`; c.textAlign = 'left'; c.textBaseline = 'top'; c.fillStyle = SEATS[p.seat].d; c.fillText((p.bot ? '🤖 ' : p.emo + ' ') + p.name + '  🏆' + (p.score || 0) + (p.bon ? '  🪙' + p.bon : ''), i === 0 ? 150 : 26, 14);
       c.textAlign = 'center'; c.textBaseline = 'bottom'; c.fillStyle = '#123';
       const msg = p.ph === 'drop' ? (st.t < 1 ? 'Prêt…' : p.bot ? '' : 'Touche quand il passe la ligne verte !') : p.ph === 'done' ? p.d + ' m' : p.d + ' m' + (zj >= 0 && !p.bot ? ' · TOUCHE !' : '');
       c.font = `900 ${p.ph === 'done' ? fs * 1.6 : fs * 1.2}px ${FONT}`; c.fillText(msg, W / 2, Hs - 14);
