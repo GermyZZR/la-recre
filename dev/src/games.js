@@ -329,7 +329,7 @@ defGame({
   serve(st) {
     st.bx = 500; st.by = (st.H || 1000) / 2;
     let a; do { a = rnd(0, TAU); } while (Math.abs(Math.cos(a)) < 0.35 || Math.abs(Math.sin(a)) < 0.35);
-    st.sp = 380; st.vx = Math.cos(a) * st.sp; st.vy = Math.sin(a) * st.sp; st.wait = 0.7;
+    st.sp = 560; st.vx = Math.cos(a) * st.sp; st.vy = Math.sin(a) * st.sp; st.wait = 0.7;
   },
   update(st, dt, pr, held, taps, sticks, flicks, touch) {
     const half = 95, r = 16;
@@ -353,11 +353,11 @@ defGame({
           p._tg = tg;
         }
       }
-      if (p.bot) p.pos = clamp(p.pos + clamp((p._tg - p.pos) / 50, -1, 1) * 720 * dt, half, 1000 - half);
+      if (p.bot) p.pos = clamp(p.pos + clamp((p._tg - p.pos) / 50, -1, 1) * 900 * dt, half, 1000 - half);
       else if (touch[p.seat].on) { const tg = p.seat < 2 ? touch[p.seat].x : touch[p.seat].y; p.pos = clamp(p.pos + clamp(tg - p.pos, -2400 * dt, 2400 * dt), half, 1000 - half); }
     }
     if (st.wait > 0) { st.wait -= dt; return; }
-    { const k = Math.min(1 + 0.03 * dt, 1100 / st.sp); st.vx *= k; st.vy *= k; st.sp *= k; }
+    { const k = Math.min(1 + 0.05 * dt, 1400 / st.sp); st.vx *= k; st.vy *= k; st.sp *= k; } // la balle accélère petit à petit
     const ox = st.bx, oy = st.by;
     st.bx += st.vx * dt; st.by += st.vy * dt;
     for (let s = 0; s < 4; s++) {
@@ -373,7 +373,7 @@ defGame({
       const PL = 58 + r;
       if (d <= PL && d0 >= PL - 24 && Math.abs(u - p.pos) <= half + r) {
         if (s === 0) st.by = (st.H || 1000) - PL; else if (s === 1) st.by = PL; else if (s === 2) st.bx = PL; else st.bx = 1000 - PL;
-        st.sp = Math.min(st.sp * 1.05, 1100);
+        st.sp = Math.min(st.sp * 1.06, 1400);
         const off = clamp((u - p.pos) / half, -1, 1) * 0.9;
         const out = -st.sp * Math.cos(off), along = st.sp * Math.sin(off);
         if (s === 0) { st.vy = out; st.vx = along; } else if (s === 1) { st.vy = -out; st.vx = along; }
