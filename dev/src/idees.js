@@ -637,6 +637,22 @@ function pxShape(pr) {
 function pxPlan(word, PX_A) { // traits du robot, découpés tous les ~12 px
   return PX_T[word].map((pr) => { const pts = pxShape(pr).map(([u, v]) => [PX_A[0] + u * PX_A[2], PX_A[1] + v * PX_A[2]]), out = [pts[0]]; for (let i = 1; i < pts.length; i++) { const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], n = Math.max(1, Math.ceil(dist(x0, y0, x1, y1) / 12)); for (let k = 1; k <= n; k++) out.push([lerp(x0, x1, k / n), lerp(y0, y1, k / n)]); } return out; });
 }
+function pxInk(c, strokes) { // tracé façon plume : trait lissé, plein dans les courbes lentes, délié quand on va vite, effilé aux extrémités
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  for (const S of strokes) {
+    const n = S.length / 2; if (!n) continue;
+    if (n === 1) { c.fillStyle = '#1b1f3a'; c.beginPath(); c.arc(S[0], S[1], 4.5, 0, TAU); c.fill(); continue; }
+    let w = 6, px = S[0], py = S[1];
+    for (let i = 1; i < n; i++) {
+      const x = S[i * 2], y = S[i * 2 + 1], d = Math.hypot(x - S[i * 2 - 2], y - S[i * 2 - 1]);
+      const taper = Math.min(1, (i + 1) / 4, (n - i + 1) / 4), tw = clamp(12 - d * 0.22, 2.5, 11) * (0.45 + 0.55 * taper); w += (tw - w) * 0.35;
+      const mx = i < n - 1 ? (x + S[i * 2 + 2]) / 2 : x, my = i < n - 1 ? (y + S[i * 2 + 3]) / 2 : y;
+      c.strokeStyle = '#1b1f3a'; c.lineWidth = w; c.beginPath(); c.moveTo(px, py); c.quadraticCurveTo(x, y, mx, my); c.stroke();
+      c.strokeStyle = 'rgba(90,110,200,.18)'; c.lineWidth = w * 0.35; c.beginPath(); c.moveTo(px - 1, py - 1); c.quadraticCurveTo(x - 1, y - 1, mx - 1, my - 1); c.stroke(); // reflet d'encre
+      px = mx; py = my;
+    }
+  }
+}
 defGame({
   id: 'dessin', name: 'Dessin express', icon: '🖍️', cat: 'plateau', min: 2, max: 4, target: 6, input: 'raw', fixedView: true, noCorners: true,
   grad: ['#f6d365', '#fda085'],
@@ -704,8 +720,7 @@ defGame({
     const [ax, ay, aw] = pxArea(st), d = st.players[st.dr];
     c.fillStyle = 'rgba(0,0,0,.18)'; rr(c, ax + 8, ay + 10, aw, aw, 18); c.fill(); c.fillStyle = '#fffdf6'; rr(c, ax, ay, aw, aw, 18); c.fill();
     if (st.stage === 'draw' && st.phase === 'play') { c.fillStyle = st.t > st.T - 10 ? '#ff6b6b' : '#7cc576'; rr(c, ax + 20, ay + 12, (aw - 40) * clamp(1 - st.t / st.T, 0, 1), 10, 5); c.fill(); }
-    c.strokeStyle = '#222'; c.lineWidth = 7; c.lineCap = 'round'; c.lineJoin = 'round';
-    for (const S of st.strokes || []) { c.beginPath(); c.moveTo(S[0], S[1]); if (S.length === 2) c.lineTo(S[0] + 0.1, S[1]); for (let i = 2; i < S.length; i += 2) c.lineTo(S[i], S[i + 1]); c.stroke(); }
+    pxInk(c, st.strokes || []);
     const ended = st.phase === 'end', good = st.opts.indexOf(st.word);
     for (const p of st.players) {
       const P = this.panel(st, p.seat), col = SEATS[p.seat];
@@ -715,14 +730,14 @@ defGame({
       if (p.seat === st.dr) {
         emoji(c, p.bot ? '🤖' : p.emo, 46, p.bot ? 75 : 50, p.bot ? 54 : 42, 0); c.fillStyle = '#fff'; c.font = `900 26px ${FONT}`; c.textAlign = 'left';
         const mine = !p.bot && st.stage === 'draw' && ((E.mode !== 'local' && E.mySeat === st.dr) || (E.mode === 'local' && humansLocal(st) === 1) || st.peek > 0);
-        c.fillText('✏️ ' + p.name.slice(0, 7) + ' dessine', 84, mine || !p.bot ? 48 : 75); if (mine) { c.fillStyle = '#ffe08a'; c.font = `900 ${st.word.length > 9 ? 26 : 32}px ${FONT}`; c.fillText('« ' + st.word + ' »', 84, 104); } else if (!p.bot && st.stage === 'draw') { c.fillStyle = 'rgba(255,255,255,.75)'; c.font = `800 22px ${FONT}`; c.fillText('👁️ Touche ici : revoir le mot', 30, 104); }
+        c.fillText('✏️ ' + p.name.slice(0, 7) + ' dessine', 84, mine || !p.bot ? 48 : 75); if (mine) { c.fillStyle = '#ffe08a'; c.font = `900 ${Math.min(54, 520 / (st.word.length + 2))}px ${FONT}`; c.fillText(st.word.toUpperCase(), 84, 106, 240); } else if (!p.bot && st.stage === 'draw') { c.fillStyle = 'rgba(255,255,255,.75)'; c.font = `800 22px ${FONT}`; c.fillText('👁️ Touche ici : revoir le mot', 30, 104); }
         if (!p.bot) { c.fillStyle = 'rgba(255,255,255,.2)'; rr(c, 330, 30, 120, 90, 18); c.fill(); c.fillStyle = '#fff'; c.textAlign = 'center'; c.font = `900 24px ${FONT}`; c.fillText('🗑️', 390, 58); c.fillText('Effacer', 390, 96); }
       } else {
         for (let i = 0; i < 4; i++) {
           const b = this.btn(i), mine = st.guess[p.seat] === i;
           c.fillStyle = ended && i === good ? '#2e9e5b' : mine ? '#d64545' : st.guess[p.seat] !== undefined ? 'rgba(255,255,255,.12)' : 'rgba(255,255,255,.88)';
           rr(c, b.x, b.y, b.w, b.h, 16); c.fill();
-          c.fillStyle = (ended && i === good) || mine ? '#fff' : st.guess[p.seat] !== undefined ? 'rgba(255,255,255,.5)' : '#222'; c.font = `900 ${st.opts[i].length > 9 ? 24 : 28}px ${FONT}`; c.fillText(st.opts[i], b.x + b.w / 2, b.y + b.h / 2 + 2);
+          c.fillStyle = (ended && i === good) || mine ? '#fff' : st.guess[p.seat] !== undefined ? 'rgba(255,255,255,.5)' : '#222'; c.font = `900 ${Math.min(44, Math.max(26, (b.w * 1.7) / st.opts[i].length))}px ${FONT}`; c.fillText(st.opts[i], b.x + b.w / 2, b.y + b.h / 2 + 2, b.w - 12);
         }
         if (p.bot) { c.fillStyle = 'rgba(0,0,0,.35)'; rr(c, 0, 0, P.w, P.h, 22); c.fill(); emoji(c, '🤖', P.w / 2, P.h / 2, 60, 0); }
       }
@@ -733,7 +748,7 @@ defGame({
     if (st.stage === 'secret0' || st.stage === 'secret1') {
       c.save(); c.translate(500, ay + aw / 2); c.rotate(viewRot(st.dr)); c.fillStyle = 'rgba(20,20,40,.92)'; rr(c, -300, -200, 600, 400, 30); c.fill(); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff';
       if (st.stage === 'secret0') { c.font = `900 34px ${FONT}`; c.fillText('🙈 Les autres, fermez les yeux !', 0, -90); c.font = `900 30px ${FONT}`; c.fillText(d.emo + ' ' + d.name + ', touche l’écran', 0, 0); c.fillText('pour voir ton mot', 0, 50); }
-      else { c.font = `900 30px ${FONT}`; c.fillText('Ton mot :', 0, -100); c.font = `900 64px ${FONT}`; c.fillStyle = '#ffe08a'; c.fillText(st.word.toUpperCase(), 0, -20); c.font = `900 28px ${FONT}`; c.fillStyle = '#fff'; c.fillText('Retiens-le, puis touche', 0, 70); c.fillText('pour commencer à dessiner', 0, 110); }
+      else { c.font = `900 30px ${FONT}`; c.fillText('Ton mot :', 0, -100); c.font = `900 ${Math.min(96, 1000 / (st.word.length + 1))}px ${FONT}`; c.fillStyle = '#ffe08a'; c.fillText(st.word.toUpperCase(), 0, -20, 560); c.font = `900 28px ${FONT}`; c.fillStyle = '#fff'; c.fillText('Retiens-le, puis touche', 0, 70); c.fillText('pour commencer à dessiner', 0, 110); }
       c.restore();
     }
     if (ended && st.word) say(c, '« ' + st.word + ' »', 0, 64, '#fff', { box: 'rgba(0,0,0,.55)' });
