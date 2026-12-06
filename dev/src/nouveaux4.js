@@ -133,6 +133,106 @@ defGame({
   },
 });
 
+/* ---------- MOTS FLÉCHÉS ---------- */
+const MF_DICO = ('OR:Métal précieux|UN:Premier nombre|IL:Pronom masculin|ET:Mot de liaison|EN:Préposition|LA:Note ou article|SI:Note ou condition|DO:Première note|RE:Deuxième note|MI:Troisième note|FA:Quatrième note|OS:Dans le squelette|AS:Carte maîtresse|NE:Avant pas|ON:Pronom indéfini|ES:Tu ___ là|OU:Ceci ___ cela|NU:Sans vêtement|LU:Pas encore ___|VU:Ni ___ ni connu|EU:J’ai ___ peur|TU:Toi|TA:Ta mère|SA:Son féminin|MA:Ma maison|TE:Je ___ vois|SE:Il ___ lave|LE:Article|ME:Il ___ parle|DE:Préposition|IF:Arbre toxique|AN:Douze mois|RA:Rat sans T|' +
+'SOL:Il est sous nos pieds|MER:Grande étendue salée|LIT:Pour dormir|NEZ:On respire avec|RIZ:Céréale d’Asie|THE:Boisson chaude|ROI:Il porte la couronne|LOI:Votée au Parlement|AIR:On le respire|EAU:H2O|ILE:Terre entourée d’eau|ETE:Saison chaude|AMI:Copain|ANE:Il brait|OIE:Elle cacarde|RAT:Rongeur|OUI:Contraire de non|NON:Refus|PAS:Négation|BAS:Pas haut|DOS:Arrière du corps|CAR:Autocar|BUS:Transport en commun|VIN:Boisson de raisin|PIN:Arbre résineux|FIN:Le bout|NID:Maison d’oiseau|DIX:Deux fois cinq|SIX:Trois fois deux|ARC:Il lance des flèches|BAL:Soirée dansante|SEL:Il sale|MAI:Mois du muguet|MOI:Pas toi|TOI:Pas moi|LUI:Pronom|ELLE:Pronom féminin|NUL:Zéro pointé|SUR:Dessus|SOU:Petite monnaie|COU:Entre tête et épaules|LOUP:Il hurle à la lune|CHAT:Il miaule|CHIEN:Il aboie|LION:Roi des animaux|OURS:Il hiberne|VACHE:Elle donne du lait|POULE:Elle pond|CANARD:Il fait coin-coin|LAPIN:Il a de grandes oreilles|SOURIS:Proie du chat|' +
+'POMME:Fruit croquant|POIRE:Fruit en forme de goutte|PRUNE:Fruit violet|ORANGE:Agrume|CITRON:Agrume acide|MELON:Fruit d’été|RAISIN:Fruit de la vigne|NOIX:Fruit à coque|FRAISE:Fruit rouge|TOMATE:Rouge et en salade|SALADE:Laitue|CAROTTE:Légume orange|RADIS:Petit légume rose|OIGNON:Il fait pleurer|PAIN:Chez le boulanger|BEURRE:Sur les tartines|LAIT:Blanc et nourrissant|SUCRE:Doux|MIEL:Fait par les abeilles|OEUF:Pondu par la poule|PIZZA:Spécialité italienne|SOUPE:Potage|GATEAU:Dessert d’anniversaire|CREPE:Fine galette|' +
+'TABLE:On mange dessus|CHAISE:On s’assoit dessus|PORTE:On l’ouvre pour entrer|MUR:Il sépare|TOIT:Haut de la maison|CLE:Elle ouvre|VERRE:On boit dedans|BOL:Pour le petit-déjeuner|TASSE:Pour le café|LAMPE:Elle éclaire|LIVRE:On le lit|STYLO:Pour écrire|PAPIER:Feuille|ECOLE:Lieu d’études|CLASSE:Salle d’école|PROF:Il enseigne|NOTE:Sur le bulletin|JEU:Pour s’amuser|BALLE:Ronde et rebondit|BALLON:On le gonfle|VELO:Deux roues|TRAIN:Sur des rails|AVION:Il vole|BATEAU:Il flotte|AUTO:Voiture|ROUTE:Chemin goudronné|RUE:Voie en ville|VILLE:Grande agglomération|PARIS:Capitale de la France|ROME:Capitale de l’Italie|NIL:Fleuve d’Égypte|ALPES:Montagnes|' +
+'SOLEIL:Astre du jour|LUNE:Astre de la nuit|ETOILE:Elle brille la nuit|CIEL:Il est bleu|NUAGE:Il apporte la pluie|PLUIE:Elle mouille|NEIGE:Blanche et froide|VENT:Il souffle|ORAGE:Avec éclairs|ARBRE:Il a des feuilles|FLEUR:Elle sent bon|ROSE:Fleur à épines|HERBE:Verte au jardin|SABLE:Sur la plage|PLAGE:Au bord de la mer|LAC:Étendue d’eau douce|RIVE:Bord de rivière|MONT:Montagne|FORET:Beaucoup d’arbres|' +
+'ROUGE:Couleur du sang|VERT:Couleur de l’herbe|BLEU:Couleur du ciel|NOIR:Couleur de la nuit|BLANC:Couleur de la neige|GRIS:Couleur de la souris|ROND:Comme un cercle|GRAND:Pas petit|PETIT:Pas grand|BEAU:Joli|LENT:Pas rapide|VITE:Rapidement|TARD:Pas tôt|TOT:Pas tard|HAUT:Pas bas|FORT:Costaud|DOUX:Pas dur|DUR:Pas mou|CHAUD:Pas froid|FROID:Pas chaud|' +
+'MAIN:Cinq doigts|PIED:Au bout de la jambe|TETE:En haut du corps|BRAS:Entre épaule et main|OEIL:Pour voir|DENT:Pour croquer|BOUCHE:Pour manger|COEUR:Il bat|NOEL:Fête de décembre|PAQUES:Fête des œufs|LUNDI:Premier jour|MARDI:Deuxième jour|JOUR:Contraire de nuit|NUIT:Contraire de jour|HEURE:Soixante minutes|AN:Année|MOIS:Trente jours|ANNEE:Douze mois|PERE:Papa|MERE:Maman|FILS:Garçon|FILLE:Pas un garçon|BEBE:Tout petit|ONCLE:Frère du père|TANTE:Sœur de la mère|NEZ:Au milieu du visage|AMIE:Copine|MUSIQUE:Mélodies|PIANO:Instrument à touches|RIRE:Ha ha ha|DANSE:On bouge en rythme|REVE:La nuit en dormant|IDEE:Pensée|MOT:Dans la phrase|')
+  .split('|').filter((x) => x).map((x) => x.split(':'));
+function mfMake() {
+  let best = null;
+  for (let att = 0; att < 40; att++) {
+    const W = 7, H = 9, G = new Array(W * H).fill(''), C = new Array(W * H).fill(null), words = [], pool = shuffle(MF_DICO.slice());
+    const L = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? null : G[y * W + x]);
+    const fit = (w, x, y, d) => {
+      const dx = d ? 0 : 1, dy = d ? 1 : 0, cx = x - dx, cy = y - dy;
+      if (cx < 0 || cy < 0 || L(cx, cy)) return -1; // la case définition doit être libre (ou déjà une case définition)
+      const ci = cy * W + cx; if (C[ci] && C[ci][d]) return -1;
+      if (x + dx * (w.length - 1) >= W || y + dy * (w.length - 1) >= H) return -1;
+      const ex = x + dx * w.length, ey = y + dy * w.length; if (L(ex, ey)) return -1;
+      let cross = 0;
+      for (let i = 0; i < w.length; i++) { const X = x + dx * i, Y = y + dy * i, v = L(X, Y), k = Y * W + X; if (C[k]) return -1; if (v) { if (v !== w[i]) return -1; cross++; } else if (L(X + dy, Y + dx) || L(X - dy, Y - dx)) return -1; }
+      return cross;
+    };
+    const put = (w, x, y, d, clue) => { const dx = d ? 0 : 1, dy = d ? 1 : 0, ci = (y - dy) * W + (x - dx); C[ci] = C[ci] || [null, null]; C[ci][d] = clue; for (let i = 0; i < w.length; i++) G[(y + dy * i) * W + x + dx * i] = w[i]; words.push({ w, x, y, d, clue, ci }); };
+    // premiers mots : depuis le coin
+    const a = pool.find(([w]) => w.length >= 5 && w.length <= W - 1); put(a[0], 1, 2 + ri(0, 3), 0, a[1]);
+    for (let pass = 0; pass < 3; pass++) for (const [w, clue] of pool) {
+      if (words.some((o) => o.w === w)) continue;
+      let bp = null; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) for (const d of [0, 1]) { const f = fit(w, x, y, d); if (f >= (pass < 2 ? 1 : 0) && (!bp || f > bp.f || (f === bp.f && Math.random() < 0.35))) bp = { x, y, d, f }; }
+      if (bp) put(w, bp.x, bp.y, bp.d, clue);
+    }
+    const total = G.filter((v) => v).length, score = total + words.length * 2;
+    if (!best || score > best.score) best = { W, H, G, C, words, total, score };
+  }
+  return best;
+}
+defGame(Object.assign({}, GMAP.motscroises, {
+  id: 'motsfleches', name: 'Mots fléchés', icon: '➡️', cat: 'strategie',
+  grad: ['#ff9f43', '#b33939'],
+  tag: 'Les définitions sont dans la grille',
+  how: 'Une grille de mots fléchés neuve à chaque partie. Les définitions sont dans les cases colorées : la flèche indique dans quel sens écrire le mot (→ vers la droite, ↓ vers le bas). Touche une définition ou une case blanche, puis tape les lettres avec le clavier (pas d’accents). Les mauvaises lettres s’affichent en rouge. À plusieurs, le premier qui finit sa grille gagne.',
+  round(st) { st.P = mfMake(); st.ps = {}; for (const p of st.players) { st.ps[p.seat] = { u: st.P.G.map(() => ''), sel: -1, d: 0 }; p.prog = 0; p.fin = 0; } st.t = 0; },
+  geo(st) { const P = st.P, cs = Math.min(136, 960 / P.W, ((st.H || 1000) - 720) / P.H); return { cs, x0: 500 - (cs * P.W) / 2, y0: 120 }; },
+  update(st, dt, pr, held, taps) {
+    if (!st.P || st.phase !== 'play') return;
+    st.t += dt; pzBots(st, dt, st.P.total, (p) => this.finish(st, p)); if (st.phase !== 'play') return;
+    const G = this.geo(st), P = st.P;
+    for (const t of taps) {
+      const s = t.seat >= 0 ? t.seat : pzViewSeat(st), S = st.ps[s]; if (!S || st.players[s].bot) continue;
+      const cx = Math.floor((t.x - G.x0) / G.cs), cy = Math.floor((t.y - G.y0) / G.cs);
+      if (cx >= 0 && cy >= 0 && cx < P.W && cy < P.H) {
+        const i = cy * P.W + cx;
+        if (P.C[i]) { // case définition : on saute au début du mot (ou de l'autre mot si on touche à nouveau)
+          const ws = P.words.filter((o) => o.ci === i); let w = ws[0]; if (ws.length > 1) { const lower = (t.y - G.y0) % G.cs > G.cs / 2; w = ws.find((o) => o.d === (lower ? 1 : 0)) || ws[0]; }
+          S.sel = w.y * P.W + w.x; S.d = w.d; fx('tap'); return;
+        }
+        if (P.G[i]) { if (S.sel === i) S.d = 1 - S.d; else { S.sel = i; if (!this.wordAt(st, i, S.d)) S.d = 1 - S.d; } fx('tap'); return; }
+      }
+      for (let r = 0; r < 3; r++) for (let k = 0; k < MC_KEYS[r].length; k++) { const [x, y, w, h] = this.kbRect(st, r, k); if (t.x > x && t.x < x + w && t.y > y && t.y < y + h) { this.type(st, s, MC_KEYS[r][k]); return; } }
+    }
+  },
+  clueText(c, txt, x, y, w, h, fs) { // définition coupée sur plusieurs lignes dans sa case
+    c.font = `800 ${fs}px ${FONT}`; const words = txt.split(' '), lines = []; let cur = '';
+    for (const wd of words) { const t = cur ? cur + ' ' + wd : wd; if (c.measureText(t).width > w - 8 && cur) { lines.push(cur); cur = wd; } else cur = t; } if (cur) lines.push(cur);
+    let f = fs; while (lines.length * f * 1.05 > h - 4 && f > 9) f -= 1; c.font = `800 ${f}px ${FONT}`;
+    lines.forEach((l, k) => c.fillText(l, x + w / 2, y + h / 2 + (k - (lines.length - 1) / 2) * f * 1.05, w - 6));
+  },
+  draw(c, st) {
+    const H = st.H || 1000; { const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#fff7ec'); g.addColorStop(1, '#f3e2c8'); c.fillStyle = g; c.fillRect(0, 0, 1000, Math.max(1000, H)); } if (!st.P) return;
+    const P = st.P, G = this.geo(st), cs = G.cs, vs = pzViewSeat(st), S = st.ps[vs];
+    pzBar(c, st, P.total, (p) => p.prog || 0); if (!S) return;
+    const cur = S.sel >= 0 ? this.wordAt(st, S.sel, S.d) || this.wordAt(st, S.sel, 1 - S.d) : null;
+    c.fillStyle = 'rgba(0,0,0,.2)'; rr(c, G.x0 + 6, G.y0 + 10, cs * P.W, cs * P.H, 10); c.fill();
+    for (let i = 0; i < P.W * P.H; i++) {
+      const x = G.x0 + (i % P.W) * cs, y = G.y0 + ((i / P.W) | 0) * cs;
+      if (P.C[i]) {
+        const [cr, cd] = P.C[i], two = cr && cd, curC = cur && cur.ci === i;
+        c.fillStyle = curC ? '#ffcf73' : '#ffe2b8'; c.fillRect(x, y, cs, cs); c.strokeStyle = '#b36b1f'; c.lineWidth = 2; c.strokeRect(x, y, cs, cs);
+        c.fillStyle = '#5a2e0c'; c.textAlign = 'center'; c.textBaseline = 'middle';
+        if (two) { c.beginPath(); c.moveTo(x, y + cs / 2); c.lineTo(x + cs, y + cs / 2); c.stroke(); this.clueText(c, cr, x, y, cs - 10, cs / 2, cs * 0.15); this.clueText(c, cd, x, y + cs / 2, cs, cs / 2 - 8, cs * 0.15); }
+        else this.clueText(c, cr || cd, x, y, cr ? cs - 10 : cs, cr ? cs : cs - 10, cs * 0.16);
+        c.fillStyle = '#b33939'; // flèches
+        if (cr) { const ay = two ? y + cs * 0.25 : y + cs / 2; c.beginPath(); c.moveTo(x + cs + 1, ay - 8); c.lineTo(x + cs + 13, ay); c.lineTo(x + cs + 1, ay + 8); c.fill(); }
+        if (cd) { const ax = x + cs / 2; c.beginPath(); c.moveTo(ax - 8, y + cs + 1); c.lineTo(ax, y + cs + 13); c.lineTo(ax + 8, y + cs + 1); c.fill(); }
+        continue;
+      }
+      if (!P.G[i]) { c.fillStyle = '#6b4a2e'; c.fillRect(x, y, cs, cs); c.strokeStyle = 'rgba(0,0,0,.25)'; c.lineWidth = 2; c.strokeRect(x, y, cs, cs); continue; }
+      const inCur = cur && (cur.d ? i % P.W === cur.x && ((i / P.W) | 0) >= cur.y && ((i / P.W) | 0) < cur.y + cur.w.length : ((i / P.W) | 0) === cur.y && i % P.W >= cur.x && i % P.W < cur.x + cur.w.length);
+      c.fillStyle = i === S.sel ? '#ffe08a' : inCur ? '#fff1d6' : '#fff'; c.fillRect(x, y, cs, cs); c.strokeStyle = '#b36b1f'; c.lineWidth = 2; c.strokeRect(x, y, cs, cs);
+      if (S.u[i]) { c.fillStyle = S.u[i] === P.G[i] ? '#3a2410' : '#e53935'; c.font = `900 ${cs * 0.58}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(S.u[i], x + cs / 2, y + cs / 2 + 3); }
+    }
+    // re-dessine les flèches par-dessus les cases voisines
+    for (let i = 0; i < P.W * P.H; i++) { if (!P.C[i]) continue; const x = G.x0 + (i % P.W) * cs, y = G.y0 + ((i / P.W) | 0) * cs, [cr, cd] = P.C[i], two = cr && cd; c.fillStyle = '#b33939'; if (cr) { const ay = two ? y + cs * 0.25 : y + cs / 2; c.beginPath(); c.moveTo(x + cs + 1, ay - 9); c.lineTo(x + cs + 14, ay); c.lineTo(x + cs + 1, ay + 9); c.fill(); } if (cd) { const ax = x + cs / 2; c.beginPath(); c.moveTo(ax - 9, y + cs + 1); c.lineTo(ax, y + cs + 14); c.lineTo(ax + 9, y + cs + 1); c.fill(); } }
+    const cy = G.y0 + P.H * cs + 20; c.fillStyle = '#b33939'; rr(c, 30, cy, 940, 100, 24); c.fill(); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    if (cur) { c.font = `900 32px ${FONT}`; c.fillText((cur.d ? '↓ ' : '→ ') + cur.clue + '  (' + cur.w.length + ' lettres)', 500, cy + 50, 900); } else { c.font = `800 28px ${FONT}`; c.fillText('Touche une définition pour commencer', 500, cy + 50); }
+    for (let r = 0; r < 3; r++) for (let k = 0; k < MC_KEYS[r].length; k++) { const [x, y, w, h] = this.kbRect(st, r, k); cBtn(c, { x, y, w, h, label: MC_KEYS[r][k], fs: 40, col: MC_KEYS[r][k] === '⌫' ? '#e8d5bd' : '#fff' }); }
+  },
+}));
+
 /* ---------- SUPER RUN (plateformes à plusieurs) ---------- */
 function srEm(c, e, x, y, z, r) { c.fillStyle = '#000'; emoji(c, e, x, y, z, r); }
 const SR_T = 60, SR_ROWS = 15, SR_G = 2900, SR_AN = ['🦊', '🐼', '🐸', '🐷', '🐰', '🐯', '🐶', '🐱', '🐵', '🐨', '🦁', '🐧'];
