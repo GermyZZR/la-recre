@@ -5988,7 +5988,7 @@ defGame({
   id: 'uno', name: 'Uno', icon: '🟥', cat: 'cartes', min: 2, max: 4, target: 2, input: 'tap', fixedView: true, orient: 'landscape', board: [1600, 1000], layout: 'full',
   grad: ['#e8413c', '#1e7be0'],
   tag: 'Couleurs, +2, +4 et Uno !',
-  how: 'Pose une carte de même couleur ou de même symbole que celle du milieu. ⊘ fait passer le suivant, ⇄ change le sens, +2 fait piocher 2 cartes au suivant (qui passe son tour). Le joker ★ change la couleur, le +4 aussi et fait piocher 4. Pas de carte jouable ? Touche la pioche. Pareil : n’importe qui peut poser à tout moment une carte IDENTIQUE (même couleur, même valeur) à celle du milieu en la touchant dans sa main ; le jeu reprend après lui. Quand il ne te reste qu’une carte, appuie vite sur UNO ! Si un autre appuie sur CONTRE-UNO ! avant toi, tu pioches 2 cartes. Le premier sans carte gagne la manche.',
+  how: 'Pose une carte de même couleur ou de même symbole que celle du milieu. ⊘ fait passer le suivant, ⇄ change le sens, +2 fait piocher 2 cartes au suivant (qui passe son tour). Le joker ★ change la couleur, le +4 aussi et fait piocher 4. Pas de carte jouable ? Touche la pioche. Pareil : n’importe qui peut poser à tout moment une carte IDENTIQUE (même couleur, même valeur) à celle du milieu en la touchant dans sa main, avant que le joueur suivant la recouvre ; le jeu reprend après lui. Mauvaise carte = 1 carte de pénalité. Quand il ne te reste qu’une carte, appuie vite sur UNO ! Si un autre appuie sur CONTRE-UNO ! avant toi, tu pioches 2 cartes. Le premier sans carte gagne la manche.',
   round(st) {
     const deck = unoDeck(), n = st.players.length;
     st.hands = st.players.map(() => deck.splice(0, 7));
@@ -6015,10 +6015,10 @@ defGame({
   pickCol(st, col) { st.col = col; st.choose = false; const s = st.turn; st.msg = 'Couleur : ' + UNO_CN[col]; st.mt = 1.6; fx('pop'); if (st.pend) { const t = this.nx(st, s); this.give(st, t, 4); st.msg += ' · ' + st.players[t].name + ' pioche 4'; this.next(st, true); } else this.next(st); },
   botCol(st, s) { const cnt = [0, 0, 0, 0]; st.hands[s].forEach((k) => { if (k < 64) cnt[unoCol(k)]++; }); return cnt.indexOf(Math.max(...cnt)); },
   same(st, s) { return st.top < 64 ? st.hands[s].indexOf(st.top) : -1; },
-  jump(st, s) { /* ⚡ Pareil : carte identique posée hors tour */
+  jump(st, s, ti) { /* Pareil : carte identique posée hors tour (ti = carte touchée) */
     if (st.choose || st.phase !== 'play') return;
-    const i = this.same(st, s), p = st.players[s];
-    if (i < 0) { this.give(st, s, 1); st.msg = p.name + ' : pas de carte identique, +1'; st.mt = 1.6; fx('bad'); return; }
+    const i = ti === undefined ? this.same(st, s) : (st.top < 64 && st.hands[s][ti] === st.top) ? ti : -1, p = st.players[s];
+    if (i < 0) { this.give(st, s, 1); st.msg = p.name + ' : carte pas identique, 1 carte de pénalité'; st.mt = 1.6; fx('bad'); return; }
     const jumped = s !== st.turn; st.turn = s; st.rv = true; this.play(st, i);
     if (jumped && st.phase === 'play' && !st.choose) { st.msg = '⚡ Pareil ! ' + p.name + ' coupe le tour'; st.mt = 1.6; fx('good'); }
   },
@@ -6053,7 +6053,7 @@ defGame({
       const b = B.find((b) => t.x >= b.x && t.x <= b.x + b.w && t.y >= b.y && t.y <= b.y + b.h && (t.seat < 0 || t.seat === b.s));
       if (b) { t.used = 1; if (b.k === 'jump') this.jump(st, b.s); else this.unoBtn(st, b.s); return; }
       let hs = -1; if (t.seat >= 0) hs = t.seat; else if (humansLocal(st) === 1) hs = st.players.find((p) => !p.bot).seat;
-      if (hs >= 0 && hs !== st.turn && !st.choose) { const R = cHandRects(st.hands[hs].length, 12), i = hitRect(R, t); if (i >= 0) { t.used = 1; if (st.hands[hs][i] === st.top && st.top < 64) this.jump(st, hs); else fx('bad'); return; } }
+      if (hs >= 0 && hs !== st.turn && !st.choose) { const R = cHandRects(st.hands[hs].length, 12), i = hitRect(R, t); if (i >= 0) { t.used = 1; this.jump(st, hs, i); return; } }
     }
     const cur = st.players[st.turn], s = st.turn;
     if (cur.bot) {
@@ -7741,83 +7741,204 @@ defGame({
   },
 });
 
-/* ---------- SUMO DE TOUPIES ---------- */
-const TP_R = 440, TP_r = 50;
+/* ---------- TOUPIES DE COMBAT (façon Beyblade) ---------- */
+const TP_R = 450, TP_r = 66;
+const TP_TY = { /* lames, attaque, défense, masse, pointe */
+  att: { n: 'Attaque', e: '⚔️', N: 3, atk: 1.55, def: 0.8, m: 1.0, tip: 'flat' },
+  def: { n: 'Défense', e: '🛡️', N: 6, atk: 0.75, def: 1.6, m: 1.35, tip: 'ball' },
+  end: { n: 'Endurance', e: '⏳', N: 4, atk: 0.7, def: 1.0, m: 1.1, tip: 'sharp' },
+  bal: { n: 'Équilibre', e: '⚖️', N: 4, atk: 1.15, def: 1.15, m: 1.15, tip: 'semi' },
+};
+/* pointe : perte de rotation, adhérence (freine le glissement), mobilité (la toupie « roule » autour de l'arène) */
+const TP_TIP = { flat: { loss: 1.6, grip: 0.3, mob: 1 }, semi: { loss: 1.1, grip: 0.55, mob: 0.5 }, ball: { loss: 1, grip: 0.7, mob: 0.25 }, sharp: { loss: 0.65, grip: 1.1, mob: 0.08 } };
+const TP_POCK = [0, Math.PI / 2, Math.PI, -Math.PI / 2]; /* sorties de l'arène */
+function tpBlade(c, ty, R) { /* une lame, orientée vers +x */
+  c.beginPath();
+  if (ty === 'att') { c.moveTo(R * 0.55, -R * 0.2); c.quadraticCurveTo(R * 0.95, -R * 0.34, R * 1.2, -R * 0.08); c.lineTo(R * 1.02, R * 0.06); c.quadraticCurveTo(R * 0.9, R * 0.24, R * 0.58, R * 0.24); }
+  else if (ty === 'def') { c.arc(0, 0, R * 1.04, -0.42, 0.42); c.arc(0, 0, R * 0.6, 0.42, -0.42, true); }
+  else if (ty === 'end') { c.moveTo(R * 0.6, -R * 0.4); c.quadraticCurveTo(R * 0.95, -R * 0.5, R * 1.1, -R * 0.12); c.quadraticCurveTo(R * 1.12, R * 0.12, R * 1.0, R * 0.3); c.lineTo(R * 0.62, R * 0.12); }
+  else { c.moveTo(R * 0.58, -R * 0.27); c.lineTo(R * 1.04, -R * 0.2); c.quadraticCurveTo(R * 1.14, 0, R * 1.04, R * 0.2); c.lineTo(R * 0.58, R * 0.27); }
+  c.closePath();
+}
 defGame({
-  id: 'toupies', name: 'Sumo de toupies', icon: '🪀', cat: 'physique', min: 2, max: 4, target: 3, input: 'flick', noCorners: true,
-  grad: ['#c471f5', '#5b2a86'],
-  tag: 'La dernière qui tourne gagne',
-  how: 'Lance ta toupie d’un geste depuis ton bord : plus le geste est rapide, plus elle tourne vite (et fort !). Dans l’arène creuse, les toupies se cognent : la plus rapide repousse l’autre et lui vole de la vitesse. Pendant le combat, un petit geste donne un coup de pouce à ta toupie (ça lui coûte un peu de rotation). Éjectée de l’arène ou à l’arrêt : éliminée !',
-  init(st) { st.H = stretchH(40, 1.7); st.ry = TP_R + ((st.H || 1000) - 1000) * 0.45; },
+  id: 'toupies', name: 'Toupies de combat', icon: '🪀', cat: 'physique', min: 2, max: 4, target: 3, input: 'flick', noCorners: true,
+  grad: ['#3a7bd5', '#1a1440'],
+  tag: 'Burst, Over ou Spin finish !',
+  how: 'Lance ta toupie d’un geste depuis ton bord : plus le geste est rapide, plus elle tourne vite. Chaque toupie a un type : ⚔️ Attaque (grosses lames, pointe plate qui file autour de l’arène), 🛡️ Défense (lourde, 6 lames), ⏳ Endurance (pointe fine, tourne longtemps au centre), ⚖️ Équilibre. Les chocs arrachent des lames : quand une toupie a perdu toutes ses lames ou encaisse trop, elle explose (BURST). Les toupies qui tournent dans le même sens se repoussent violemment, en sens contraire elles se volent de la rotation. Pendant le combat, un petit geste donne un coup de pouce (coûte un peu de rotation). Éliminée si : éjectée par une des 4 sorties (OVER), à l’arrêt (SPIN) ou en morceaux (BURST).',
+  init(st) { st.H = stretchH(40, 1.7); st.ry = Math.min(TP_R * 1.3, TP_R + ((st.H || 1000) - 1000) * 0.45); },
   cy(st) { return (st.H || 1000) / 2; },
-  er(st, x, y) { return Math.hypot((x - 500) / TP_R, (y - this.cy(st)) / (st.ry || TP_R)); }, // 1 = bord de l'arène
-  base(s) { const st = E.st || {}, H = st.H || 1000, [cx, cy] = [[0, H], [1000, 0], [0, 0], [1000, H]][s], a = Math.atan2(cy - H / 2, cx - 500); return [500 + Math.cos(a) * (TP_R - 70), H / 2 + Math.sin(a) * ((st.ry || TP_R) - 70)]; },
-  flickSeat(st, x, y) { let best = -1, bd = 1e9; for (const p of st.players) { if (p.bot || !p.alive) continue; const [bx, by] = p.go ? [p.x, p.y] : this.base(p.seat), d = dist(x, y, bx, by); if (d < bd) { bd = d; best = p.seat; } } return best; },
-  round(st) { st.lt = 5; st.fight = false; st.players.forEach((p) => { const [x, y] = this.base(p.seat); Object.assign(p, { x, y, vx: 0, vy: 0, sp: 0, a: rnd(0, TAU), alive: 1, go: 0, cd: 0, fall: 0, why: '' }); p._t = rnd(0.8, 2.2); }); },
-  launch(st, p, vx, vy) { const s = Math.hypot(vx, vy) || 1, k = clamp(s, 180, 1500); p.vx = vx / s * (140 + k * 0.32); p.vy = vy / s * (140 + k * 0.32); p.sp = 40 + k / 1500 * 60; p.go = 1; fx('swish'); },
+  er(st, x, y) { return Math.hypot((x - 500) / TP_R, (y - this.cy(st)) / (st.ry || TP_R)); },
+  base(s) { const st = E.st || {}, H = st.H || 1000, [cx, cy] = [[0, H], [1000, 0], [0, 0], [1000, H]][s], a = Math.atan2(cy - H / 2, cx - 500); return [500 + Math.cos(a) * (TP_R - 80), H / 2 + Math.sin(a) * ((st.ry || TP_R) - 80)]; },
+  round(st) {
+    st.lt = 5; st.fight = false; st.deb = []; st.spk = []; st.pops = []; const types = shuffle(Object.keys(TP_TY));
+    st.players.forEach((p, i) => { const [x, y] = this.base(p.seat), ty = types[i % 4], T = TP_TY[ty]; Object.assign(p, { x, y, vx: 0, vy: 0, sp: 0, a: rnd(0, TAU), dir: Math.random() < 0.25 ? -1 : 1, ty, bl: Array(T.N).fill(1), burst: 0, alive: 1, go: 0, cd: 0, fall: 0, why: '', tilt: 0, fx0: 0, fy0: 0 }); p._t = rnd(0.8, 2.2); });
+  },
+  launch(st, p, vx, vy) { const s = Math.hypot(vx, vy) || 1, k = clamp(s, 180, 1500); p.vx = vx / s * (160 + k * 0.3); p.vy = vy / s * (160 + k * 0.3); p.sp = 52 + (k / 1500) * 48; p.go = 1; fx('swish'); },
+  atk(p) { const T = TP_TY[p.ty]; return T.atk * (0.35 + 0.65 * p.bl.filter((b) => b > 0).length / T.N); },
+  mass(p) { const T = TP_TY[p.ty]; return T.m * (0.8 + 0.2 * p.bl.filter((b) => b > 0).length / T.N); },
+  pop(st, x, y, txt, col) { st.pops.push({ x, y, txt, col, t: 0 }); },
+  shed(st, p, k, ang, sp) { /* une lame se déboîte et s'envole */
+    p.bl[k] = 0; const a = p.a + (k / p.bl.length) * TAU, v = 260 + sp * 3;
+    st.deb.push({ x: p.x + Math.cos(a) * TP_r * 0.8, y: p.y + Math.sin(a) * TP_r * 0.8, vx: Math.cos(ang) * v + p.vx * 0.5 + rnd(-80, 80), vy: Math.sin(ang) * v + p.vy * 0.5 + rnd(-80, 80), a: a, va: p.dir * rnd(8, 16), t: 3, k: 'blade', ty: p.ty, s: p.seat });
+  },
+  out(st, p, why, txt) { p.alive = 0; p.fall = 1; p.why = why; this.pop(st, p.x, p.y - 80, txt, why === 'burst' ? '#ff5a3c' : why === 'over' ? '#ffd84a' : '#9fd8ff'); },
+  burst(st, p, ang) {
+    for (let k = 0; k < p.bl.length; k++) if (p.bl[k] > 0) this.shed(st, p, k, ang + rnd(-1.2, 1.2), p.sp);
+    for (const k of ['ring', 'core']) st.deb.push({ x: p.x, y: p.y, vx: Math.cos(ang) * rnd(150, 350) + rnd(-120, 120), vy: Math.sin(ang) * rnd(150, 350) + rnd(-120, 120), a: p.a, va: p.dir * rnd(4, 10), t: 3, k, ty: p.ty, s: p.seat });
+    for (let i = 0; i < 24; i++) { const a = rnd(0, TAU), v = rnd(200, 700); st.spk.push({ x: p.x, y: p.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: rnd(0.3, 0.7) }); }
+    this.out(st, p, 'burst', 'BURST !'); fx('boom');
+  },
   update(st, dt, pr, held, taps, sticks, flicks) {
     if (st.lt === undefined) return;
-    const live = st.players.filter((p) => p.alive);
+    const live = st.players.filter((p) => p.alive), cy = this.cy(st), ry = st.ry || TP_R;
     for (const f of flicks) {
-      const p = st.players[f.seat]; if (!p || !p.alive || p.bot) continue;
+      const p = st.players[f.seat]; if (!p || !p.alive || p.bot || st.phase !== 'play') continue;
       if (!p.go) { this.launch(st, p, f.vx, f.vy); continue; }
-      if (p.cd > 0) continue; const s = Math.hypot(f.vx, f.vy) || 1; p.vx += f.vx / s * 240; p.vy += f.vy / s * 240; p.sp -= 4; p.cd = 0.7; fx('flip');
+      if (p.cd > 0) continue; const s = Math.hypot(f.vx, f.vy) || 1; p.vx += (f.vx / s) * 230; p.vy += (f.vy / s) * 230; p.sp -= 4; p.cd = 0.9; fx('flip');
     }
     if (!st.fight) {
       st.lt -= dt;
-      for (const p of live) if (!p.go && (p.bot ? (p._t -= dt) <= 0 : st.lt <= 0)) { const a = Math.atan2(this.cy(st) - p.y, 500 - p.x) + rnd(-0.5, 0.5), sp = p.bot ? [0, rnd(500, 950), rnd(850, 1250), rnd(1150, 1480)][p.bot] : 450; this.launch(st, p, Math.cos(a) * sp, Math.sin(a) * sp); }
+      for (const p of live) if (!p.go && (p.bot ? (p._t -= dt) <= 0 : st.lt <= 0)) { const a = Math.atan2(cy - p.y, 500 - p.x) + rnd(-0.5, 0.5), sp = p.bot ? [0, rnd(500, 950), rnd(850, 1250), rnd(1150, 1480)][p.bot] : 450; this.launch(st, p, Math.cos(a) * sp, Math.sin(a) * sp); }
       if (live.every((p) => p.go)) st.fight = true;
     }
+    const sub = 3, h = dt / sub;
+    for (let it = 0; it < sub; it++) {
+      for (const p of live) {
+        if (!p.go || !p.alive) continue; const T = TP_TY[p.ty], tip = TP_TIP[T.tip];
+        const dx = p.x - 500, dy = p.y - cy, ex = dx / TP_R, ey = dy / ry;
+        /* pente de la cuvette : plus raide vers le bord */
+        const k = 2.0 + 2.6 * Math.min(1, ex * ex + ey * ey); p.vx -= dx * k * h; p.vy -= (dy * TP_R / ry) * k * h;
+        /* la pointe frotte : la toupie « roule » dans le sens de sa rotation (trajectoire en fleur pour les pointes plates) */
+        const r = Math.hypot(dx, dy) || 1, mob = tip.mob * p.sp * 2.6 * p.dir; p.vx += (-dy / r) * mob * h; p.vy += (dx / r) * mob * h;
+        const fr = Math.exp(-tip.grip * h); p.vx *= fr; p.vy *= fr;
+        p.x += p.vx * h; p.y += p.vy * h;
+        p.sp -= (0.014 * p.sp + 0.55) * tip.loss * h; p.a += p.dir * (8 + p.sp * 0.32) * h;
+        /* rebord et sorties */
+        const e = this.er(st, p.x, p.y), lim = 1 - TP_r / TP_R * 0.9;
+        if (e > lim) {
+          let nx = ex / TP_R, ny = ey / ry; const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
+          const vo = p.vx * nx + p.vy * ny, ang = Math.atan2(ey, ex), inPock = TP_POCK.some((q) => Math.abs(angDiff(ang, q)) < 0.2);
+          if (vo > 0 && ((inPock && vo > 110) || vo > 720)) { p.vx += nx * 120; p.vy += ny * 120; this.out(st, p, 'over', 'OVER !'); fx('fall'); continue; }
+          if (vo > 0) { p.vx -= 1.5 * vo * nx; p.vy -= 1.5 * vo * ny; p.sp -= vo * 0.006; if (vo > 160) { fx('knock'); for (let i = 0; i < 5; i++) st.spk.push({ x: p.x + nx * TP_r, y: p.y + ny * TP_r, vx: rnd(-200, 200) - nx * 150, vy: rnd(-200, 200) - ny * 150, t: rnd(0.2, 0.4) }); } }
+          const back = (e - lim) * 0.9; p.x -= nx * back * TP_R; p.y -= ny * back * ry;
+        }
+      }
+      /* chocs entre toupies */
+      for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
+        const A = live[i], B = live[j]; if (!A.go || !B.go || !A.alive || !B.alive) continue;
+        const d = dist(A.x, A.y, B.x, B.y); if (d >= TP_r * 2 || d === 0) continue;
+        const nx = (A.x - B.x) / d, ny = (A.y - B.y) / d, tx = -ny, ty = nx, mA = this.mass(A), mB = this.mass(B), ov = TP_r * 2 - d;
+        A.x += (nx * ov * mB) / (mA + mB); A.y += (ny * ov * mB) / (mA + mB); B.x -= (nx * ov * mA) / (mA + mB); B.y -= (ny * ov * mA) / (mA + mB);
+        const vn = (A.vx - B.vx) * nx + (A.vy - B.vy) * ny; if (vn > -5 && (A._hc > 0 || B._hc > 0)) continue;
+        /* glissement au contact : vitesse de surface des lames (6 px/s par unité de rotation) */
+        const uA = A.dir * A.sp * 6, uB = B.dir * B.sp * 6, slip = (A.vx - B.vx) * tx + (A.vy - B.vy) * ty - uA - uB;
+        const im = 1 / mA + 1 / mB, e = 0.55;
+        let J = (-(1 + e) * Math.min(vn, 0)) / im;
+        J += Math.abs(slip) * 0.16 * ((this.atk(A) + this.atk(B)) / 2) * (A.dir === B.dir ? 1 : 0.35); /* même sens = gros rejet */
+        const Jt = clamp(-slip / (im * 3), -0.4 * J, 0.4 * J);
+        A.vx += (nx * J + tx * Jt) / mA; A.vy += (ny * J + ty * Jt) / mA; B.vx -= (nx * J + tx * Jt) / mB; B.vy -= (ny * J + ty * Jt) / mB;
+        const dA = (0.3 * Jt) / (mA * 6), dB = (0.3 * Jt) / (mB * 6); A.sp = Math.min(110, A.sp - A.dir * dA); B.sp = Math.min(110, B.sp - B.dir * dB);
+        A.sp -= Math.abs(Jt) * 0.003 + 0.5; B.sp -= Math.abs(Jt) * 0.003 + 0.5;
+        A._hc = B._hc = 0.08;
+        /* dégâts : la lame touchée (repérée dans le repère tournant de la toupie) */
+        const P = J + Math.abs(Jt);
+        for (const [V, W, nxx, nyy] of [[B, A, nx, ny], [A, B, -nx, -ny]]) {
+          const dmg = (P * this.atk(W)) / (TP_TY[V.ty].def * 1500); if (dmg < 0.05) continue;
+          const loc = (((Math.atan2(nyy, nxx) - V.a) % TAU) + TAU) % TAU, N = V.bl.length; let best = -1, bd = 9;
+          for (let k = 0; k < N; k++) if (V.bl[k] > 0) { const dd = Math.abs(angDiff(loc, (k / N) * TAU)); if (dd < bd) { bd = dd; best = k; } }
+          if (best >= 0) { V.bl[best] -= dmg; if (V.bl[best] <= 0) { this.shed(st, V, best, Math.atan2(-nyy, -nxx) + rnd(-0.6, 0.6), V.sp); this.pop(st, V.x, V.y - 70, '💥 Lame !', '#ffb347'); fx('pop'); } }
+          V.burst += dmg * (P > 700 ? 0.55 : 0.2);
+          if (V.alive && (!V.bl.some((b) => b > 0) || V.burst >= 1 + 0.15 * TP_TY[V.ty].def)) this.burst(st, V, Math.atan2(-nyy, -nxx));
+        }
+        const cx = (A.x + B.x) / 2, cyy = (A.y + B.y) / 2, n = Math.min(16, 4 + Math.floor(P / 90));
+        for (let q = 0; q < n; q++) { const s = rnd(-1, 1) > 0 ? 1 : -1, v = rnd(150, 520); st.spk.push({ x: cx, y: cyy, vx: tx * v * s + nx * rnd(-150, 150), vy: ty * v * s + ny * rnd(-150, 150), t: rnd(0.2, 0.55) }); }
+        st.flash = Math.min(1, P / 900); fx(P > 500 ? 'clang' : 'hit');
+      }
+      for (const p of live) if (p._hc > 0) p._hc -= h;
+    }
     for (const p of live) {
-      if (!p.go) continue;
-      p.cd = Math.max(0, p.cd - dt);
-      const dx = p.x - 500, dy = p.y - this.cy(st);
-      p.vx -= dx * 1.15 * dt; p.vy -= dy * 1.15 * dt; const fr = Math.exp(-0.45 * dt); p.vx *= fr; p.vy *= fr;
-      p.x += p.vx * dt; p.y += p.vy * dt; p.sp -= 3.4 * dt; p.a += (6 + p.sp * 0.25) * dt;
-      if (p.bot && st.fight && p.cd <= 0 && Math.random() < dt * [0, 0.8, 1.3, 1.8][p.bot]) {
-        let tx, ty; const far = this.er(st, p.x, p.y) > 0.7;
-        if (far) { tx = 500; ty = this.cy(st); } else { const foe = live.filter((q) => q !== p && q.go).sort((a, b) => dist(p.x, p.y, a.x, a.y) - dist(p.x, p.y, b.x, b.y))[0]; if (!foe || foe.sp > p.sp * 1.3) { tx = 500; ty = this.cy(st); } else { tx = foe.x; ty = foe.y; } }
-        const a = Math.atan2(ty - p.y, tx - p.x) + rnd(-0.3, 0.3); p.vx += Math.cos(a) * 240; p.vy += Math.sin(a) * 240; p.sp -= 4; p.cd = 0.7;
+      if (!p.go || !p.alive) continue; p.cd = Math.max(0, p.cd - dt);
+      p.tilt = p.sp < 24 ? (24 - p.sp) / 24 : 0;
+      if (p.sp <= 6) { this.out(st, p, 'spin', 'À L’ARRÊT'); fx('bad'); continue; }
+      if (p.bot && st.fight && p.cd <= 0 && Math.random() < dt * [0, 0.6, 1.0, 1.5][p.bot]) {
+        let tx, ty; const far = this.er(st, p.x, p.y) > 0.65;
+        if (far || p.ty === 'end' || p.ty === 'def') { tx = 500; ty = cy; } else { const foe = live.filter((q) => q !== p && q.go && q.alive).sort((a, b) => dist(p.x, p.y, a.x, a.y) - dist(p.x, p.y, b.x, b.y))[0]; if (!foe) { tx = 500; ty = cy; } else { tx = foe.x; ty = foe.y; } }
+        const a = Math.atan2(ty - p.y, tx - p.x) + rnd(-0.3, 0.3); p.vx += Math.cos(a) * 230; p.vy += Math.sin(a) * 230; p.sp -= 4; p.cd = 0.9;
       }
     }
-    for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
-      const A = live[i], B = live[j]; if (!A.go || !B.go) continue;
-      const d = dist(A.x, A.y, B.x, B.y); if (d >= TP_r * 2 || d === 0) continue;
-      const nx = (A.x - B.x) / d, ny = (A.y - B.y) / d, ov = TP_r * 2 - d; A.x += nx * ov / 2; A.y += ny * ov / 2; B.x -= nx * ov / 2; B.y -= ny * ov / 2;
-      const vn = (A.vx - B.vx) * nx + (A.vy - B.vy) * ny; if (vn >= 0) continue;
-      const J = -1.85 * vn / 2, sa = Math.max(1, A.sp), sb = Math.max(1, B.sp), tot = sa + sb;
-      A.vx += nx * (J + sb * 2.4); A.vy += ny * (J + sb * 2.4); B.vx -= nx * (J + sa * 2.4); B.vy -= ny * (J + sa * 2.4);
-      const hit = 5 + Math.abs(vn) * 0.022; A.sp -= hit * (sb / tot) * 2; B.sp -= hit * (sa / tot) * 2; fx('clang');
-    }
-    for (const p of live) {
-      if (!p.go) continue;
-      if (this.er(st, p.x, p.y) > 1.02) { p.alive = 0; p.fall = 1; p.why = 'éjectée'; fx('fall'); }
-      else if (p.sp <= 0) { p.alive = 0; p.fall = 1; p.why = 'à plat'; fx('bad'); }
-    }
-    for (const p of st.players) if (p.fall > 0) p.fall = Math.max(0, p.fall - dt);
+    for (const q of st.deb) { q.x += q.vx * dt; q.y += q.vy * dt; const f = Math.exp(-1.4 * dt); q.vx *= f; q.vy *= f; q.a += q.va * dt; q.va *= Math.exp(-0.8 * dt); q.t -= dt; }
+    st.deb = st.deb.filter((q) => q.t > 0);
+    for (const q of st.spk) { q.x += q.vx * dt; q.y += q.vy * dt; q.vx *= 0.9; q.vy *= 0.9; q.t -= dt; } st.spk = st.spk.filter((q) => q.t > 0);
+    for (const q of st.pops) q.t += dt; st.pops = st.pops.filter((q) => q.t < 1.6);
+    st.flash = Math.max(0, (st.flash || 0) - dt * 4);
+    for (const p of st.players) if (p.fall > 0) p.fall = Math.max(0, p.fall - dt * 0.8);
     if (st.fight || live.length < st.players.length) lastAlive(st, (p) => p.alive, 'tourne encore : victoire !');
   },
-  top(c, p, x, y, sc, wob) {
-    const col = SEATS[p.seat];
-    c.save(); c.translate(x + Math.cos(p.a * 0.3) * wob, y + Math.sin(p.a * 0.3) * wob); c.scale(sc, sc);
-    c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.ellipse(8, 12, TP_r, TP_r * 0.85, 0, 0, TAU); c.fill();
-    c.rotate(p.a); c.fillStyle = col.d; c.beginPath(); c.arc(0, 0, TP_r, 0, TAU); c.fill();
-    for (let i = 0; i < 6; i++) { c.fillStyle = i % 2 ? col.c : '#fff'; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, TP_r - 6, i * TAU / 6, (i + 1) * TAU / 6); c.closePath(); c.fill(); }
-    c.fillStyle = '#333'; c.beginPath(); c.arc(0, 0, 13, 0, TAU); c.fill(); c.restore();
-    emoji(c, p.bot ? '🤖' : p.emo, x, y - TP_r * sc - 22, 34 * sc, 0);
-    if (p.alive) { c.strokeStyle = p.sp > 25 ? '#7CFFB2' : '#ff6b6b'; c.lineWidth = 7; c.beginPath(); c.arc(x, y, TP_r * sc + 9, -Math.PI / 2, -Math.PI / 2 + clamp(p.sp / 100, 0, 1) * TAU); c.stroke(); }
+  top(c, p, x, y, sc, o) {
+    o = o || {}; const col = SEATS[p.seat], T = TP_TY[p.ty], R = TP_r, N = p.bl.length, T0 = (E.st && E.st.time) || 0;
+    const wob = p.tilt || 0, wx = Math.cos(T0 * 9) * wob * 10, wy = Math.sin(T0 * 9) * wob * 10;
+    c.save(); c.translate(x, y); c.scale(sc, sc);
+    c.fillStyle = 'rgba(0,0,0,.32)'; c.beginPath(); c.ellipse(10, 14, R * 1.05, R * 0.95, 0, 0, TAU); c.fill();
+    c.translate(wx, wy); if (wob) c.scale(1 - wob * 0.12, 1 - wob * 0.04);
+    const fast = p.go && p.alive ? clamp(p.sp / 100, 0, 1) : 0;
+    /* disque de poids métallique */
+    { const g = c.createRadialGradient(-R * 0.3, -R * 0.3, 4, 0, 0, R * 0.85); g.addColorStop(0, '#f4f6fa'); g.addColorStop(0.55, '#9aa3b2'); g.addColorStop(1, '#4b5260'); c.fillStyle = g; c.beginPath(); c.arc(0, 0, R * 0.82, 0, TAU); c.fill(); c.strokeStyle = 'rgba(0,0,0,.4)'; c.lineWidth = 2; c.stroke(); }
+    c.save(); c.rotate(p.a * 0.98); for (let k = 0; k < 8; k++) { c.rotate(TAU / 8); c.fillStyle = 'rgba(40,45,55,.55)'; c.fillRect(R * 0.62, -3, R * 0.18, 6); } c.restore();
+    /* lames (avec traînée de vitesse) */
+    const ghosts = fast > 0.25 ? [[-0.22, 0.18], [-0.11, 0.32], [0, 1]] : [[0, 1]];
+    for (const [off, al] of ghosts) {
+      c.save(); c.globalAlpha = al; c.rotate(p.a - p.dir * off * (0.5 + fast));
+      for (let k = 0; k < N; k++) { if (p.bl[k] <= 0) continue; c.save(); c.rotate((k / N) * TAU); tpBlade(c, p.ty, R);
+        const g = c.createLinearGradient(R * 0.5, 0, R * 1.15, 0); g.addColorStop(0, col.d); g.addColorStop(0.6, col.c); g.addColorStop(1, '#fff'); c.fillStyle = g; c.fill();
+        if (al === 1) { c.strokeStyle = 'rgba(0,0,0,.45)'; c.lineWidth = 2.5; c.stroke(); if (p.bl[k] < 0.5) { c.strokeStyle = 'rgba(30,20,20,.8)'; c.lineWidth = 2; c.beginPath(); c.moveTo(R * 0.7, -R * 0.1); c.lineTo(R * 0.85, R * 0.02); c.lineTo(R * 0.78, R * 0.12); c.stroke(); } }
+        c.restore(); }
+      c.restore();
+    }
+    c.globalAlpha = 1;
+    if (fast > 0.2) { c.strokeStyle = col.c; c.globalAlpha = 0.18 * fast; c.lineWidth = 14; c.beginPath(); c.arc(0, 0, R * 0.95, 0, TAU); c.stroke(); c.globalAlpha = 1; }
+    /* anneau central coloré + puce */
+    { const g = c.createRadialGradient(-6, -6, 2, 0, 0, R * 0.5); g.addColorStop(0, '#fff'); g.addColorStop(0.35, col.c); g.addColorStop(1, col.d); c.fillStyle = g; c.beginPath(); c.arc(0, 0, R * 0.48, 0, TAU); c.fill(); c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 2; c.stroke(); }
+    c.save(); c.rotate(p.a * 0.5); emoji(c, T.e, 0, 0, R * 0.5, 0); c.restore();
+    c.restore();
+    if (!o.noHud) {
+      emoji(c, p.bot ? '🤖' : p.emo, x, y - R * sc - 26, 34 * sc, 0);
+      if (p.alive) { c.strokeStyle = 'rgba(0,0,0,.35)'; c.lineWidth = 8; c.beginPath(); c.arc(x, y, R * sc * 1.18 + 8, 0, TAU); c.stroke(); c.strokeStyle = p.sp > 25 ? '#7CFFB2' : '#ff6b6b'; c.lineWidth = 6; c.beginPath(); c.arc(x, y, R * sc * 1.18 + 8, -Math.PI / 2, -Math.PI / 2 + clamp(p.sp / 100, 0, 1) * TAU); c.stroke(); }
+    }
   },
   draw(c, st) {
-    c.fillStyle = '#1c0f2e'; c.fillRect(0, 0, 1000, Math.max(1000, E.BH));
-    const cy = this.cy(st), ry = st.ry || TP_R, g = c.createRadialGradient(500, cy, 40, 500, cy, ry); g.addColorStop(0, '#f2e1c2'); g.addColorStop(1, '#a07a4f'); c.fillStyle = g; c.beginPath(); c.ellipse(500, cy, TP_R, ry, 0, 0, TAU); c.fill();
-    c.strokeStyle = '#5a3c20'; c.lineWidth = 16; c.stroke();
-    for (const r of [120, 240, 360]) { c.strokeStyle = 'rgba(90,60,30,.18)'; c.lineWidth = 3; c.beginPath(); c.ellipse(500, cy, r, r * ry / TP_R, 0, 0, TAU); c.stroke(); }
+    c.fillStyle = '#0b0a1c'; c.fillRect(0, 0, 1000, Math.max(1000, E.BH || 0, st.H || 1000));
+    const cy = this.cy(st), ry = st.ry || TP_R, T = st.time || 0;
+    /* arène : cuvette en plastique, rebord métallique, 4 sorties */
+    c.save(); c.translate(500, cy);
+    c.fillStyle = 'rgba(0,0,0,.5)'; c.beginPath(); c.ellipse(10, 18, TP_R + 34, ry + 34, 0, 0, TAU); c.fill();
+    { const g = c.createLinearGradient(-TP_R, -ry, TP_R, ry); g.addColorStop(0, '#d9dee8'); g.addColorStop(0.5, '#7d8596'); g.addColorStop(1, '#3a404c'); c.fillStyle = g; c.beginPath(); c.ellipse(0, 0, TP_R + 30, ry + 30, 0, 0, TAU); c.fill(); }
+    { const g = c.createRadialGradient(0, 0, 20, 0, 0, Math.max(TP_R, ry)); g.addColorStop(0, '#5d7fd6'); g.addColorStop(0.45, '#2c4592'); g.addColorStop(1, '#0f1a45'); c.fillStyle = g; c.beginPath(); c.ellipse(0, 0, TP_R, ry, 0, 0, TAU); c.fill(); }
+    for (const q of TP_POCK) { c.save(); c.scale(1, ry / TP_R); c.rotate(q); c.fillStyle = '#05060c'; c.beginPath(); c.arc(0, 0, TP_R + 31, -0.2, 0.2); c.arc(0, 0, TP_R - 6, 0.2, -0.2, true); c.closePath(); c.fill();
+      for (let k = -2; k <= 2; k++) { c.fillStyle = k % 2 ? '#ffd84a' : '#222'; c.save(); c.rotate(k * 0.075); c.fillRect(TP_R - 4, -6, 10, 12); c.restore(); } c.restore(); }
+    c.strokeStyle = 'rgba(255,255,255,.12)'; c.lineWidth = 3; for (const k of [0.25, 0.5, 0.75]) { c.beginPath(); c.ellipse(0, 0, TP_R * k, ry * k, 0, 0, TAU); c.stroke(); }
+    c.strokeStyle = 'rgba(140,200,255,.35)'; c.lineWidth = 10; c.beginPath(); c.ellipse(0, 0, TP_R * 0.82, ry * 0.82, 0, 0, TAU); c.stroke();
+    { const g = c.createRadialGradient(-30, -30, 5, 0, 0, 120); g.addColorStop(0, 'rgba(255,255,255,.35)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.beginPath(); c.arc(0, 0, 120, 0, TAU); c.fill(); }
+    c.fillStyle = 'rgba(255,255,255,.07)'; c.beginPath(); c.ellipse(-TP_R * 0.3, -ry * 0.45, TP_R * 0.5, ry * 0.2, -0.5, 0, TAU); c.fill();
+    c.restore();
     if (st.lt === undefined) return;
+    /* morceaux arrachés */
+    for (const q of st.deb) {
+      const col = SEATS[q.s]; c.save(); c.globalAlpha = Math.min(1, q.t); c.translate(q.x, q.y); c.rotate(q.a);
+      if (q.k === 'blade') { c.translate(-TP_r * 0.8, 0); tpBlade(c, q.ty, TP_r); c.fillStyle = col.c; c.fill(); c.strokeStyle = 'rgba(0,0,0,.5)'; c.lineWidth = 2.5; c.stroke(); }
+      else if (q.k === 'ring') { c.strokeStyle = '#9aa3b2'; c.lineWidth = 12; c.beginPath(); c.arc(0, 0, TP_r * 0.7, 0, TAU); c.stroke(); }
+      else { c.fillStyle = col.d; c.beginPath(); c.arc(0, 0, TP_r * 0.45, 0, TAU); c.fill(); emoji(c, TP_TY[q.ty].e, 0, 0, TP_r * 0.45, 0); }
+      c.restore();
+    }
     for (const p of st.players) {
       if (!p.alive && p.fall <= 0) continue;
-      if (!p.go) { const [bx, by] = this.base(p.seat); this.top(c, p, bx, by, 0.9, 0); if (!p.bot && st.phase === 'play') { const a = Math.atan2(cy - by, 500 - bx); c.strokeStyle = SEATS[p.seat].c; c.lineWidth = 6; c.setLineDash([12, 10]); c.beginPath(); c.moveTo(bx + Math.cos(a) * 70, by + Math.sin(a) * 70); c.lineTo(bx + Math.cos(a) * 170, by + Math.sin(a) * 170); c.stroke(); c.setLineDash([]); } continue; }
-      this.top(c, p, p.x, p.y, p.alive ? 1 : 0.4 + p.fall * 0.6, p.alive ? (p.sp < 20 ? (20 - p.sp) * 0.6 : 0) : 10);
+      if (!p.go) { const [bx, by] = this.base(p.seat); this.top(c, p, bx, by, 0.9); c.font = `900 26px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.fillText(TP_TY[p.ty].n + (p.dir < 0 ? ' ↺' : ' ↻'), bx, by + 90);
+        if (!p.bot && st.phase === 'play') { const a = Math.atan2(cy - by, 500 - bx); c.strokeStyle = SEATS[p.seat].c; c.lineWidth = 6; c.setLineDash([12, 10]); c.beginPath(); c.moveTo(bx + Math.cos(a) * 80, by + Math.sin(a) * 80); c.lineTo(bx + Math.cos(a) * 180, by + Math.sin(a) * 180); c.stroke(); c.setLineDash([]); } continue; }
+      if (!p.alive) { c.save(); c.globalAlpha = p.fall; this.top(c, p, p.x, p.y, p.why === 'over' ? 0.5 + p.fall * 0.5 : 1, { noHud: 1 }); c.restore(); continue; }
+      this.top(c, p, p.x, p.y, 1);
     }
+    c.save(); c.globalCompositeOperation = 'lighter'; for (const q of st.spk) { c.strokeStyle = `rgba(255,${190 + ri(0, 60)},90,${Math.min(1, q.t * 3)})`; c.lineWidth = 3; c.beginPath(); c.moveTo(q.x, q.y); c.lineTo(q.x - q.vx * 0.03, q.y - q.vy * 0.03); c.stroke(); } c.restore();
+    if (st.flash > 0) { c.fillStyle = `rgba(255,255,255,${st.flash * 0.15})`; c.fillRect(0, 0, 1000, Math.max(1000, st.H || 1000)); }
+    for (const q of st.pops) { const k = Math.min(1, q.t * 4); c.save(); c.globalAlpha = Math.min(1, (1.6 - q.t) * 2); c.translate(q.x, q.y - q.t * 30); c.scale(0.6 + 0.4 * k, 0.6 + 0.4 * k); c.font = `900 ${q.txt.length > 8 ? 46 : 60}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 9; c.strokeStyle = '#1a0f00'; c.strokeText(q.txt, 0, 0); c.fillStyle = q.col; c.fillText(q.txt, 0, 0); c.restore(); }
     if (!st.fight && st.phase === 'play') say(c, 'Lancez vos toupies d’un geste ! ' + Math.max(0, Math.ceil(st.lt)), 0, 36, '#fff', { box: 'rgba(0,0,0,.45)' });
   },
 });
@@ -9680,7 +9801,7 @@ defGame({
   id: 'unoflip', name: 'Uno Flip', icon: '🌗', cat: 'cartes', min: 2, max: 4, target: 2, input: 'tap', fixedView: true, orient: 'landscape', board: [1600, 1000], layout: 'full',
   grad: ['#ff4fa3', '#1a1030'],
   tag: 'Le Uno qui se retourne',
-  how: 'Comme le Uno : pose une carte de même couleur ou même symbole. Mais chaque carte a deux faces ! Face claire : +1, ⇄, ⊘, joker, joker +2. La carte 🔄 RETOURNE tout : la pioche, la défausse et les mains passent sur la face sombre, bien plus méchante : +5, ⊘⊘ (tout le monde passe, tu rejoues), joker 🎨 (le suivant pioche jusqu’à trouver la couleur choisie). Un autre 🔄 ramène la face claire. Pareil : n’importe qui peut poser à tout moment une carte IDENTIQUE (même couleur, même symbole sur la face visible) à celle du milieu en la touchant dans sa main ; le jeu reprend après lui. Quand il ne te reste qu’une carte, appuie vite sur UNO ! Si un autre appuie sur CONTRE-UNO ! avant toi, tu pioches 2 cartes. Le premier sans carte gagne la manche.',
+  how: 'Comme le Uno : pose une carte de même couleur ou même symbole. Mais chaque carte a deux faces ! Face claire : +1, ⇄, ⊘, joker, joker +2. La carte 🔄 RETOURNE tout : la pioche, la défausse et les mains passent sur la face sombre, bien plus méchante : +5, ⊘⊘ (tout le monde passe, tu rejoues), joker 🎨 (le suivant pioche jusqu’à trouver la couleur choisie). Un autre 🔄 ramène la face claire. Pareil : n’importe qui peut poser à tout moment une carte IDENTIQUE (même couleur, même symbole sur la face visible) à celle du milieu en la touchant dans sa main, avant que le joueur suivant la recouvre ; le jeu reprend après lui. Mauvaise carte = 1 carte de pénalité. Quand il ne te reste qu’une carte, appuie vite sur UNO ! Si un autre appuie sur CONTRE-UNO ! avant toi, tu pioches 2 cartes. Le premier sans carte gagne la manche.',
   round(st) {
     const deck = ufDeck(), n = st.players.length; st.hands = st.players.map(() => deck.splice(0, 7));
     let top; do { top = deck.shift(); if (top.L[0] === 4 || typeof top.L[1] !== 'number') deck.push(top); else break; } while (true);
@@ -9715,10 +9836,10 @@ defGame({
   botCol(st, s) { const cnt = [0, 0, 0, 0]; st.hands[s].forEach((k) => { const [c] = this.f(st, k); if (c < 4) cnt[c]++; }); return cnt.indexOf(Math.max(...cnt)); },
   idem(st, k) { const a = k[st.side], b = st.top[st.side]; return a[0] < 4 && a[0] === b[0] && a[1] === b[1]; },
   same(st, s) { return st.hands[s].findIndex((k) => this.idem(st, k)); },
-  jump(st, s) { /* ⚡ Pareil : carte identique posée hors tour */
+  jump(st, s, ti) { /* Pareil : carte identique posée hors tour (ti = carte touchée) */
     if (st.choose || st.phase !== 'play') return;
-    const i = this.same(st, s), p = st.players[s];
-    if (i < 0) { this.give(st, s, 1); this.say(st, p.name + ' : pas de carte identique, +1'); fx('bad'); return; }
+    const i = ti === undefined ? this.same(st, s) : this.idem(st, st.hands[s][ti]) ? ti : -1, p = st.players[s];
+    if (i < 0) { this.give(st, s, 1); this.say(st, p.name + ' : carte pas identique, 1 carte de pénalité'); fx('bad'); return; }
     const jumped = s !== st.turn; st.turn = s; st.rv = true; this.play(st, i);
     if (jumped && st.phase === 'play' && !st.choose) { this.say(st, '⚡ Pareil ! ' + p.name + ' coupe le tour'); fx('good'); }
   },
@@ -9752,7 +9873,7 @@ defGame({
       const b = B.find((b) => t.x >= b.x && t.x <= b.x + b.w && t.y >= b.y && t.y <= b.y + b.h && (t.seat < 0 || t.seat === b.s));
       if (b) { t.used = 1; if (b.k === 'jump') this.jump(st, b.s); else this.unoBtn(st, b.s); return; }
       let hs = -1; if (t.seat >= 0) hs = t.seat; else if (humansLocal(st) === 1) hs = st.players.find((p) => !p.bot).seat;
-      if (hs >= 0 && hs !== st.turn && !st.choose) { const R = cHandRects(st.hands[hs].length, 12), i = hitRect(R, t); if (i >= 0) { t.used = 1; if (this.idem(st, st.hands[hs][i])) this.jump(st, hs); else fx('bad'); return; } }
+      if (hs >= 0 && hs !== st.turn && !st.choose) { const R = cHandRects(st.hands[hs].length, 12), i = hitRect(R, t); if (i >= 0) { t.used = 1; this.jump(st, hs, i); return; } }
     }
     st.mt = Math.max(0, st.mt - dt);
     const cur = st.players[st.turn], s = st.turn;

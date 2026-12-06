@@ -422,7 +422,7 @@ defGame({
   id: 'unoflip', name: 'Uno Flip', icon: '🌗', cat: 'cartes', min: 2, max: 4, target: 2, input: 'tap', fixedView: true, orient: 'landscape', board: [1600, 1000], layout: 'full',
   grad: ['#ff4fa3', '#1a1030'],
   tag: 'Le Uno qui se retourne',
-  how: 'Comme le Uno : pose une carte de même couleur ou même symbole. Mais chaque carte a deux faces ! Face claire : +1, ⇄, ⊘, joker, joker +2. La carte 🔄 RETOURNE tout : la pioche, la défausse et les mains passent sur la face sombre, bien plus méchante : +5, ⊘⊘ (tout le monde passe, tu rejoues), joker 🎨 (le suivant pioche jusqu’à trouver la couleur choisie). Un autre 🔄 ramène la face claire. Pareil : n’importe qui peut poser à tout moment une carte IDENTIQUE (même couleur, même symbole sur la face visible) à celle du milieu en la touchant dans sa main ; le jeu reprend après lui. Quand il ne te reste qu’une carte, appuie vite sur UNO ! Si un autre appuie sur CONTRE-UNO ! avant toi, tu pioches 2 cartes. Le premier sans carte gagne la manche.',
+  how: 'Comme le Uno : pose une carte de même couleur ou même symbole. Mais chaque carte a deux faces ! Face claire : +1, ⇄, ⊘, joker, joker +2. La carte 🔄 RETOURNE tout : la pioche, la défausse et les mains passent sur la face sombre, bien plus méchante : +5, ⊘⊘ (tout le monde passe, tu rejoues), joker 🎨 (le suivant pioche jusqu’à trouver la couleur choisie). Un autre 🔄 ramène la face claire. Pareil : n’importe qui peut poser à tout moment une carte IDENTIQUE (même couleur, même symbole sur la face visible) à celle du milieu en la touchant dans sa main, avant que le joueur suivant la recouvre ; le jeu reprend après lui. Mauvaise carte = 1 carte de pénalité. Quand il ne te reste qu’une carte, appuie vite sur UNO ! Si un autre appuie sur CONTRE-UNO ! avant toi, tu pioches 2 cartes. Le premier sans carte gagne la manche.',
   round(st) {
     const deck = ufDeck(), n = st.players.length; st.hands = st.players.map(() => deck.splice(0, 7));
     let top; do { top = deck.shift(); if (top.L[0] === 4 || typeof top.L[1] !== 'number') deck.push(top); else break; } while (true);
@@ -457,10 +457,10 @@ defGame({
   botCol(st, s) { const cnt = [0, 0, 0, 0]; st.hands[s].forEach((k) => { const [c] = this.f(st, k); if (c < 4) cnt[c]++; }); return cnt.indexOf(Math.max(...cnt)); },
   idem(st, k) { const a = k[st.side], b = st.top[st.side]; return a[0] < 4 && a[0] === b[0] && a[1] === b[1]; },
   same(st, s) { return st.hands[s].findIndex((k) => this.idem(st, k)); },
-  jump(st, s) { /* ⚡ Pareil : carte identique posée hors tour */
+  jump(st, s, ti) { /* Pareil : carte identique posée hors tour (ti = carte touchée) */
     if (st.choose || st.phase !== 'play') return;
-    const i = this.same(st, s), p = st.players[s];
-    if (i < 0) { this.give(st, s, 1); this.say(st, p.name + ' : pas de carte identique, +1'); fx('bad'); return; }
+    const i = ti === undefined ? this.same(st, s) : this.idem(st, st.hands[s][ti]) ? ti : -1, p = st.players[s];
+    if (i < 0) { this.give(st, s, 1); this.say(st, p.name + ' : carte pas identique, 1 carte de pénalité'); fx('bad'); return; }
     const jumped = s !== st.turn; st.turn = s; st.rv = true; this.play(st, i);
     if (jumped && st.phase === 'play' && !st.choose) { this.say(st, '⚡ Pareil ! ' + p.name + ' coupe le tour'); fx('good'); }
   },
@@ -494,7 +494,7 @@ defGame({
       const b = B.find((b) => t.x >= b.x && t.x <= b.x + b.w && t.y >= b.y && t.y <= b.y + b.h && (t.seat < 0 || t.seat === b.s));
       if (b) { t.used = 1; if (b.k === 'jump') this.jump(st, b.s); else this.unoBtn(st, b.s); return; }
       let hs = -1; if (t.seat >= 0) hs = t.seat; else if (humansLocal(st) === 1) hs = st.players.find((p) => !p.bot).seat;
-      if (hs >= 0 && hs !== st.turn && !st.choose) { const R = cHandRects(st.hands[hs].length, 12), i = hitRect(R, t); if (i >= 0) { t.used = 1; if (this.idem(st, st.hands[hs][i])) this.jump(st, hs); else fx('bad'); return; } }
+      if (hs >= 0 && hs !== st.turn && !st.choose) { const R = cHandRects(st.hands[hs].length, 12), i = hitRect(R, t); if (i >= 0) { t.used = 1; this.jump(st, hs, i); return; } }
     }
     st.mt = Math.max(0, st.mt - dt);
     const cur = st.players[st.turn], s = st.turn;

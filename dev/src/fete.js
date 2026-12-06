@@ -140,7 +140,7 @@ defGame({
   id: 'uno', name: 'Uno', icon: '🟥', cat: 'cartes', min: 2, max: 4, target: 2, input: 'tap', fixedView: true, orient: 'landscape', board: [1600, 1000], layout: 'full',
   grad: ['#e8413c', '#1e7be0'],
   tag: 'Couleurs, +2, +4 et Uno !',
-  how: 'Pose une carte de même couleur ou de même symbole que celle du milieu. ⊘ fait passer le suivant, ⇄ change le sens, +2 fait piocher 2 cartes au suivant (qui passe son tour). Le joker ★ change la couleur, le +4 aussi et fait piocher 4. Pas de carte jouable ? Touche la pioche. Pareil : n’importe qui peut poser à tout moment une carte IDENTIQUE (même couleur, même valeur) à celle du milieu en la touchant dans sa main ; le jeu reprend après lui. Quand il ne te reste qu’une carte, appuie vite sur UNO ! Si un autre appuie sur CONTRE-UNO ! avant toi, tu pioches 2 cartes. Le premier sans carte gagne la manche.',
+  how: 'Pose une carte de même couleur ou de même symbole que celle du milieu. ⊘ fait passer le suivant, ⇄ change le sens, +2 fait piocher 2 cartes au suivant (qui passe son tour). Le joker ★ change la couleur, le +4 aussi et fait piocher 4. Pas de carte jouable ? Touche la pioche. Pareil : n’importe qui peut poser à tout moment une carte IDENTIQUE (même couleur, même valeur) à celle du milieu en la touchant dans sa main, avant que le joueur suivant la recouvre ; le jeu reprend après lui. Mauvaise carte = 1 carte de pénalité. Quand il ne te reste qu’une carte, appuie vite sur UNO ! Si un autre appuie sur CONTRE-UNO ! avant toi, tu pioches 2 cartes. Le premier sans carte gagne la manche.',
   round(st) {
     const deck = unoDeck(), n = st.players.length;
     st.hands = st.players.map(() => deck.splice(0, 7));
@@ -167,10 +167,10 @@ defGame({
   pickCol(st, col) { st.col = col; st.choose = false; const s = st.turn; st.msg = 'Couleur : ' + UNO_CN[col]; st.mt = 1.6; fx('pop'); if (st.pend) { const t = this.nx(st, s); this.give(st, t, 4); st.msg += ' · ' + st.players[t].name + ' pioche 4'; this.next(st, true); } else this.next(st); },
   botCol(st, s) { const cnt = [0, 0, 0, 0]; st.hands[s].forEach((k) => { if (k < 64) cnt[unoCol(k)]++; }); return cnt.indexOf(Math.max(...cnt)); },
   same(st, s) { return st.top < 64 ? st.hands[s].indexOf(st.top) : -1; },
-  jump(st, s) { /* ⚡ Pareil : carte identique posée hors tour */
+  jump(st, s, ti) { /* Pareil : carte identique posée hors tour (ti = carte touchée) */
     if (st.choose || st.phase !== 'play') return;
-    const i = this.same(st, s), p = st.players[s];
-    if (i < 0) { this.give(st, s, 1); st.msg = p.name + ' : pas de carte identique, +1'; st.mt = 1.6; fx('bad'); return; }
+    const i = ti === undefined ? this.same(st, s) : (st.top < 64 && st.hands[s][ti] === st.top) ? ti : -1, p = st.players[s];
+    if (i < 0) { this.give(st, s, 1); st.msg = p.name + ' : carte pas identique, 1 carte de pénalité'; st.mt = 1.6; fx('bad'); return; }
     const jumped = s !== st.turn; st.turn = s; st.rv = true; this.play(st, i);
     if (jumped && st.phase === 'play' && !st.choose) { st.msg = '⚡ Pareil ! ' + p.name + ' coupe le tour'; st.mt = 1.6; fx('good'); }
   },
@@ -205,7 +205,7 @@ defGame({
       const b = B.find((b) => t.x >= b.x && t.x <= b.x + b.w && t.y >= b.y && t.y <= b.y + b.h && (t.seat < 0 || t.seat === b.s));
       if (b) { t.used = 1; if (b.k === 'jump') this.jump(st, b.s); else this.unoBtn(st, b.s); return; }
       let hs = -1; if (t.seat >= 0) hs = t.seat; else if (humansLocal(st) === 1) hs = st.players.find((p) => !p.bot).seat;
-      if (hs >= 0 && hs !== st.turn && !st.choose) { const R = cHandRects(st.hands[hs].length, 12), i = hitRect(R, t); if (i >= 0) { t.used = 1; if (st.hands[hs][i] === st.top && st.top < 64) this.jump(st, hs); else fx('bad'); return; } }
+      if (hs >= 0 && hs !== st.turn && !st.choose) { const R = cHandRects(st.hands[hs].length, 12), i = hitRect(R, t); if (i >= 0) { t.used = 1; this.jump(st, hs, i); return; } }
     }
     const cur = st.players[st.turn], s = st.turn;
     if (cur.bot) {
