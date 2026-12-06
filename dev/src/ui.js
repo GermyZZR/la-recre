@@ -13,6 +13,7 @@ const CATS = [
   { id: 'adresse', n: 'Adresse & tir', e: '🏹', soon: [] },
   { id: 'physique', n: 'Physique', e: '🧱', soon: [] },
   { id: 'modernes', n: 'Modernes', e: '🚀', soon: [] },
+  { id: 'retro', n: 'Rétro', e: '👾', soon: [] },
   { id: 'duel', n: 'Face à face', e: '⚔️', soon: [] },
   { id: 'billes', n: 'Billes', e: '🔮', soon: [] },
 ];

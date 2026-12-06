@@ -70,7 +70,7 @@ defGame({
   id: 'autos', name: 'Autos tamponneuses', icon: '🚗', cat: 'agilite', min: 2, max: 4, target: 10, input: 'stick',
   grad: ['#ff9f43', '#d63a7a'],
   tag: 'Ramasse et tamponne',
-  how: 'Pilote ta voiture avec le stick, dans toutes les directions. Ramasse les étoiles. Fonce dans une autre voiture pour lui faire perdre une étoile. Le premier à 10 gagne.',
+  how: 'Pilote ta voiture avec le stick, dans toutes les directions. Ramasse les étoiles. Fonce dans une autre voiture pour lui VOLER une étoile. Le premier à 10 gagne.',
   init(st) { st.H = stretchH(); },
   round(st) {
     st.stars = [];
@@ -112,6 +112,7 @@ defGame({
       }
     }
     for (const k in st._cd) { st._cd[k] -= dt; if (st._cd[k] <= 0) delete st._cd[k]; }
+    if (st.steal) { for (const o of st.steal) o.t += dt; st.steal = st.steal.filter((o) => o.t < 1); }
     const P = st.players;
     for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) {
       const a = P[i], b = P[j], d = dist(a.x, a.y, b.x, b.y);
@@ -122,7 +123,8 @@ defGame({
       const key = i + '-' + j; if (st._cd[key]) continue; st._cd[key] = 0.8; fx('boom');
       const fa = Math.cos(a.a) * nx + Math.sin(a.a) * ny, fb = -(Math.cos(b.a) * nx + Math.sin(b.a) * ny);
       const victim = fa > fb + 0.25 ? b : fb > fa + 0.25 ? a : null;
-      if (victim && victim.score > 0) { victim.score--; victim.hit = 0.8; this.spawn(st, victim.x + rnd(-120, 120), victim.y + rnd(-120, 120)); }
+      if (victim && victim.score > 0) { const thief = victim === a ? b : a; victim.score--; thief.score++; victim.hit = 0.8; (st.steal = st.steal || []).push({ fx: victim.x, fy: victim.y, s: thief.seat, v: victim.seat, t: 0 }); fx('pop'); // l'étoile passe chez celui qui tamponne
+        if (thief.score >= st.target) { win(st, [thief.seat], pname(st, thief.seat) + ' gagne la course !', 2.2, false); return; } }
     }
   },
   draw(c, st) {
@@ -137,6 +139,14 @@ defGame({
       carSprite(c, 96, 68, SEATS[p.seat].c, SEATS[p.seat].d, { hit: p.hit });
       c.restore();
       emoji(c, p.bot ? '🤖' : p.emo, p.x, p.y, 46);
+    }
+    for (const o of st.steal || []) { // étoile volée : elle file du tamponné vers le voleur
+      const T = st.players[o.s], k = Math.min(1, o.t / 0.6), e = k * k * (3 - 2 * k), x = lerp(o.fx, T.x, e), y = lerp(o.fy, T.y, e) - Math.sin(k * Math.PI) * 120, fade = Math.max(0, 1 - (o.t - 0.6) / 0.4);
+      c.save(); c.globalAlpha = fade; emoji(c, '⭐', x, y, 54, o.t * 8);
+      c.font = `900 40px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 6; c.strokeStyle = '#000a';
+      c.strokeText('−1', o.fx, o.fy - 70 - o.t * 40); c.fillStyle = '#ff5a5a'; c.fillText('−1', o.fx, o.fy - 70 - o.t * 40);
+      if (k >= 1) { c.strokeText('+1 ⭐', T.x, T.y - 70 - (o.t - 0.6) * 60); c.fillStyle = '#ffe14d'; c.fillText('+1 ⭐', T.x, T.y - 70 - (o.t - 0.6) * 60); }
+      c.restore();
     }
   },
 });
