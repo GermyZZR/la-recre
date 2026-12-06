@@ -205,7 +205,7 @@ defGame({
   round(st) {
     const H = st.H || 1000; st.left = 90; st.food = []; for (let i = 0; i < 160; i++) st.food.push(this.fpos(st)); st.vir = []; for (let i = 0; i < 4; i++) st.vir.push(this.fpos(st));
     st.npc = []; for (let i = 0; i < 5; i++) st.npc.push(this.blob(st, rnd(12, 60)));
-    st.players.forEach((p, i) => { const [x, y] = anchor(p.seat, 0.22); Object.assign(p, { x, y: clamp(y, 80, H - 80), m: 30, best: 30, dead: 0, rt: 0 }); });
+    st.players.forEach((p, i) => { const [x, y] = anchorH(st, p.seat, 0.22); Object.assign(p, { x, y: clamp(y, 80, H - 80), m: 30, best: 30, dead: 0, rt: 0 }); });
   },
   fpos(st) { const H = st.H || 1000; return { x: rnd(30, 970), y: rnd(30, H - 30), c: ri(0, AG_FOOD.length - 1) }; },
   blob(st, m) { const H = st.H || 1000; return { x: rnd(80, 920), y: rnd(80, H - 80), m, a: rnd(0, TAU), hue: ri(0, 360) }; },
@@ -359,10 +359,15 @@ defGame({
       if (R.t === 'rail') { if (R.train) { R.train.x += R.train.v * dt; if (R.train.x > 2600 || R.train.x < -2600) { R.train = null; R.tt = rnd(3, 7); } } else { R.tt -= dt; if (R.tt <= 0) { const d = Math.random() < 0.5 ? 1 : -1; R.train = { x: d > 0 ? -1700 : 1100, v: d * 2600 }; fx('whistle'); } } }
     }
     const alive = st.players.filter((p) => !p.dead), lead = alive.length ? Math.max(...alive.map((p) => p.r)) : st.cam;
-    const want = Math.max(st.cam + (st.t > 3 ? 0.32 * dt : 0), lead - 5); st.cam += (want - st.cam) * Math.min(1, dt * 3);
+    st.cam = Math.max(st.cam + (st.t > 3 ? (0.3 + Math.min(0.3, st.t / 300)) * dt : 0), st.cam + (lead - 5 - st.cam) * Math.min(1, dt * 3)); // l'écran avance tout seul : l'aigle guette les traînards
     for (const p of st.players) {
       p.hop = Math.max(0, p.hop - dt); if (p.dead) continue; const R = st.rows[p.r], x = (p.c + 0.5) * CR_CS + 5;
-      if (p.bot) { p._bt -= dt; if (p._bt <= 0) { p._bt = rnd(...[[0, 0], [0.5, 0.9], [0.35, 0.6], [0.22, 0.4]][p.bot]); const dly = 0.25; const cx = (Math.round(p.c) + 0.5) * CR_CS + 5; if (this.safeAt(st, p.r + 1, cx, dly) && (Math.random() > [0, 0.12, 0.05, 0][p.bot] || true)) this.move(st, p, 1, 0); else if (!this.safeAt(st, p.r, x, 0.3)) { const dc = this.safeAt(st, p.r, x - CR_CS, 0.2) ? -1 : 1; this.move(st, p, 0, dc); } else if (Math.random() < 0.3) { const dc = p.c < 4 ? 1 : -1; if (this.safeAt(st, p.r + 1, cx + dc * CR_CS, dly)) this.move(st, p, 0, dc); } } }
+      if (p.bot) { p._bt -= dt; if (p._bt <= 0) { p._bt = rnd(...[[0, 0], [0.5, 0.9], [0.35, 0.6], [0.22, 0.4]][p.bot]); // robot : avance si c'est sûr, contourne les arbres, esquive
+        const cx = Math.round(p.c), X = (k) => (k + 0.5) * CR_CS + 5, nxt = st.rows[p.r + 1];
+        if (nxt && nxt.t === 'grass' && nxt.tree.includes(cx)) { const dc = [-1, 1, -2, 2].find((d) => cx + d >= 0 && cx + d < CR_N && !nxt.tree.includes(cx + d) && !(R.tree || []).includes(cx + Math.sign(d))); if (dc && this.safeAt(st, p.r, X(cx + Math.sign(dc)), 0.2)) this.move(st, p, 0, Math.sign(dc)); }
+        else { const ok = (r, xx, ts) => ts.every((t) => this.safeAt(st, r, xx, t)), horizon = [0.05, 0.2, 0.4, 0.6].slice(0, p.bot + 1);
+          if (ok(p.r + 1, X(cx), horizon)) this.move(st, p, 1, 0);
+          else if (!ok(p.r, x, [0.1, 0.3, 0.5])) { if (ok(p.r + 1, X(cx), [0.05, 0.2])) this.move(st, p, 1, 0); else if (p.r > 0 && ok(p.r - 1, X(cx), [0.05, 0.2])) this.move(st, p, -1, 0); else { const dc = ok(p.r, x - CR_CS, [0.1, 0.3]) ? -1 : 1; this.move(st, p, 0, dc); } } } } }
       if (p.hop > 0.05) continue;
       if (R.t === 'road' && R.o.some((o) => x > o.x + 10 && x < o.x + o.L * CR_CS - 10)) this.kill(st, p, '🚗');
       else if (R.t === 'river') { const lg = R.o.find((o) => x > o.x - 10 && x < o.x + o.L * CR_CS + 10); if (!lg) this.kill(st, p, '💦'); else { p.c += (R.v * dt) / CR_CS; if (p.c < -0.6 || p.c > CR_N - 0.4) this.kill(st, p, '💦'); } }
