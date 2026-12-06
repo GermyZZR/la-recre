@@ -422,11 +422,11 @@ defGame({
   id: 'unoflip', name: 'Uno Flip', icon: '🌗', cat: 'cartes', min: 2, max: 4, target: 2, input: 'tap', fixedView: true, orient: 'landscape', board: [1600, 1000], layout: 'full',
   grad: ['#ff4fa3', '#1a1030'],
   tag: 'Le Uno qui se retourne',
-  how: 'Comme le Uno : pose une carte de même couleur ou même symbole. Mais chaque carte a deux faces ! Face claire : +1, ⇄, ⊘, joker, joker +2. La carte 🔄 RETOURNE tout : la pioche, la défausse et les mains passent sur la face sombre, bien plus méchante : +5, ⊘⊘ (tout le monde passe, tu rejoues), joker 🎨 (le suivant pioche jusqu’à trouver la couleur choisie). Un autre 🔄 ramène la face claire. Le premier sans carte gagne la manche.',
+  how: 'Comme le Uno : pose une carte de même couleur ou même symbole. Mais chaque carte a deux faces ! Face claire : +1, ⇄, ⊘, joker, joker +2. La carte 🔄 RETOURNE tout : la pioche, la défausse et les mains passent sur la face sombre, bien plus méchante : +5, ⊘⊘ (tout le monde passe, tu rejoues), joker 🎨 (le suivant pioche jusqu’à trouver la couleur choisie). Un autre 🔄 ramène la face claire. ⚡ Pareil : n’importe qui peut poser à tout moment une carte IDENTIQUE (même couleur, même symbole sur la face visible) à celle du milieu, avec le bouton ⚡ ou en touchant la carte ; le jeu reprend après lui (⚡ sans la carte = 1 carte de pénalité). Quand il ne te reste qu’une carte, appuie vite sur UNO ! Si un autre appuie sur CONTRE-UNO ! avant toi, tu pioches 2 cartes. Le premier sans carte gagne la manche.',
   round(st) {
     const deck = ufDeck(), n = st.players.length; st.hands = st.players.map(() => deck.splice(0, 7));
     let top; do { top = deck.shift(); if (top.L[0] === 4 || typeof top.L[1] !== 'number') deck.push(top); else break; } while (true);
-    st.top = top; st.side = 'L'; st.col = top.L[0]; st.deck = deck; st.disc = []; st.dir = 1; st.turn = st.round % n; st.choose = false; st._bt = 1; st.msg = ''; st.mt = 0; st.rv = false;
+    st.top = top; st.side = 'L'; st.col = top.L[0]; st.deck = deck; st.disc = []; st.dir = 1; st.turn = st.round % n; st.uno = null; st.topN = 0; st.choose = false; st._bt = 1; st.msg = ''; st.mt = 0; st.rv = false;
   },
   f(st, k) { return k[st.side]; },
   ok(st, k) { const [c, v] = this.f(st, k), [, tv] = this.f(st, st.top); return c === 4 || c === st.col || v === tv; },
@@ -435,10 +435,10 @@ defGame({
   next(st, skip) { st.turn = this.nx(st, skip ? this.nx(st, st.turn) : st.turn); st.rv = false; st._bt = rnd(0.7, 1.1); },
   say(st, m) { st.msg = m; st.mt = 1.7; },
   play(st, i) {
-    const s = st.turn, k = st.hands[s].splice(i, 1)[0]; st.disc.push(st.top); st.top = k; fx('flip');
+    const s = st.turn, k = st.hands[s].splice(i, 1)[0]; st.disc.push(st.top); st.top = k; st.topN++; fx('flip');
     const [c, v] = this.f(st, k); if (c < 4) st.col = c;
     if (!st.hands[s].length) { win(st, [st.players[s].seat], pname(st, s) + ' n’a plus de cartes !', 2.6); return; }
-    if (st.hands[s].length === 1) { this.say(st, 'UNO ! (' + st.players[s].name + ')'); fx('say:Uno !'); }
+    if (st.hands[s].length === 1) { st.uno = { s, t: 0 }; st.players.forEach((q, j) => { q._ut = q.bot ? (j === s ? rnd(...[[0, 0], [1.4, 3.2], [0.8, 2], [0.4, 1.1]][q.bot]) : rnd(...[[0, 0], [2.2, 4.5], [1.5, 3], [0.9, 2]][q.bot])) : 0; }); }
     const n = st.players.length, t = this.nx(st, s);
     if (c === 4) { st.choose = true; st.pend = v; if (st.players[s].bot) this.pickCol(st, this.botCol(st, s)); return; }
     if (v === 'flip') { st.side = st.side === 'L' ? 'D' : 'L'; const [nc] = this.f(st, st.top); st.col = nc < 4 ? nc : st.col; this.say(st, '🔄 Tout se retourne : face ' + (st.side === 'D' ? 'sombre !' : 'claire')); fx('big'); this.next(st); return; }
@@ -455,9 +455,49 @@ defGame({
     this.next(st);
   },
   botCol(st, s) { const cnt = [0, 0, 0, 0]; st.hands[s].forEach((k) => { const [c] = this.f(st, k); if (c < 4) cnt[c]++; }); return cnt.indexOf(Math.max(...cnt)); },
+  idem(st, k) { const a = k[st.side], b = st.top[st.side]; return a[0] < 4 && a[0] === b[0] && a[1] === b[1]; },
+  same(st, s) { return st.hands[s].findIndex((k) => this.idem(st, k)); },
+  jump(st, s) { /* ⚡ Pareil : carte identique posée hors tour */
+    if (st.choose || st.phase !== 'play') return;
+    const i = this.same(st, s), p = st.players[s];
+    if (i < 0) { this.give(st, s, 1); this.say(st, p.name + ' : pas de carte identique, +1'); fx('bad'); return; }
+    const jumped = s !== st.turn; st.turn = s; st.rv = true; this.play(st, i);
+    if (jumped && st.phase === 'play' && !st.choose) { this.say(st, '⚡ Pareil ! ' + p.name + ' coupe le tour'); fx('good'); }
+  },
+  unoBtn(st, s) { /* UNO ! (le joueur concerné) ou CONTRE-UNO ! (les autres) */
+    const u = st.uno; if (!u || st.phase !== 'play') return;
+    if (s === u.s) { st.uno = null; this.say(st, 'UNO ! (' + st.players[s].name + ')'); fx('say:Uno !'); return; }
+    st.uno = null; this.give(st, u.s, 2); this.say(st, 'CONTRE-UNO ! ' + st.players[s].name + ' → ' + st.players[u.s].name + ' pioche 2'); st.mt = 2.2; fx('bad');
+  },
+  pillX(st, i) { return 800 - (st.players.length * 260) / 2 + i * 260 + 20; },
+  btns(st) { /* boutons ⚡ et UNO : sous chaque joueur (tablette partagée) ou en grand pour celui qui regarde */
+    const out = []; if (st.phase !== 'play' || !st.hands) return out; const u = st.uno, vs = this.viewSeat(st), multi = E.mode === 'local' && humansLocal(st) > 1;
+    if (multi) st.players.forEach((p, i) => { if (p.bot) return; const x = this.pillX(st, i);
+      if (!st.choose && st.top[st.side][0] < 4) out.push({ s: i, k: 'jump', x, y: 116, w: 66, h: 60, label: '⚡', col: '#ffffff', fs: 30 });
+      if (u) out.push({ s: i, k: 'uno', x: x + 74, y: 116, w: 146, h: 60, label: u.s === i ? 'UNO !' : 'CONTRE !', col: u.s === i ? '#ffd84a' : '#ff5a5a', tc: u.s === i ? '#2a1d00' : '#fff', fs: 26 }); });
+    if (!multi && vs >= 0 && !st.players[vs].bot) {
+      if (u) out.push({ s: vs, k: 'uno', x: 1180, y: 470, w: 340, h: 110, label: u.s === vs ? 'UNO !' : 'CONTRE-UNO !', col: u.s === vs ? '#ffd84a' : '#ff5a5a', tc: u.s === vs ? '#2a1d00' : '#fff', fs: u.s === vs ? 52 : 40 });
+      if (vs !== st.turn && !st.choose && this.same(st, vs) >= 0) out.push({ s: vs, k: 'jump', x: 1180, y: 600, w: 340, h: 84, label: '⚡ Pareil !', col: '#ffffff', fs: 36 });
+    }
+    return out;
+  },
   viewSeat(st) { if (E.mode !== 'local') return E.mySeat; const hum = st.players.filter((p) => !p.bot); if (hum.length === 1) return hum[0].seat; return !st.players[st.turn].bot && st.rv ? st.turn : -1; },
   update(st, dt, pr, held, taps) {
     if (!st.hands || st.phase !== 'play') return;
+    if (st.uno && st.hands[st.uno.s].length !== 1) st.uno = null;
+    if (st.uno) { st.uno.t += dt; for (const q of st.players) if (q.bot && q._ut > 0) { q._ut -= dt; if (q._ut <= 0 && st.uno) { this.unoBtn(st, q.seat); break; } } }
+    for (const q of st.players) { /* robots : coup de Pareil */
+      if (!q.bot || q.seat === st.turn || st.choose) continue;
+      if (q._jn !== st.topN) { q._jn = st.topN; q._jt = this.same(st, q.seat) >= 0 && Math.random() < [0, 0.4, 0.7, 0.9][q.bot] ? rnd(...[[0, 0], [2.2, 4], [1.3, 2.6], [0.7, 1.6]][q.bot]) : 0; }
+      if (q._jt > 0) { q._jt -= dt; if (q._jt <= 0 && this.same(st, q.seat) >= 0) { this.jump(st, q.seat); return; } }
+    }
+    const B = this.btns(st);
+    for (const t of taps) {
+      const b = B.find((b) => t.x >= b.x && t.x <= b.x + b.w && t.y >= b.y && t.y <= b.y + b.h && (t.seat < 0 || t.seat === b.s));
+      if (b) { t.used = 1; if (b.k === 'jump') this.jump(st, b.s); else this.unoBtn(st, b.s); return; }
+      let hs = -1; if (t.seat >= 0) hs = t.seat; else if (humansLocal(st) === 1) hs = st.players.find((p) => !p.bot).seat;
+      if (hs >= 0 && hs !== st.turn && !st.choose) { const R = cHandRects(st.hands[hs].length, 12), i = hitRect(R, t); if (i >= 0) { t.used = 1; if (this.idem(st, st.hands[hs][i])) this.jump(st, hs); else fx('bad'); return; } }
+    }
     st.mt = Math.max(0, st.mt - dt);
     const cur = st.players[st.turn], s = st.turn;
     if (cur.bot) {
@@ -469,7 +509,7 @@ defGame({
     }
     if (E.mode !== 'local' || humansLocal(st) === 1) st.rv = true;
     for (const t of taps) {
-      if (t.seat >= 0 && t.seat !== cur.seat) continue;
+      if (t.used || (t.seat >= 0 && t.seat !== cur.seat)) continue;
       if (!st.rv) { st.rv = true; fx('flip'); return; }
       if (st.choose) { for (let q = 0; q < 4; q++) { const x = 480 + q * 170; if (t.x > x && t.x < x + 150 && t.y > 400 && t.y < 550) { this.pickCol(st, q); return; } } continue; }
       const R = cHandRects(st.hands[s].length, 12), i = hitRect(R, t);
@@ -480,7 +520,8 @@ defGame({
   draw(c, st) {
     cTable(c, st.side === 'D' ? '#3a1a5a' : '#7a1f2a'); if (!st.hands) return;
     const n = st.players.length, other = st.side === 'L' ? 'D' : 'L';
-    st.players.forEach((p, i) => { const x = 800 - (n * 260) / 2 + i * 260 + 20, act = i === st.turn; c.fillStyle = act ? SEATS[p.seat].c : 'rgba(0,0,0,.35)'; rr(c, x, 16, 220, 92, 24); c.fill(); emoji(c, p.bot ? '🤖' : p.emo, x + 40, 62, 46, 0); c.font = `900 26px ${FONT}`; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.fillText(p.name.slice(0, 8), x + 72, 46); c.font = `800 24px ${FONT}`; c.fillText('🂠 ' + st.hands[i].length + (st.hands[i].length === 1 ? '  UNO !' : ''), x + 72, 80); });
+    st.players.forEach((p, i) => { const x = 800 - (n * 260) / 2 + i * 260 + 20, act = i === st.turn; c.fillStyle = act ? SEATS[p.seat].c : 'rgba(0,0,0,.35)'; rr(c, x, 16, 220, 92, 24); c.fill(); emoji(c, p.bot ? '🤖' : p.emo, x + 40, 62, 46, 0); c.font = `900 26px ${FONT}`; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.fillText(p.name.slice(0, 8), x + 72, 46); c.font = `800 24px ${FONT}`; c.fillText('🂠 ' + st.hands[i].length, x + 72, 80); });
+    for (const b of this.btns(st)) { const k = b.k === 'uno' ? 1 + 0.05 * Math.sin((st.time || 0) * 12) : 1; c.save(); c.translate(b.x + b.w / 2, b.y + b.h / 2); c.scale(k, k); c.translate(-b.x - b.w / 2, -b.y - b.h / 2); cBtn(c, b); c.restore(); }
     ufCard(c, 610, 230, 160, 230, st.top, st.side);
     // la pioche montre la face cachée de sa première carte (comme dans le vrai jeu)
     if (st.deck.length) ufCard(c, 860, 230, 160, 230, st.deck[0], other); c.font = `900 26px ${FONT}`; c.textAlign = 'center'; c.fillStyle = '#fff'; c.fillText('Pioche', 940, 490);
@@ -488,7 +529,7 @@ defGame({
     c.font = `900 50px ${FONT}`; c.fillStyle = '#fff'; c.fillText(st.dir > 0 ? '↻' : '↺', 1150, 345); c.font = `800 26px ${FONT}`; c.fillText(st.side === 'D' ? '🌑 Face sombre' : '☀️ Face claire', 1150, 420);
     const vs = this.viewSeat(st), cur = st.players[st.turn];
     if (st.choose && !cur.bot && vs === st.turn) { c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(0, 300, 1600, 290); for (let q = 0; q < 4; q++) { const x = 480 + q * 170; c.fillStyle = UF_COL[st.side][q]; rr(c, x, 400, 150, 150, 26); c.fill(); } c.font = `900 34px ${FONT}`; c.fillStyle = '#fff'; c.fillText('Choisis la couleur', 800, 350); }
-    if (vs >= 0) { const h = st.hands[vs], R = cHandRects(h.length, 12), my = vs === st.turn && st.phase === 'play'; R.forEach(([x, y, w, hh], i) => ufCard(c, x, y, w, hh, h[i], st.side, { hi: my && !st.choose && this.ok(st, h[i]), peek: 1 })); }
+    if (vs >= 0) { const h = st.hands[vs], R = cHandRects(h.length, 12), my = vs === st.turn && st.phase === 'play'; R.forEach(([x, y, w, hh], i) => ufCard(c, x, y, w, hh, h[i], st.side, { hi: (my && !st.choose && this.ok(st, h[i])) || (!my && st.phase === 'play' && !st.choose && this.idem(st, h[i])), peek: 1 })); }
     else if (st.phase === 'play' && !cur.bot) { say(c, 'Passe la tablette à ' + cur.emo + ' ' + cur.name, 120, 40, SEATS[cur.seat].c, { single: true }); say(c, 'puis touche l’écran pour voir ton jeu', 175, 30, '#fff', { single: true, noStroke: true }); for (let i = 0; i < Math.min(8, st.hands[st.turn].length); i++) ufCard(c, 480 + i * 80, 720, 128, 178, st.hands[st.turn][i], other); }
     if (st.mt > 0 && st.msg) say(c, st.msg, 40, 36, '#ffd84a', { single: true, box: 'rgba(0,0,0,.6)' });
   },
