@@ -11923,7 +11923,7 @@ function ctCut(s, x1, y1, x2, y2) { /* coupe les cordes traversées par le geste
 function ctPop(s, x, y) { if (s.inB && Math.hypot(x - s.c.x, y - s.c.y) < 110) { s.inB = 0; s.ev = 'pop'; return true; } return false; }
 function ctStar(c, x, y, r, a) { c.save(); c.translate(x, y); c.rotate(a); c.beginPath(); for (let k = 0; k < 10; k++) { const q = k % 2 ? r * 0.45 : r, an = -Math.PI / 2 + (k * Math.PI) / 5; c.lineTo(Math.cos(an) * q, Math.sin(an) * q); } c.closePath(); const g = c.createRadialGradient(-r * 0.2, -r * 0.3, 2, 0, 0, r); g.addColorStop(0, '#fff8c4'); g.addColorStop(0.5, '#ffd23f'); g.addColorStop(1, '#e08a00'); c.fillStyle = g; c.fill(); c.strokeStyle = '#a85d00'; c.lineWidth = 3; c.stroke(); c.restore(); }
 defGame({
-  id: 'corde', name: 'Coupe la corde', icon: '🍭', cat: 'strategie', min: 1, max: 4, target: 1, input: 'raw', layout: 'full', noCorners: true, fixedView: true,
+  id: 'coupecorde', name: 'Coupe la corde', icon: '🍭', cat: 'strategie', min: 1, max: 4, target: 1, input: 'raw', layout: 'full', noCorners: true, fixedView: true,
   grad: ['#f6d365', '#c97b3a'],
   tag: 'Nourris l’oisillon, coupe au bon moment',
   how: 'Le bonbon pend à des cordes : coupe-les d’un coup de doigt (glisse à travers) pour le faire tomber dans le bec de l’oisillon. Ramasse les étoiles au passage ! Une bulle fait remonter le bonbon : touche-le pour l’éclater. Les cercles en pointillés attrapent le bonbon avec une nouvelle corde. Raté ? Le niveau recommence. 6 niveaux : le premier qui les termine gagne (sinon, au bout de 5 minutes, le plus avancé puis le plus d’étoiles).',
