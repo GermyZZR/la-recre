@@ -5988,7 +5988,7 @@ defGame({
   id: 'uno', name: 'Uno', icon: '🟥', cat: 'cartes', min: 2, max: 4, target: 2, input: 'tap', fixedView: true, orient: 'landscape', board: [1600, 1000], layout: 'full',
   grad: ['#e8413c', '#1e7be0'],
   tag: 'Couleurs, +2, +4 et Uno !',
-  how: 'Pose une carte de même couleur ou de même symbole que celle du milieu. ⊘ fait passer le suivant, ⇄ change le sens, +2 fait piocher 2 cartes au suivant (qui passe son tour). Le joker ★ change la couleur, le +4 aussi et fait piocher 4. Pas de carte jouable ? Touche la pioche. ⚡ Pareil : n’importe qui peut poser à tout moment une carte IDENTIQUE (même couleur, même valeur) à celle du milieu, avec le bouton ⚡ ou en touchant la carte ; le jeu reprend après lui (⚡ sans la carte = 1 carte de pénalité). Quand il ne te reste qu’une carte, appuie vite sur UNO ! Si un autre appuie sur CONTRE-UNO ! avant toi, tu pioches 2 cartes. Le premier sans carte gagne la manche.',
+  how: 'Pose une carte de même couleur ou de même symbole que celle du milieu. ⊘ fait passer le suivant, ⇄ change le sens, +2 fait piocher 2 cartes au suivant (qui passe son tour). Le joker ★ change la couleur, le +4 aussi et fait piocher 4. Pas de carte jouable ? Touche la pioche. Pareil : n’importe qui peut poser à tout moment une carte IDENTIQUE (même couleur, même valeur) à celle du milieu en la touchant dans sa main ; le jeu reprend après lui. Quand il ne te reste qu’une carte, appuie vite sur UNO ! Si un autre appuie sur CONTRE-UNO ! avant toi, tu pioches 2 cartes. Le premier sans carte gagne la manche.',
   round(st) {
     const deck = unoDeck(), n = st.players.length;
     st.hands = st.players.map(() => deck.splice(0, 7));
@@ -6031,10 +6031,8 @@ defGame({
   btns(st) { /* boutons ⚡ et UNO sous chaque joueur humain, + un grand bouton pour celui qui regarde */
     const out = []; if (st.phase !== 'play' || !st.hands) return out; const u = st.uno, vs = this.viewSeat(st);
     const multi = E.mode === 'local' && humansLocal(st) > 1;
-    if (!multi && vs >= 0 && !st.players[vs].bot && vs !== st.turn && !st.choose && this.same(st, vs) >= 0) out.push({ s: vs, k: 'jump', x: 1180, y: 390, w: 340, h: 90, label: '⚡ Pareil !', col: '#ffffff', fs: 36 });
     if (multi) st.players.forEach((p, i) => { if (p.bot) return; const x = this.pillX(st, i);
-      if (!st.choose && st.top < 64) out.push({ s: i, k: 'jump', x, y: 116, w: 66, h: 60, label: '⚡', col: '#ffffff', fs: 30 });
-      if (u) out.push({ s: i, k: 'uno', x: x + 74, y: 116, w: 146, h: 60, label: u.s === i ? 'UNO !' : 'CONTRE !', col: u.s === i ? '#ffd84a' : '#ff5a5a', tc: u.s === i ? '#2a1d00' : '#fff', fs: 26 }); });
+      if (u) out.push({ s: i, k: 'uno', x, y: 116, w: 220, h: 60, label: u.s === i ? 'UNO !' : 'CONTRE !', col: u.s === i ? '#ffd84a' : '#ff5a5a', tc: u.s === i ? '#2a1d00' : '#fff', fs: 26 }); });
     if (vs >= 0 && !st.players[vs].bot && u) out.push({ s: vs, k: 'uno', x: 1180, y: 240, w: 340, h: 120, label: u.s === vs ? 'UNO !' : 'CONTRE-UNO !', col: u.s === vs ? '#ffd84a' : '#ff5a5a', tc: u.s === vs ? '#2a1d00' : '#fff', fs: u.s === vs ? 52 : 40 });
     return out;
   },
@@ -9682,7 +9680,7 @@ defGame({
   id: 'unoflip', name: 'Uno Flip', icon: '🌗', cat: 'cartes', min: 2, max: 4, target: 2, input: 'tap', fixedView: true, orient: 'landscape', board: [1600, 1000], layout: 'full',
   grad: ['#ff4fa3', '#1a1030'],
   tag: 'Le Uno qui se retourne',
-  how: 'Comme le Uno : pose une carte de même couleur ou même symbole. Mais chaque carte a deux faces ! Face claire : +1, ⇄, ⊘, joker, joker +2. La carte 🔄 RETOURNE tout : la pioche, la défausse et les mains passent sur la face sombre, bien plus méchante : +5, ⊘⊘ (tout le monde passe, tu rejoues), joker 🎨 (le suivant pioche jusqu’à trouver la couleur choisie). Un autre 🔄 ramène la face claire. ⚡ Pareil : n’importe qui peut poser à tout moment une carte IDENTIQUE (même couleur, même symbole sur la face visible) à celle du milieu, avec le bouton ⚡ ou en touchant la carte ; le jeu reprend après lui (⚡ sans la carte = 1 carte de pénalité). Quand il ne te reste qu’une carte, appuie vite sur UNO ! Si un autre appuie sur CONTRE-UNO ! avant toi, tu pioches 2 cartes. Le premier sans carte gagne la manche.',
+  how: 'Comme le Uno : pose une carte de même couleur ou même symbole. Mais chaque carte a deux faces ! Face claire : +1, ⇄, ⊘, joker, joker +2. La carte 🔄 RETOURNE tout : la pioche, la défausse et les mains passent sur la face sombre, bien plus méchante : +5, ⊘⊘ (tout le monde passe, tu rejoues), joker 🎨 (le suivant pioche jusqu’à trouver la couleur choisie). Un autre 🔄 ramène la face claire. Pareil : n’importe qui peut poser à tout moment une carte IDENTIQUE (même couleur, même symbole sur la face visible) à celle du milieu en la touchant dans sa main ; le jeu reprend après lui. Quand il ne te reste qu’une carte, appuie vite sur UNO ! Si un autre appuie sur CONTRE-UNO ! avant toi, tu pioches 2 cartes. Le premier sans carte gagne la manche.',
   round(st) {
     const deck = ufDeck(), n = st.players.length; st.hands = st.players.map(() => deck.splice(0, 7));
     let top; do { top = deck.shift(); if (top.L[0] === 4 || typeof top.L[1] !== 'number') deck.push(top); else break; } while (true);
@@ -9733,11 +9731,9 @@ defGame({
   btns(st) { /* boutons ⚡ et UNO : sous chaque joueur (tablette partagée) ou en grand pour celui qui regarde */
     const out = []; if (st.phase !== 'play' || !st.hands) return out; const u = st.uno, vs = this.viewSeat(st), multi = E.mode === 'local' && humansLocal(st) > 1;
     if (multi) st.players.forEach((p, i) => { if (p.bot) return; const x = this.pillX(st, i);
-      if (!st.choose && st.top[st.side][0] < 4) out.push({ s: i, k: 'jump', x, y: 116, w: 66, h: 60, label: '⚡', col: '#ffffff', fs: 30 });
-      if (u) out.push({ s: i, k: 'uno', x: x + 74, y: 116, w: 146, h: 60, label: u.s === i ? 'UNO !' : 'CONTRE !', col: u.s === i ? '#ffd84a' : '#ff5a5a', tc: u.s === i ? '#2a1d00' : '#fff', fs: 26 }); });
+      if (u) out.push({ s: i, k: 'uno', x, y: 116, w: 220, h: 60, label: u.s === i ? 'UNO !' : 'CONTRE !', col: u.s === i ? '#ffd84a' : '#ff5a5a', tc: u.s === i ? '#2a1d00' : '#fff', fs: 26 }); });
     if (!multi && vs >= 0 && !st.players[vs].bot) {
       if (u) out.push({ s: vs, k: 'uno', x: 1180, y: 470, w: 340, h: 110, label: u.s === vs ? 'UNO !' : 'CONTRE-UNO !', col: u.s === vs ? '#ffd84a' : '#ff5a5a', tc: u.s === vs ? '#2a1d00' : '#fff', fs: u.s === vs ? 52 : 40 });
-      if (vs !== st.turn && !st.choose && this.same(st, vs) >= 0) out.push({ s: vs, k: 'jump', x: 1180, y: 600, w: 340, h: 84, label: '⚡ Pareil !', col: '#ffffff', fs: 36 });
     }
     return out;
   },
