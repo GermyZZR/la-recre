@@ -1499,7 +1499,7 @@ defGame({
   id: 'autos', name: 'Autos tamponneuses', icon: '🚗', cat: 'agilite', min: 2, max: 4, target: 10, input: 'stick',
   grad: ['#ff9f43', '#d63a7a'],
   tag: 'Ramasse et tamponne',
-  how: 'Pilote ta voiture avec le stick, dans toutes les directions. Ramasse les étoiles. Fonce dans une autre voiture pour lui faire perdre une étoile. Le premier à 10 gagne.',
+  how: 'Pilote ta voiture avec le stick, dans toutes les directions. Ramasse les étoiles. Fonce dans une autre voiture pour lui VOLER une étoile. Le premier à 10 gagne.',
   init(st) { st.H = stretchH(); },
   round(st) {
     st.stars = [];
@@ -1541,6 +1541,7 @@ defGame({
       }
     }
     for (const k in st._cd) { st._cd[k] -= dt; if (st._cd[k] <= 0) delete st._cd[k]; }
+    if (st.steal) { for (const o of st.steal) o.t += dt; st.steal = st.steal.filter((o) => o.t < 1); }
     const P = st.players;
     for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) {
       const a = P[i], b = P[j], d = dist(a.x, a.y, b.x, b.y);
@@ -1551,7 +1552,8 @@ defGame({
       const key = i + '-' + j; if (st._cd[key]) continue; st._cd[key] = 0.8; fx('boom');
       const fa = Math.cos(a.a) * nx + Math.sin(a.a) * ny, fb = -(Math.cos(b.a) * nx + Math.sin(b.a) * ny);
       const victim = fa > fb + 0.25 ? b : fb > fa + 0.25 ? a : null;
-      if (victim && victim.score > 0) { victim.score--; victim.hit = 0.8; this.spawn(st, victim.x + rnd(-120, 120), victim.y + rnd(-120, 120)); }
+      if (victim && victim.score > 0) { const thief = victim === a ? b : a; victim.score--; thief.score++; victim.hit = 0.8; (st.steal = st.steal || []).push({ fx: victim.x, fy: victim.y, s: thief.seat, v: victim.seat, t: 0 }); fx('pop'); // l'étoile passe chez celui qui tamponne
+        if (thief.score >= st.target) { win(st, [thief.seat], pname(st, thief.seat) + ' gagne la course !', 2.2, false); return; } }
     }
   },
   draw(c, st) {
@@ -1566,6 +1568,14 @@ defGame({
       carSprite(c, 96, 68, SEATS[p.seat].c, SEATS[p.seat].d, { hit: p.hit });
       c.restore();
       emoji(c, p.bot ? '🤖' : p.emo, p.x, p.y, 46);
+    }
+    for (const o of st.steal || []) { // étoile volée : elle file du tamponné vers le voleur
+      const T = st.players[o.s], k = Math.min(1, o.t / 0.6), e = k * k * (3 - 2 * k), x = lerp(o.fx, T.x, e), y = lerp(o.fy, T.y, e) - Math.sin(k * Math.PI) * 120, fade = Math.max(0, 1 - (o.t - 0.6) / 0.4);
+      c.save(); c.globalAlpha = fade; emoji(c, '⭐', x, y, 54, o.t * 8);
+      c.font = `900 40px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 6; c.strokeStyle = '#000a';
+      c.strokeText('−1', o.fx, o.fy - 70 - o.t * 40); c.fillStyle = '#ff5a5a'; c.fillText('−1', o.fx, o.fy - 70 - o.t * 40);
+      if (k >= 1) { c.strokeText('+1 ⭐', T.x, T.y - 70 - (o.t - 0.6) * 60); c.fillStyle = '#ffe14d'; c.fillText('+1 ⭐', T.x, T.y - 70 - (o.t - 0.6) * 60); }
+      c.restore();
     }
   },
 });
@@ -10092,6 +10102,22 @@ function mcMake() {
   return { W, H, G, words, total: G.filter((v) => v).length };
 }
 const MC_KEYS = ['AZERTYUIOP', 'QSDFGHJKLM', 'WXCVBN⌫'];
+// loupe : le mot choisi s'affiche en grand par-dessus la grille, pour jouer facilement sur téléphone
+function wzCells(P, w) { return [...Array(w.w.length).keys()].map((k) => (w.y + (w.d ? k : 0)) * P.W + w.x + (w.d ? 0 : k)); }
+function wzGeo(st, w) { const H = st.H || 1000, bs = Math.min(120, 920 / w.w.length), y = Math.max(160, (H - 360) / 2 - 150); return { bs, x0: 500 - (bs * w.w.length) / 2, y, by: y + 170, h: 330 }; }
+function wzTap(st, S, P, w, t) { // renvoie true si la loupe a traité la touche
+  const Z = wzGeo(st, w); if (t.y > (st.H || 1000) - 360) return false;
+  if (t.y > Z.by && t.y < Z.by + Z.bs && t.x > Z.x0 && t.x < Z.x0 + Z.bs * w.w.length) { S.sel = wzCells(P, w)[Math.floor((t.x - Z.x0) / Z.bs)]; S.d = w.d; fx('tap'); return true; }
+  if (t.y < Z.y - 20 || t.y > Z.y + Z.h + 20) { S.zoom = 0; fx('tap'); return true; } // toucher à côté : on referme
+  return true;
+}
+function wzDraw(c, st, S, P, w, col) {
+  const H = st.H || 1000, Z = wzGeo(st, w), cells = wzCells(P, w);
+  c.fillStyle = 'rgba(10,12,25,.55)'; c.fillRect(0, 0, 1000, H - 360);
+  c.fillStyle = 'rgba(0,0,0,.3)'; rr(c, 26, Z.y + 10, 948, Z.h, 30); c.fill(); c.fillStyle = '#fffaf2'; rr(c, 20, Z.y, 960, Z.h, 30); c.fill(); c.strokeStyle = col; c.lineWidth = 6; c.stroke();
+  c.fillStyle = col; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `900 40px ${FONT}`; c.fillText((w.d ? '↓ ' : '→ ') + w.clue, 500, Z.y + 60, 920); c.font = `800 26px ${FONT}`; c.fillStyle = '#777'; c.fillText(w.w.length + ' lettres · touche à côté pour fermer', 500, Z.y + 112);
+  cells.forEach((i, k) => { const x = Z.x0 + k * Z.bs, sel = S.sel === i, v = S.u[i]; c.fillStyle = 'rgba(0,0,0,.18)'; rr(c, x + 4, Z.by + 7, Z.bs - 8, Z.bs - 8, 12); c.fill(); c.fillStyle = sel ? '#ffe08a' : '#fff'; rr(c, x + 4, Z.by + 2, Z.bs - 8, Z.bs - 8, 12); c.fill(); c.strokeStyle = col; c.lineWidth = 3; c.stroke(); if (v) { c.fillStyle = v === P.G[i] ? '#1a2a3a' : '#e53935'; c.font = `900 ${Z.bs * 0.6}px ${FONT}`; c.fillText(v, x + Z.bs / 2, Z.by + Z.bs / 2 + 3); } });
+}
 defGame({
   id: 'motscroises', name: 'Mots croisés express', icon: '✏️', cat: 'strategie', min: 1, max: 4, humans: [1, 1], target: 1e9, input: 'tap', fixedView: true, noCorners: true,
   grad: ['#26a69a', '#004d40'],
@@ -10108,6 +10134,7 @@ defGame({
     if (ch === '⌫') { if (!S.u[S.sel]) step(-1); S.u[S.sel] = ''; fx('tap'); }
     else { S.u[S.sel] = ch; fx(ch === P.G[S.sel] ? 'pop' : 'bad'); step(1); }
     p.prog = S.u.filter((v, i) => v && v === P.G[i]).length; if (p.prog >= P.total) this.finish(st, p);
+    if (S.zoom && wzCells(P, w).every((i) => S.u[i] === P.G[i])) { S.zoom = 0; fx('good'); } // mot trouvé : la loupe se referme
   },
   kbRect(st, r, k) { const H = st.H || 1000, row = MC_KEYS[r], kw = r === 2 ? 118 : 94, x0 = 500 - (row.length * kw) / 2; return [x0 + k * kw + 3, H - 330 + r * 105, kw - 6, 95]; },
   update(st, dt, pr, held, taps) {
@@ -10116,8 +10143,9 @@ defGame({
     const G = this.geo(st), P = st.P;
     for (const t of taps) {
       const s = t.seat >= 0 ? t.seat : pzViewSeat(st), S = st.ps[s]; if (!S || st.players[s].bot) continue;
+      if (S.zoom && S.sel >= 0) { const w = this.wordAt(st, S.sel, S.d) || this.wordAt(st, S.sel, 1 - S.d); if (w && wzTap(st, S, P, w, t)) return; }
       const cx = Math.floor((t.x - G.x0) / G.cs), cy = Math.floor((t.y - G.y0) / G.cs);
-      if (cx >= 0 && cy >= 0 && cx < P.W && cy < P.H && P.G[cy * P.W + cx]) { const i = cy * P.W + cx; if (S.sel === i) S.d = 1 - S.d; else { S.sel = i; if (!this.wordAt(st, i, S.d)) S.d = 1 - S.d; } fx('tap'); return; }
+      if (cx >= 0 && cy >= 0 && cx < P.W && cy < P.H && P.G[cy * P.W + cx]) { const i = cy * P.W + cx; if (S.sel === i) S.d = 1 - S.d; else { S.sel = i; if (!this.wordAt(st, i, S.d)) S.d = 1 - S.d; } S.zoom = 1; fx('tap'); return; }
       for (let r = 0; r < 3; r++) for (let k = 0; k < MC_KEYS[r].length; k++) { const [x, y, w, h] = this.kbRect(st, r, k); if (t.x > x && t.x < x + w && t.y > y && t.y < y + h) { this.type(st, s, MC_KEYS[r][k]); return; } }
     }
   },
@@ -10135,6 +10163,7 @@ defGame({
     }
     const cy = G.y0 + P.H * cs + 20; c.fillStyle = '#00695c'; rr(c, 30, cy, 940, 110, 24); c.fill(); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle';
     if (cur) { c.font = `900 30px ${FONT}`; c.fillText(cur.n + (cur.d ? ' ↓ ' : ' → ') + cur.clue, 500, cy + 42, 900); c.font = `800 24px ${FONT}`; c.fillText('(' + cur.w.length + ' lettres)', 500, cy + 82); } else { c.font = `800 28px ${FONT}`; c.fillText('Touche une case pour voir sa définition', 500, cy + 55); }
+    if (S.zoom && cur) wzDraw(c, st, S, P, cur, '#00695c');
     for (let r = 0; r < 3; r++) for (let k = 0; k < MC_KEYS[r].length; k++) { const [x, y, w, h] = this.kbRect(st, r, k); cBtn(c, { x, y, w, h, label: MC_KEYS[r][k], fs: 40, col: MC_KEYS[r][k] === '⌫' ? '#cfd6e0' : '#fff' }); }
   },
 });
@@ -10185,14 +10214,15 @@ defGame(Object.assign({}, GMAP.motscroises, {
     const G = this.geo(st), P = st.P;
     for (const t of taps) {
       const s = t.seat >= 0 ? t.seat : pzViewSeat(st), S = st.ps[s]; if (!S || st.players[s].bot) continue;
+      if (S.zoom && S.sel >= 0) { const w = this.wordAt(st, S.sel, S.d) || this.wordAt(st, S.sel, 1 - S.d); if (w && wzTap(st, S, P, w, t)) return; }
       const cx = Math.floor((t.x - G.x0) / G.cs), cy = Math.floor((t.y - G.y0) / G.cs);
       if (cx >= 0 && cy >= 0 && cx < P.W && cy < P.H) {
         const i = cy * P.W + cx;
         if (P.C[i]) { // case définition : on saute au début du mot (ou de l'autre mot si on touche à nouveau)
           const ws = P.words.filter((o) => o.ci === i); let w = ws[0]; if (ws.length > 1) { const lower = (t.y - G.y0) % G.cs > G.cs / 2; w = ws.find((o) => o.d === (lower ? 1 : 0)) || ws[0]; }
-          S.sel = w.y * P.W + w.x; S.d = w.d; fx('tap'); return;
+          S.sel = w.y * P.W + w.x; S.d = w.d; S.zoom = 1; fx('tap'); return;
         }
-        if (P.G[i]) { if (S.sel === i) S.d = 1 - S.d; else { S.sel = i; if (!this.wordAt(st, i, S.d)) S.d = 1 - S.d; } fx('tap'); return; }
+        if (P.G[i]) { if (S.sel === i) S.d = 1 - S.d; else { S.sel = i; if (!this.wordAt(st, i, S.d)) S.d = 1 - S.d; } S.zoom = 1; fx('tap'); return; }
       }
       for (let r = 0; r < 3; r++) for (let k = 0; k < MC_KEYS[r].length; k++) { const [x, y, w, h] = this.kbRect(st, r, k); if (t.x > x && t.x < x + w && t.y > y && t.y < y + h) { this.type(st, s, MC_KEYS[r][k]); return; } }
     }
@@ -10233,6 +10263,7 @@ defGame(Object.assign({}, GMAP.motscroises, {
     for (let i = 0; i < P.W * P.H; i++) { if (!P.C[i]) continue; const x = G.x0 + (i % P.W) * cs, y = G.y0 + ((i / P.W) | 0) * cs, [cr, cd] = P.C[i], two = cr && cd; c.fillStyle = '#b33939'; if (cr) { const ay = two ? y + cs * 0.25 : y + cs / 2; c.beginPath(); c.moveTo(x + cs + 1, ay - 9); c.lineTo(x + cs + 14, ay); c.lineTo(x + cs + 1, ay + 9); c.fill(); } if (cd) { const ax = x + cs / 2; c.beginPath(); c.moveTo(ax - 9, y + cs + 1); c.lineTo(ax, y + cs + 14); c.lineTo(ax + 9, y + cs + 1); c.fill(); } }
     const cy = G.y0 + P.H * cs + 20; c.fillStyle = '#b33939'; rr(c, 30, cy, 940, 100, 24); c.fill(); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle';
     if (cur) { c.font = `900 32px ${FONT}`; c.fillText((cur.d ? '↓ ' : '→ ') + cur.clue + '  (' + cur.w.length + ' lettres)', 500, cy + 50, 900); } else { c.font = `800 28px ${FONT}`; c.fillText('Touche une définition pour commencer', 500, cy + 50); }
+    if (S.zoom && cur) wzDraw(c, st, S, P, cur, '#b33939');
     for (let r = 0; r < 3; r++) for (let k = 0; k < MC_KEYS[r].length; k++) { const [x, y, w, h] = this.kbRect(st, r, k); cBtn(c, { x, y, w, h, label: MC_KEYS[r][k], fs: 40, col: MC_KEYS[r][k] === '⌫' ? '#e8d5bd' : '#fff' }); }
   },
 }));
@@ -10614,6 +10645,10 @@ defGame({
 
 // Penalties en tête de la rubrique Sports
 { const g = GMAP.tirsaubut; GAMES.splice(GAMES.indexOf(g), 1); GAMES.splice(GAMES.findIndex((x) => x.cat === 'sports'), 0, g); }
+
+/* ===== Classiques du mobile (1) ===== */
+
+/* ===== Classiques du mobile (2) ===== */
 
 'use strict';
 /* ===== Moteur audio : musiques générées et bruitages synthétisés ===== */
@@ -11068,6 +11103,7 @@ const CATS = [
   { id: 'adresse', n: 'Adresse & tir', e: '🏹', soon: [] },
   { id: 'physique', n: 'Physique', e: '🧱', soon: [] },
   { id: 'modernes', n: 'Modernes', e: '🚀', soon: [] },
+  { id: 'retro', n: 'Rétro', e: '👾', soon: [] },
   { id: 'duel', n: 'Face à face', e: '⚔️', soon: [] },
   { id: 'billes', n: 'Billes', e: '🔮', soon: [] },
 ];

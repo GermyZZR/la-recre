@@ -23,7 +23,7 @@ html = f'''<!DOCTYPE html>
 </body>
 </html>
 '''
-out = R / 'dist'; out.mkdir(exist_ok=True)
+out = R.parent  # le site est publié à la racine du dépôt
 (out / 'index.html').write_text(html)
 (out / 'app.js').write_text(qr + '\n;\n' + js)  # script externe : le site fonctionne avec une CSP script-src 'self'
 print('ok', len(html))
