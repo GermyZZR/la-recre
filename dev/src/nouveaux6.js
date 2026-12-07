@@ -376,7 +376,7 @@ defGame({
   id: 'bulles', name: 'Bubble Shooter', icon: '🔵', cat: 'adresse', min: 1, max: 4, target: 1, input: 'raw', layout: 'full', noCorners: true, fixedView: true,
   grad: ['#5ee7df', '#2a4a9a'],
   tag: 'Vise, fais rebondir, éclate !',
-  how: 'Pose le doigt et glisse pour viser, lâche pour tirer. La bulle rebondit sur les murs. 3 bulles de même couleur ou plus qui se touchent éclatent (10 points chacune), et toutes celles qui ne tiennent plus au plafond tombent (20 points chacune) ! Chacun tire à son tour. Tous les 8 tirs, le plafond descend. Quand les bulles atteignent la ligne rouge ou que tout est vidé, le meilleur score gagne.',
+  how: 'Pose le doigt n’importe où et glisse pour faire tourner la visée (plus ton doigt est loin du lanceur, plus le réglage est fin), lâche pour tirer. La bulle rebondit sur les murs. 3 bulles de même couleur ou plus qui se touchent éclatent (10 points chacune), et toutes celles qui ne tiennent plus au plafond tombent (20 points chacune) ! Chacun tire à son tour. Tous les 8 tirs, le plafond descend. Quand les bulles atteignent la ligne rouge ou que tout est vidé, le meilleur score gagne.',
   init(st) { st.H = stretchH(16, 2.0); },
   round(st) {
     const n = st.players.length; st.r = Math.min(1000 / (BS_W * 2 + 1) * 0.98, ((st.H || 1000) - 330) / (13 * 1.732)); st.rows = 9; st.turn = st.round % n; st.shots = 0; st.drop = 0; st.fly = null; st.fall = []; st.pops = []; st.aim = null; st._bt = 1.2;
@@ -433,8 +433,11 @@ defGame({
     if (cur.bot) { if ((st._bt -= dt) <= 0) this.shoot(st, this.botAim(st, cur.bot)); return; }
     for (const ev of raw || []) {
       if (ev.seat >= 0 && ev.seat !== cur.seat) continue; if (ev.ty === 'kd') { continue; }
-      if (ev.ty === 'd' || ev.ty === 'm') { if (ev.y < gy + 40) st.aim = Math.atan2(Math.min(ev.y, gy - 20) - gy, ev.x - gx); }
-      if (ev.ty === 'u' && st.aim !== null) { this.shoot(st, st.aim); break; }
+      /* visée relative et amortie : le geste fait tourner la visée, d'autant plus finement qu'on est loin du lanceur */
+      const fa = Math.atan2(ev.y - gy, ev.x - gx), fd = Math.max(60, dist(ev.x, ev.y, gx, gy));
+      if (ev.ty === 'd') { if (st.aim === null || st.aim === undefined) st.aim = st.lastAim !== undefined ? st.lastAim : -Math.PI / 2; st.fa = fa; continue; }
+      if (ev.ty === 'm' && st.fa !== undefined && st.aim !== null) { st.aim = clamp(st.aim + angDiff(fa, st.fa) * clamp(fd / 600, 0.15, 1), -Math.PI + 0.12, -0.12); st.fa = fa; }
+      if (ev.ty === 'u' && st.aim !== null && st.aim !== undefined) { st.lastAim = st.aim; st.fa = undefined; this.shoot(st, st.aim); break; }
     }
   },
   draw(c, st) {
