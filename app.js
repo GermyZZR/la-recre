@@ -7113,6 +7113,16 @@ defGame({
 /* table de référence 1000 × 1750, mise à l'échelle de l'écran ; le centre du plateau est à x = 465 (couloir du lanceur à droite) */
 const FP = { lx: 300, rx: 630, y: 1560, L: 140, H: 1750, cx: 465 };
 const FP_BUMP = [[360, 560, 50], [570, 560, 50], [465, 725, 50]];
+/* rampes : entrée (capteur) puis trajet surélevé, sortie dans le couloir opposé au-dessus d'un flipper */
+const FP_RAMP = [
+  { e: [228, 652], pts: [[228, 652], [205, 380], [330, 190], [600, 175], [785, 330], [832, 700], [832, 1100], [815, 1395]], out: [-6, 5], col: '#4dd2ff' },
+  { e: [702, 652], pts: [[702, 652], [725, 380], [600, 190], [330, 175], [145, 330], [98, 700], [98, 1100], [115, 1395]], out: [6, 5], col: '#ff7a2e' },
+];
+function fpPath(pts, t) { /* Catmull-Rom le long des points */
+  const n = pts.length - 1, f = clamp(t, 0, 0.9999) * n, i = Math.floor(f), u = f - i, P = (k) => pts[clamp(k, 0, n)];
+  const [p0, p1, p2, p3] = [P(i - 1), P(i), P(i + 1), P(i + 2)], q = (a, b, c, d) => 0.5 * (2 * b + (-a + c) * u + (2 * a - 5 * b + 4 * c - d) * u * u + (-a + 3 * b - 3 * c + d) * u * u * u);
+  return [q(p0[0], p1[0], p2[0], p3[0]), q(p0[1], p1[1], p2[1], p3[1])];
+}
 const FP_ROLL = [350, 465, 580], FP_ROLL_L = ['R', 'É', 'C'];
 const FP_DROP = [[112, 770], [112, 850], [112, 930]], FP_STAND = [[818, 800], [818, 900]], FP_SAUCER = [465, 965];
 function fpRail(c, pts, w, col) { /* rail chromé ou guide en plastique */
@@ -7133,7 +7143,7 @@ defGame({
   id: 'flipper', name: 'Flipper', icon: '🕹️', cat: 'physique', min: 1, max: 4, target: 1, input: 'raw', layout: 'full', fixedView: true, noCorners: true,
   grad: ['#8e2de2', '#4a00e0'],
   tag: 'Fais monter le score',
-  how: 'Touche la moitié gauche de l’écran pour le flipper gauche, la moitié droite pour le droit (ou les deux en même temps). Le lanceur envoie la bille tout seul. Champignons 100, élastiques 50, cibles 200 à 300, trou central 1000. Passe dans les 3 couloirs du haut (R-É-C) pour augmenter le multiplicateur (jusqu’à ×5), abats les 3 cibles de gauche pour un bonus. Bille sauvée si tu la perds dans les 6 premières secondes. 3 billes chacun, à tour de rôle : le meilleur score gagne.',
+  how: 'Touche la moitié gauche de l’écran pour le flipper gauche, la moitié droite pour le droit (ou les deux en même temps). Le lanceur envoie la bille tout seul. Champignons 100, élastiques 50, cibles 200 à 300, trou central 1000. Passe dans les 3 couloirs du haut (R-É-C) pour augmenter le multiplicateur (jusqu’à ×5), abats les 3 cibles de gauche pour un bonus. Les champignons et les élastiques te renvoient la bille plus vite. Monte les 2 rampes (750 points, et plus si tu les enchaînes) et touche la soucoupe qui se promène (500). Bille sauvée si tu la perds dans les 6 premières secondes. 3 billes chacun, à tour de rôle : le meilleur score gagne.',
   init(st) { st.H = stretchH(16, 2.2); },
   view(st) { const H = st.H || 1000, top = H > 1400 ? 250 : 150, k = Math.min(1, (H - top - 8) / FP.H); return { k, ox: (1000 - 1000 * k) / 2, oy: H - FP.H * k - 8, top }; },
   round(st) {
@@ -7158,7 +7168,18 @@ defGame({
     const mkF = (x, side) => { const f = MT.Bodies.rectangle(x + side * FP.L / 2, FP.y, FP.L, 28, { density: 0.02, chamfer: { radius: 13 }, restitution: 0.2, friction: 0.1 }); const pin = MT.Constraint.create({ pointA: { x, y: FP.y }, bodyB: f, pointB: { x: -side * FP.L / 2, y: 0 }, stiffness: 1, length: 0 }); W.push(f, pin); return f; };
     st._fl = mkF(FP.lx, 1); st._fr = mkF(FP.rx, -1);
     MT.Composite.add(e.world, W);
-    st._evs = []; MT.Events.on(e, 'collisionStart', (ev) => { for (const pr2 of ev.pairs) for (const b of [pr2.bodyA, pr2.bodyB]) if (b.plugin && b.plugin.ev) st._evs.push(b.plugin); });
+    FP_RAMP.forEach((r, i) => { const b = MT.Bodies.rectangle(r.e[0], r.e[1], 100, 44, { isStatic: true, isSensor: true }); b.plugin = { ev: 'ramp', i }; MT.Composite.add(e.world, b); });
+    st._ufo = MT.Bodies.rectangle(465, 862, 110, 34, { isStatic: true, chamfer: { radius: 16 }, restitution: 0.9 }); st._ufo.plugin = { ev: 'ufo' }; MT.Composite.add(e.world, st._ufo);
+    st.ramp = null; st.rc = 0; st.rcT = 0; st.ufo = [465, 862, 0]; st.spin = [0, 0];
+    st._evs = []; MT.Events.on(e, 'collisionStart', (ev) => { for (const pr2 of ev.pairs) for (const b of [pr2.bodyA, pr2.bodyB]) if (b.plugin && b.plugin.ev) {
+      const ball = b === pr2.bodyA ? pr2.bodyB : pr2.bodyA; if (ball !== st._ball) continue;
+      const P = ball.position, V = ball.velocity, pl = b.plugin;
+      if (pl.ev === 'bump') { /* champignon actif : éjecte la bille à grande vitesse */ const [x, y] = FP_BUMP[pl.i], d = Math.hypot(P.x - x, P.y - y) || 1; MT.Body.setVelocity(ball, { x: ((P.x - x) / d) * 24, y: ((P.y - y) / d) * 24 }); }
+      else if (pl.ev === 'sling') { /* élastique actif : coup de fouet vers le centre */ const nx = pl.i ? -0.92 : 0.92, ny = -0.39, vn = V.x * nx + V.y * ny; if (vn < 1) MT.Body.setVelocity(ball, { x: V.x + nx * (21 - vn), y: V.y + ny * (21 - vn) }); }
+      else if (pl.ev === 'ufo') { const d = Math.hypot(P.x - b.position.x, P.y - b.position.y) || 1; MT.Body.setVelocity(ball, { x: ((P.x - b.position.x) / d) * 17, y: ((P.y - b.position.y) / d) * 17 }); }
+      else if (pl.ev === 'ramp') { if (V.y > -3 || st.ramp) continue; }
+      st._evs.push(pl);
+    } });
     this.newBall(st);
   },
   newBall(st) { if (st._ball) MT.Composite.remove(st._w.world, st._ball); st._ball = MT.Bodies.circle(900, 1650, 18, { restitution: 0.45, friction: 0.005, frictionAir: 0.0015, density: 0.002 }); MT.Composite.add(st._w.world, st._ball); st.plunge = 0.001; st.save = 0; st.sauc = 0; st.bt2 = 0; },
@@ -7190,8 +7211,14 @@ defGame({
     /* trou central : garde la bille puis la recrache */
     if (st.sauc > 0) { st.sauc -= dt; MT.Body.setPosition(B, { x: FP_SAUCER[0], y: FP_SAUCER[1] }); MT.Body.setVelocity(B, { x: 0, y: 0 }); if (st.sauc <= 0) { MT.Body.setVelocity(B, { x: rnd(-7, 7), y: -16 }); st.sauc = -0.6; fx('knock'); } }
     else { if (st.sauc < 0) st.sauc = Math.min(0, st.sauc + dt); if (!st.sauc && !st.plunge && dist(B.position.x, B.position.y, FP_SAUCER[0], FP_SAUCER[1]) < 24 && B.speed < 16) { st.sauc = 1.2; this.gain(st, 1000 * st.mult, FP_SAUCER[0], FP_SAUCER[1] - 40); fx('goal'); } }
+    { const T = st.time || 0, ux = 465 + Math.sin(T * 1.1) * 150; MT.Body.setPosition(st._ufo, { x: ux, y: 862 }); st.ufo = [ux, 862, Math.max(0, st.ufo[2] - dt)]; }
+    st.spin = st.spin.map((v) => v * Math.exp(-1.5 * dt)); st.rcT = Math.max(0, st.rcT - dt); if (!st.rcT) st.rc = 0;
+    if (st.ramp) { /* la bille roule sur la rampe, au-dessus du plateau */
+      const r = FP_RAMP[st.ramp.i]; st.ramp.t += dt / 1.25; const [x, y] = fpPath(r.pts, st.ramp.t); MT.Body.setPosition(B, { x, y }); MT.Body.setVelocity(B, { x: 0, y: 0 });
+      if (st.ramp.t >= 1) { B.collisionFilter.mask = -1; MT.Body.setVelocity(B, { x: r.out[0], y: r.out[1] }); st.ramp = null; fx('swish'); }
+    }
     for (let i = 0; i < 3; i++) { this.flip(st, st._fl, 1, L); this.flip(st, st._fr, -1, R); MT.Engine.update(st._w, Math.min(dt, 1 / 30) * 1000 / 3); }
-    { /* bille coincée (elle ne bouge plus de 6 px en 1 s) : petite pichenette vers le centre */ const q = B.position, a0 = st._anc; if (st.plunge || st.sauc > 0 || st.L || st.R || !a0 || dist(q.x, q.y, a0.x, a0.y) > 6) st._anc = { x: q.x, y: q.y, t: 0 }; else if ((a0.t += dt) > 1) { MT.Body.setVelocity(B, { x: Math.sign(FP.cx - q.x) * 4, y: -3 }); st._anc = null; } }
+    { /* bille coincée (elle ne bouge plus de 6 px en 1 s) : petite pichenette vers le centre */ const q = B.position, a0 = st._anc; if (st.plunge || st.ramp || st.sauc > 0 || st.L || st.R || !a0 || dist(q.x, q.y, a0.x, a0.y) > 6) st._anc = { x: q.x, y: q.y, t: 0 }; else if ((a0.t += dt) > 1) { MT.Body.setVelocity(B, { x: Math.sign(FP.cx - q.x) * 4, y: -3 }); st._anc = null; } }
     if (B.speed > 32) MT.Body.setVelocity(B, { x: (B.velocity.x * 32) / B.speed, y: (B.velocity.y * 32) / B.speed });
     /* événements de jeu */
     for (const ev of st._evs.splice(0)) {
@@ -7201,6 +7228,8 @@ defGame({
         if (st.roll.every((v) => v)) { st.mult = Math.min(5, st.mult + 1); st.roll = [0, 0, 0]; st.fb = { lab: 'R-É-C ! Multiplicateur ×' + st.mult, t: 1.8 }; fx('big'); } }
       else if (ev.ev === 'drop' && !st.drop[ev.i]) { st.drop[ev.i] = 1; MT.Composite.remove(st._w.world, st._drop[ev.i]); const [x, y] = FP_DROP[ev.i]; this.gain(st, 300, x + 60, y); fx('hit');
         if (st.drop.every((v) => v)) { this.gain(st, 1500 * st.mult, 250, 850, 'Cibles ! +' + 1500 * st.mult); st.dropT = 1.5; fx('goal'); } }
+      else if (ev.ev === 'ramp' && !st.ramp) { st.ramp = { i: ev.i, t: 0 }; B.collisionFilter.mask = 0; st.spin[ev.i] = 30; st.rc++; st.rcT = 5; const v = 750 * st.mult * st.rc; const [ex, ey] = FP_RAMP[ev.i].e; this.gain(st, v, ex, ey - 70, (st.rc > 1 ? 'COMBO ×' + st.rc + ' ' : 'RAMPE ') + '+' + v); st.fb = { lab: st.rc > 1 ? 'COMBO RAMPES ×' + st.rc + ' !' : 'RAMPE !', t: 1.2 }; fx(st.rc > 1 ? 'big' : 'goal'); }
+      else if (ev.ev === 'ufo') { st.ufo[2] = 0.35; this.gain(st, 500 * st.mult, st.ufo[0], 800); fx('whistle'); }
       else if (ev.ev === 'stand') { st.stand[ev.i] = 0.4; const [x, y] = FP_STAND[ev.i]; this.gain(st, 200, x - 60, y); fx('hit'); }
     }
     if (st.dropT > 0) { st.dropT -= dt; if (st.dropT <= 0) { st.drop = st.drop.map(() => 0); for (const b of st._drop) MT.Composite.add(st._w.world, b); } }
@@ -7271,15 +7300,34 @@ defGame({
       const g = c.createRadialGradient(x - r * 0.3, y - r * 0.35, 3, x, y, r * 0.78); g.addColorStop(0, '#fff'); g.addColorStop(0.3, f ? '#fff6b0' : ['#ff4fa3', '#4dd2ff', '#ffd23f'][i]); g.addColorStop(1, ['#8a0f4d', '#0f5a8a', '#a66a00'][i]); c.fillStyle = g; c.beginPath(); c.arc(x, y, r * 0.74, 0, TAU); c.fill();
       c.save(); c.translate(x, y); c.rotate(T * 0.6 + i); c.fillStyle = 'rgba(255,255,255,.85)'; c.beginPath(); for (let k = 0; k < 10; k++) { const q = k % 2 ? r * 0.14 : r * 0.34, a = (k * Math.PI) / 5; c.lineTo(Math.cos(a) * q, Math.sin(a) * q); } c.closePath(); c.fill(); c.restore();
       c.font = `900 18px ${FONT}`; c.fillStyle = '#fff'; c.fillText('100', x, y + r * 0.5); });
+    /* soucoupe qui se promène */
+    if (st.ufo) { const [x, y, f] = st.ufo, T2 = st.time || 0; c.fillStyle = 'rgba(0,0,0,.4)'; c.beginPath(); c.ellipse(x + 8, y + 16, 58, 16, 0, 0, TAU); c.fill();
+      c.save(); c.shadowColor = f ? '#fff' : '#7CFFB2'; c.shadowBlur = f ? 30 : 14; c.fillStyle = 'rgba(170,240,255,.85)'; c.beginPath(); c.ellipse(x, y - 8, 26, 22, 0, Math.PI, 0); c.fill(); c.restore();
+      emoji(c, '👽', x, y - 16, 24, 0);
+      const g = c.createLinearGradient(0, y - 12, 0, y + 16); g.addColorStop(0, f ? '#fff' : '#e8ecf4'); g.addColorStop(1, '#6b7486'); c.fillStyle = g; c.beginPath(); c.ellipse(x, y + 2, 56, 16, 0, 0, TAU); c.fill(); c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 2; c.stroke();
+      for (let k = 0; k < 7; k++) { c.fillStyle = (k + Math.floor(T2 * 10)) % 3 ? '#7CFFB2' : '#ffd84a'; c.beginPath(); c.arc(x - 42 + k * 14, y + 6, 3.5, 0, TAU); c.fill(); }
+      c.font = `900 15px ${FONT}`; c.fillStyle = '#fff'; c.fillText('500', x, y + 30); }
+    /* entrées de rampe (portillon qui tourne) */
+    FP_RAMP.forEach((r, i) => { const [x, y] = r.e, T2 = st.time || 0; c.fillStyle = 'rgba(0,0,0,.45)'; c.beginPath(); c.moveTo(x - 46, y + 22); c.lineTo(x - 34, y - 26); c.lineTo(x + 34, y - 26); c.lineTo(x + 46, y + 22); c.closePath(); c.fill();
+      fpLamp(c, x, y + 52, 14, r.col, st.ramp ? st.ramp.i === i : Math.floor(T2 * 3 + i) % 2, 'arrow');
+      const sa = (st.spinA = st.spinA || [0, 0]); sa[i] += st.spin[i] * 0.016; const h = Math.abs(Math.cos(sa[i])) * 14; c.fillStyle = '#c8ced8'; rr(c, x - 30, y - 6 - h / 2, 60, Math.max(3, h), 2); c.fill(); fpPost(c, x - 38, y - 6, 5); fpPost(c, x + 38, y - 6, 5); });
     /* lanceur */
     { const pl = st.plunge > 0 ? Math.min(1, st.plunge / 0.9) * 30 : 0, x = 900, y0 = 1672 + pl; c.strokeStyle = '#c8ced8'; c.lineWidth = 4; c.beginPath(); for (let k = 0; k <= 14; k++) { const yy = y0 + (k / 14) * (1740 - y0); c.lineTo(x + (k % 2 ? 14 : -14), yy); } c.stroke(); c.fillStyle = '#ff3b3b'; rr(c, x - 22, y0 - 10, 44, 18, 8); c.fill(); }
     /* flippers */
     for (const [i, f] of (st.fls || []).entries()) { c.save(); c.translate(f[0] + 4, f[1] + 8); c.rotate(f[2]); c.fillStyle = 'rgba(0,0,0,.45)'; rr(c, -FP.L / 2, -14, FP.L, 28, 14); c.fill(); c.restore();
       c.save(); c.translate(f[0], f[1]); c.rotate(f[2]); const side = i ? -1 : 1; c.fillStyle = '#d91e5b'; rr(c, -FP.L / 2 - 3, -17, FP.L + 6, 34, 17); c.fill(); const g = c.createLinearGradient(0, -14, 0, 14); g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#c9cfda'); c.fillStyle = g; rr(c, -FP.L / 2 + 2, -11, FP.L - 4, 22, 11); c.fill();
         c.fillStyle = '#d91e5b'; c.font = `900 14px ${FONT}`; c.fillText('RÉCRÉ', side * 6, 1); const px = -side * (FP.L / 2 - 14); c.fillStyle = '#9aa4b4'; c.beginPath(); c.arc(px, 0, 9, 0, TAU); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.arc(px - 2, -2, 3, 0, TAU); c.fill(); c.restore(); }
-    /* bille */
-    if (st.ball) { const [bx, by] = st.ball; st.trail.forEach(([x, y], k) => { c.fillStyle = `rgba(200,220,255,${(k / st.trail.length) * 0.18})`; c.beginPath(); c.arc(x, y, 18 * (k / st.trail.length), 0, TAU); c.fill(); });
+    /* bille (au sol) */
+    if (st.ball && !st.ramp) { const [bx, by] = st.ball; st.trail.forEach(([x, y], k) => { c.fillStyle = `rgba(200,220,255,${(k / st.trail.length) * 0.18})`; c.beginPath(); c.arc(x, y, 18 * (k / st.trail.length), 0, TAU); c.fill(); });
       c.fillStyle = 'rgba(0,0,0,.4)'; c.beginPath(); c.ellipse(bx + 6, by + 9, 18, 15, 0, 0, TAU); c.fill(); const g = c.createRadialGradient(bx - 6, by - 7, 1, bx, by, 19); g.addColorStop(0, '#ffffff'); g.addColorStop(0.3, '#d4dbe3'); g.addColorStop(0.75, '#6b7682'); g.addColorStop(1, '#2a3038'); c.fillStyle = g; c.beginPath(); c.arc(bx, by, 18, 0, TAU); c.fill(); c.fillStyle = 'rgba(120,80,255,.35)'; c.beginPath(); c.ellipse(bx + 4, by + 8, 9, 4, 0.3, 0, TAU); c.fill(); }
+    /* rampes en plastique transparent, par-dessus le plateau */
+    FP_RAMP.forEach((r, i) => { const N = 60, pts = []; for (let k = 0; k <= N; k++) pts.push(fpPath(r.pts, k / N));
+      const side = (o) => pts.map(([x, y], k) => { const [x2, y2] = pts[Math.min(N, k + 1)], [x1, y1] = pts[Math.max(0, k - 1)], dx = x2 - x1, dy = y2 - y1, d = Math.hypot(dx, dy) || 1; return [x - (dy / d) * o, y + (dx / d) * o]; });
+      const A = side(26), Bs = side(-26); c.fillStyle = 'rgba(0,0,0,.18)'; c.beginPath(); A.forEach(([x, y], k) => (k ? c.lineTo(x + 10, y + 16) : c.moveTo(x + 10, y + 16))); Bs.reverse().forEach(([x, y]) => c.lineTo(x + 10, y + 16)); c.closePath(); c.fill(); Bs.reverse();
+      c.fillStyle = i ? 'rgba(255,140,60,.16)' : 'rgba(80,200,255,.16)'; c.beginPath(); A.forEach(([x, y], k) => (k ? c.lineTo(x, y) : c.moveTo(x, y))); Bs.slice().reverse().forEach(([x, y]) => c.lineTo(x, y)); c.closePath(); c.fill();
+      for (const S of [A, Bs]) fpRail(c, S, 7, i ? '#ffb27a' : '#9fe6ff');
+      for (let k = 6; k < N; k += 6) { const [x, y] = pts[k], [x2, y2] = pts[k + 1]; c.save(); c.translate(x, y); c.rotate(Math.atan2(y2 - y, x2 - x)); c.fillStyle = `rgba(255,255,255,${0.15 + 0.5 * ((Math.floor((st.time || 0) * 12) - k / 6) % 5 === 0 ? 1 : 0)})`; c.beginPath(); c.moveTo(8, 0); c.lineTo(-6, -9); c.lineTo(-6, 9); c.closePath(); c.fill(); c.restore(); } });
+    if (st.ball && st.ramp) { const [bx, by] = st.ball; c.fillStyle = 'rgba(0,0,0,.35)'; c.beginPath(); c.ellipse(bx + 14, by + 22, 20, 16, 0, 0, TAU); c.fill(); const g = c.createRadialGradient(bx - 7, by - 8, 1, bx, by, 22); g.addColorStop(0, '#fff'); g.addColorStop(0.3, '#d4dbe3'); g.addColorStop(0.75, '#6b7682'); g.addColorStop(1, '#2a3038'); c.fillStyle = g; c.beginPath(); c.arc(bx, by, 21, 0, TAU); c.fill(); }
     /* tablier */
     { c.fillStyle = '#2a2f3a'; c.beginPath(); c.moveTo(59, 1745); c.lineTo(59, 1640); c.lineTo(FP.lx - 10, FP.y + 60); c.lineTo(FP.rx + 10, FP.y + 60); c.lineTo(860, 1640); c.lineTo(860, 1745); c.closePath(); c.fill(); const g = c.createLinearGradient(0, 1600, 0, 1745); g.addColorStop(0, 'rgba(255,255,255,.18)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fill();
       const p = st.players[st.turn]; c.font = `900 24px ${FONT}`; c.fillStyle = '#ffd84a'; c.fillText('BILLE ' + (Math.floor(st.balls / st.order.length) + 1) + ' / 3', FP.cx, 1690); c.font = `800 18px ${FONT}`; c.fillStyle = 'rgba(255,255,255,.6)'; c.fillText('◀ gauche   ·   droite ▶', FP.cx, 1722); }
