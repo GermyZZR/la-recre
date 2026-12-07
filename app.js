@@ -7143,7 +7143,7 @@ defGame({
   id: 'flipper', name: 'Flipper', icon: '🕹️', cat: 'physique', min: 1, max: 4, target: 1, input: 'raw', layout: 'full', fixedView: true, noCorners: true,
   grad: ['#8e2de2', '#4a00e0'],
   tag: 'Fais monter le score',
-  how: 'Touche la moitié gauche de l’écran pour le flipper gauche, la moitié droite pour le droit (ou les deux en même temps). Le lanceur envoie la bille tout seul. Champignons 100, élastiques 50, cibles 200 à 300, trou central 1000. Passe dans les 3 couloirs du haut (R-É-C) pour augmenter le multiplicateur (jusqu’à ×5), abats les 3 cibles de gauche pour un bonus. Les champignons et les élastiques te renvoient la bille plus vite. Monte les 2 rampes (750 points, et plus si tu les enchaînes) et touche la soucoupe qui se promène (500). Bille sauvée si tu la perds dans les 6 premières secondes. 3 billes chacun, à tour de rôle : le meilleur score gagne.',
+  how: 'Touche la moitié gauche de l’écran pour le flipper gauche, la moitié droite pour le droit (ou les deux en même temps). Le lanceur envoie la bille tout seul. Champignons 100, élastiques 50, cibles 200 à 300, trou central 1000. Passe dans les 3 couloirs du haut (R-É-C) pour augmenter le multiplicateur (jusqu’à ×5), abats les 3 cibles de gauche pour un bonus. Les champignons et les élastiques te renvoient la bille plus vite. Monte les 2 rampes (750 points, et plus si tu les enchaînes) et touche la soucoupe qui se promène (500). Attention aux couloirs de perte tout à gauche et tout à droite ! Si la bille retombe dans le couloir du lanceur, elle est relancée. Bille sauvée si tu la perds dans les 6 premières secondes. 3 billes chacun, à tour de rôle : le meilleur score gagne.',
   init(st) { st.H = stretchH(16, 2.2); },
   view(st) { const H = st.H || 1000, top = H > 1400 ? 250 : 150, k = Math.min(1, (H - top - 8) / FP.H); return { k, ox: (1000 - 1000 * k) / 2, oy: H - FP.H * k - 8, top }; },
   round(st) {
@@ -7153,11 +7153,13 @@ defGame({
     const wall = (x1, y1, x2, y2, opt) => { const L = Math.hypot(x2 - x1, y2 - y1); const b = MT.Bodies.rectangle((x1 + x2) / 2, (y1 + y2) / 2, L + 6, 22, Object.assign({ isStatic: true, angle: Math.atan2(y2 - y1, x2 - x1), restitution: 0.35, friction: 0.01 }, opt || {})); W.push(b); return b; };
     /* arche du haut (centre 500,470 r 430) + murs */
     let pa = null; for (let k = 0; k <= 18; k++) { const a = Math.PI + (k / 18) * Math.PI, p = [500 + Math.cos(a) * 441, 470 + Math.sin(a) * 441]; if (pa) wall(pa[0], pa[1], p[0], p[1]); pa = p; }
-    wall(59, 470, 59, 1390); wall(941, 470, 941, 1745); wall(860, 600, 860, 1745);
-    wall(59, 1390, FP.lx - 6, FP.y - 8); wall(860, 1390, FP.rx + 6, FP.y - 8);
+    wall(59, 470, 59, 1745); wall(941, 470, 941, 1745); wall(860, 600, 860, 1745);
+    /* couloirs de perte (outlanes) : entre le mur et le séparateur ; couloirs de retour (inlanes) vers les flippers */
+    wall(120, 1235, 120, 1345); wall(800, 1235, 800, 1345); for (const x of [120, 800]) MT.Composite.add(e.world, MT.Bodies.circle(x, 1232, 11, { isStatic: true, restitution: 0.6 }));
+    wall(120, 1345, FP.lx - 6, FP.y - 8); wall(800, 1345, FP.rx + 6, FP.y - 8);
     /* élastiques (slingshots) */
-    const s1 = wall(150, 1170, 245, 1395, { restitution: 1.35 }), s2 = wall(780, 1170, 685, 1395, { restitution: 1.35 }); s1.plugin = { ev: 'sling', i: 0 }; s2.plugin = { ev: 'sling', i: 1 };
-    wall(150, 1170, 150, 1330); wall(150, 1330, 245, 1395); wall(780, 1170, 780, 1330); wall(780, 1330, 685, 1395);
+    const s1 = wall(182, 1170, 262, 1395, { restitution: 1.35 }), s2 = wall(740, 1170, 668, 1395, { restitution: 1.35 }); s1.plugin = { ev: 'sling', i: 0 }; s2.plugin = { ev: 'sling', i: 1 };
+    wall(182, 1170, 182, 1330); wall(182, 1330, 262, 1395); wall(740, 1170, 740, 1330); wall(740, 1330, 668, 1395);
     /* couloirs du haut */
     for (const x of [292, 408, 522, 638]) { const b = MT.Bodies.circle(x, 300, 11, { isStatic: true, restitution: 0.6 }); W.push(b); wall(x, 300, x, 370); }
     FP_ROLL.forEach((x, i) => { const b = MT.Bodies.rectangle(x, 345, 40, 30, { isStatic: true, isSensor: true }); b.plugin = { ev: 'roll', i }; W.push(b); });
@@ -7175,7 +7177,7 @@ defGame({
       const ball = b === pr2.bodyA ? pr2.bodyB : pr2.bodyA; if (ball !== st._ball) continue;
       const P = ball.position, V = ball.velocity, pl = b.plugin;
       if (pl.ev === 'bump') { /* champignon actif : éjecte la bille à grande vitesse */ const [x, y] = FP_BUMP[pl.i], d = Math.hypot(P.x - x, P.y - y) || 1; MT.Body.setVelocity(ball, { x: ((P.x - x) / d) * 24, y: ((P.y - y) / d) * 24 }); }
-      else if (pl.ev === 'sling') { /* élastique actif : coup de fouet vers le centre */ const nx = pl.i ? -0.92 : 0.92, ny = -0.39, vn = V.x * nx + V.y * ny; if (vn < 1) MT.Body.setVelocity(ball, { x: V.x + nx * (21 - vn), y: V.y + ny * (21 - vn) }); }
+      else if (pl.ev === 'sling') { /* élastique actif : coup de fouet vers le centre */ const nx = pl.i ? -0.94 : 0.94, ny = -0.34, vn = V.x * nx + V.y * ny; if (vn < 1) MT.Body.setVelocity(ball, { x: V.x + nx * (21 - vn), y: V.y + ny * (21 - vn) }); }
       else if (pl.ev === 'ufo') { const d = Math.hypot(P.x - b.position.x, P.y - b.position.y) || 1; MT.Body.setVelocity(ball, { x: ((P.x - b.position.x) / d) * 17, y: ((P.y - b.position.y) / d) * 17 }); }
       else if (pl.ev === 'ramp') { if (V.y > -3 || st.ramp) continue; }
       st._evs.push(pl);
@@ -7241,6 +7243,7 @@ defGame({
     if (st.phase !== 'play') return;
     st.save = Math.max(0, st.save - dt);
     st.bt2 += dt; if (st.bt2 > 90) MT.Body.setPosition(B, { x: FP.cx, y: 1760 }); /* une bille dure 90 s au plus */
+    if (!st.plunge && !st.ramp && B.position.x > 862 && B.position.y > 1580 && B.velocity.y > 0.5) { st.plunge = 0.001; st.fb = { lab: 'Relance !', t: 1 }; return; } /* retour dans le couloir du lanceur : pas de perte */
     if (B.position.y > 1740 || B.position.x < 0 || B.position.x > 1000) {
       if (st.save > 0 && st.bt2 < 90) { st.fb = { lab: 'Bille sauvée !', t: 1.4 }; fx('good'); this.newBall(st); return; }
       st.balls++; fx('fall'); const total = 3 * st.order.length;
@@ -7274,13 +7277,15 @@ defGame({
     c.restore();
     /* arche et rails */
     c.beginPath(); c.arc(500, 470, 441, Math.PI, 0); c.lineWidth = 16; c.strokeStyle = 'rgba(0,0,0,.4)'; c.stroke(); c.lineWidth = 12; c.strokeStyle = '#b8c0cc'; c.stroke(); c.lineWidth = 4; c.strokeStyle = 'rgba(255,255,255,.8)'; c.stroke();
-    fpRail(c, [[59, 470], [59, 1390], [FP.lx - 6, FP.y - 8]], 12); fpRail(c, [[941, 470], [941, 1745]], 12); fpRail(c, [[860, 1745], [860, 600]], 12); fpRail(c, [[860, 1390], [FP.rx + 6, FP.y - 8]], 12);
+    for (const [x, xo] of [[89, 59], [830, 860]]) { c.fillStyle = 'rgba(255,40,40,.12)'; c.fillRect(Math.min(x, xo) + (x < 400 ? 0 : -30) , 1240, 60, 420); fpLamp(c, x + (x < 400 ? 0 : 0), 1420, 11, '#ff3b3b', st.save > 0); c.save(); c.translate(x, 1530); c.rotate(-Math.PI / 2); c.font = `900 18px ${FONT}`; c.fillStyle = 'rgba(255,120,120,.7)'; c.fillText('PERTE', 0, 0); c.restore(); }
+    fpRail(c, [[59, 470], [59, 1745]], 12); fpRail(c, [[941, 470], [941, 1745]], 12); fpRail(c, [[860, 1745], [860, 600]], 12);
+    fpRail(c, [[120, 1235], [120, 1345], [FP.lx - 6, FP.y - 8]], 11, '#ff4fa3'); fpRail(c, [[800, 1235], [800, 1345], [FP.rx + 6, FP.y - 8]], 11, '#ff7a2e'); fpPost(c, 120, 1232, 9); fpPost(c, 800, 1232, 9);
     fpRail(c, [[59, 700], [92, 720]], 8); fpRail(c, [[59, 990], [92, 970]], 8);
     /* couloirs du haut : poteaux */
     for (const x of [292, 408, 522, 638]) { fpRail(c, [[x, 300], [x, 370]], 10, '#ff4fa3'); fpPost(c, x, 300, 9); }
     FP_ROLL.forEach((x) => { c.strokeStyle = 'rgba(220,230,255,.6)'; c.lineWidth = 3; c.beginPath(); c.moveTo(x - 12, 330); c.lineTo(x, 356); c.lineTo(x + 12, 330); c.stroke(); });
     /* élastiques */
-    for (const [i, a, b, d] of [[0, [150, 1170], [245, 1395], [150, 1330]], [1, [780, 1170], [685, 1395], [780, 1330]]]) {
+    for (const [i, a, b, d] of [[0, [182, 1170], [262, 1395], [182, 1330]], [1, [740, 1170], [668, 1395], [740, 1330]]]) {
       c.fillStyle = i ? '#ff7a2e' : '#ff4fa3'; c.beginPath(); c.moveTo(...a); c.lineTo(...b); c.lineTo(...d); c.closePath(); c.fill(); c.fillStyle = 'rgba(255,255,255,.25)'; c.beginPath(); c.moveTo(a[0], a[1] + 30); c.lineTo(d[0] + (i ? -1 : 1) * 30, d[1] - 10); c.lineTo(d[0], d[1] - 40); c.closePath(); c.fill();
       const kick = st.sf[i] * 60, mx = (a[0] + b[0]) / 2 + (i ? -1 : 1) * kick, my = (a[1] + b[1]) / 2 - kick * 0.3;
       c.strokeStyle = '#111'; c.lineWidth = 15; c.beginPath(); c.moveTo(...a); c.quadraticCurveTo(mx, my, ...b); c.stroke(); c.strokeStyle = st.sf[i] ? '#fff' : '#e8e8e8'; c.lineWidth = 9; c.stroke();
