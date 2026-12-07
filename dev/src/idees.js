@@ -524,8 +524,8 @@ defGame({
   init(st) { st.duo = st.players.length === 2; st.H = stretchH(60, 2); },
   geo(st, s) {
     const H = st.H || 1000;
-    if (st.duo) { const top = s === 1; return { B: [500, top ? 110 : H - 110], n: [0, top ? 1 : -1], t: [top ? -1 : 1, 0], U: 330, wd: 150, nb: 7, sp: 88 }; }
-    const [bx, by] = anchorH(st, s, (st.H || 1000) > 1300 ? 0.1 : 0.17), d = dist(bx, by, 500, H / 2), n = [(500 - bx) / d, (H / 2 - by) / d];
+    if (st.duo) { const top = s === 1; return { B: [500, top ? 280 : H - 280], n: [0, top ? 1 : -1], t: [top ? -1 : 1, 0], U: 330, wd: 150, nb: 7, sp: 88 }; }
+    const [bx, by] = anchorH(st, s, (st.H || 1000) > 1300 ? 0.34 : 0.36), d = dist(bx, by, 500, H / 2), n = [(500 - bx) / d, (H / 2 - by) / d];
     return { B: [bx, by], n, t: [-n[1], n[0]], U: 110, wd: 128, nb: 5, sp: 56 };
   },
   pos(st, p) { const G = this.geo(st, p.seat); return [G.B[0] + G.t[0] * p.u, G.B[1] + G.t[1] * p.u]; },

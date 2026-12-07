@@ -7955,8 +7955,8 @@ defGame({
   init(st) { st.duo = st.players.length === 2; st.H = stretchH(60, 2); },
   geo(st, s) {
     const H = st.H || 1000;
-    if (st.duo) { const top = s === 1; return { B: [500, top ? 110 : H - 110], n: [0, top ? 1 : -1], t: [top ? -1 : 1, 0], U: 330, wd: 150, nb: 7, sp: 88 }; }
-    const [bx, by] = anchorH(st, s, (st.H || 1000) > 1300 ? 0.1 : 0.17), d = dist(bx, by, 500, H / 2), n = [(500 - bx) / d, (H / 2 - by) / d];
+    if (st.duo) { const top = s === 1; return { B: [500, top ? 280 : H - 280], n: [0, top ? 1 : -1], t: [top ? -1 : 1, 0], U: 330, wd: 150, nb: 7, sp: 88 }; }
+    const [bx, by] = anchorH(st, s, (st.H || 1000) > 1300 ? 0.34 : 0.36), d = dist(bx, by, 500, H / 2), n = [(500 - bx) / d, (H / 2 - by) / d];
     return { B: [bx, by], n, t: [-n[1], n[0]], U: 110, wd: 128, nb: 5, sp: 56 };
   },
   pos(st, p) { const G = this.geo(st, p.seat); return [G.B[0] + G.t[0] * p.u, G.B[1] + G.t[1] * p.u]; },
@@ -11948,83 +11948,136 @@ function ctCut(s, x1, y1, x2, y2) { /* coupe les cordes traversées par le geste
 }
 function ctPop(s, x, y) { if (s.inB && Math.hypot(x - s.c.x, y - s.c.y) < 110) { s.inB = 0; s.ev = 'pop'; return true; } return false; }
 function ctStar(c, x, y, r, a) { c.save(); c.translate(x, y); c.rotate(a); c.beginPath(); for (let k = 0; k < 10; k++) { const q = k % 2 ? r * 0.45 : r, an = -Math.PI / 2 + (k * Math.PI) / 5; c.lineTo(Math.cos(an) * q, Math.sin(an) * q); } c.closePath(); const g = c.createRadialGradient(-r * 0.2, -r * 0.3, 2, 0, 0, r); g.addColorStop(0, '#fff8c4'); g.addColorStop(0.5, '#ffd23f'); g.addColorStop(1, '#e08a00'); c.fillStyle = g; c.fill(); c.strokeStyle = '#a85d00'; c.lineWidth = 3; c.stroke(); c.restore(); }
+const CT_DT = 1 / 120;
+function ctGen() { /* niveau aléatoire, toujours faisable avec 3 étoiles : on joue une solution au hasard, puis on pose le petit monstre et les étoiles sur la trajectoire */
+  for (let tries = 0; tries < 300; tries++) {
+    const cx = rnd(260, 740), cy = rnd(380, 600), nR = pick([1, 1, 2, 2, 2, 3]), ropes = [];
+    for (let i = 0; i < nR; i++) { const ax = rnd(80, 920), ay = rnd(110, cy - 130), d = Math.hypot(cx - ax, cy - ay); if (d < 150 || d > 560) { i--; if (ropes.length > 20) break; continue; } ropes.push([Math.round(ax), Math.round(ay), Math.round(d + rnd(0, 35))]); }
+    const L = { ropes, candy: [cx, cy], stars: [], nom: [-9999, -9999], bubbles: [], pins: [] };
+    if (Math.random() < 0.3) L.bubbles.push([rnd(150, 850), rnd(cy + 220, 1220)]);
+    if (Math.random() < 0.4) L.pins.push([rnd(160, 840), rnd(cy + 80, 1050), rnd(160, 240)]);
+    /* une suite d'actions au hasard */
+    const acts = []; let t = rnd(0.2, 2.2); for (let i = 0; i < nR + L.pins.length; i++) { acts.push({ t, k: 'cut' }); t += rnd(0.25, 1.4); } if (L.bubbles.length) acts.push({ t: t + rnd(0.3, 2.5), k: 'pop', late: 1 });
+    const run = (L2, rec) => { const s = ctNew(L2), path = []; let ai = 0, tFree = 1e9; for (let f = 0; f < 120 * 8; f++) { const tt = f * CT_DT; while (ai < acts.length && tt >= acts[ai].t) { const a = acts[ai++]; if (a.k === 'pop') ctPop(s, s.c.x, s.c.y); else { const r = s.ropes.find((r) => r.on); if (r) { r.on = 0; r.brk = 0; } } } if (tFree > 1e8 && !s.ropes.some((r) => r.on)) tFree = tt; ctStep(s, CT_DT); if (rec && f % 2 === 0) path.push({ x: s.c.x, y: s.c.y, t: tt, free: tt >= tFree }); if (s.done || s.fail) break; } return { s, path }; };
+    const { path } = run(L, 1);
+    const ok = (q) => q.x > 130 && q.x < 870 && q.y > 210 && q.y < 1270 && Math.hypot(q.x - cx, q.y - cy) > 380 && L.ropes.concat(L.pins).every((a) => Math.hypot(q.x - a[0], q.y - a[1]) > 140);
+    const iFirst = path.findIndex((q) => Math.hypot(q.x - cx, q.y - cy) > 30); if (iFirst < 0) continue;
+    const cand = path.map((q, i) => i).filter((i) => i > iFirst + 20 && ok(path[i])); if (cand.length < 4) continue;
+    const iN = cand[Math.min(cand.length - 1, Math.floor(rnd(0.45, 1) * cand.length))];
+    L.nom = [Math.round(path[iN].x), Math.round(path[iN].y + 30)];
+    for (const f of [0.3, 0.55, 0.8]) { const q = path[Math.round(iFirst + (iN - iFirst) * f)]; L.stars.push([Math.round(q.x + rnd(-20, 20)), Math.round(q.y + rnd(-20, 20))]); }
+    if (L.stars.some((a, i) => Math.hypot(a[0] - L.nom[0], a[1] - L.nom[1]) < 130 || L.stars.some((b, j) => j < i && Math.hypot(a[0] - b[0], a[1] - b[1]) < 100))) continue;
+    const chk = run(L, 0).s; if (!chk.done || chk.got < 3) continue;
+    acts.length = 0; const idle = run(L, 0).s; if (idle.done) continue; /* sans rien faire, ça ne doit pas marcher */
+    L.bubbles = L.bubbles.map((b) => b.map(Math.round)); L.pins = L.pins.map((b) => b.map(Math.round)); L.candy = L.candy.map(Math.round);
+    return L;
+  }
+  return CT_LV[ri(0, CT_LV.length - 1)];
+}
+function ctMon(c, x, y, s, T) { /* petit monstre violet à poils, maison (ouvre la bouche, mâchouille, boude) */
+  const near = s.done || s.fail ? 0 : Math.max(0, 1 - Math.hypot(s.c.x - x, s.c.y - y) / 330), chew = s.done ? Math.sin(s.t * 13) : 0, sad = s.fail ? Math.min(1, s.t * 4) : 0;
+  const bob = Math.sin(T * 3) * 4 + (s.done ? Math.abs(chew) * 3 : 0), by = y + bob;
+  c.fillStyle = 'rgba(80,40,10,.35)'; c.beginPath(); c.ellipse(x, y + 66, 82, 18, 0, 0, TAU); c.fill();
+  c.fillStyle = '#fff0c9'; for (const sx of [-1, 1]) { c.beginPath(); c.moveTo(x + sx * 30, by - 56); c.quadraticCurveTo(x + sx * 52, by - 100, x + sx * 40, by - 104); c.quadraticCurveTo(x + sx * 34, by - 80, x + sx * 14, by - 62); c.closePath(); c.fill(); }
+  const g = c.createRadialGradient(x - 22, by - 30, 8, x, by, 82); g.addColorStop(0, '#c9a5ff'); g.addColorStop(0.6, '#9a63f0'); g.addColorStop(1, '#6a35c2'); c.fillStyle = g;
+  c.beginPath(); for (let k = 0; k <= 36; k++) { const a = (k / 36) * TAU, fur = k % 2 ? 66 : 72, sq = s.done ? 1 + Math.abs(chew) * 0.06 : 1; c.lineTo(x + Math.cos(a) * fur * sq, by + Math.sin(a) * fur * (0.92 / sq) + (Math.sin(a) > 0 ? 6 : 0)); } c.closePath(); c.fill();
+  c.fillStyle = 'rgba(255,255,255,.18)'; c.beginPath(); c.ellipse(x, by + 22, 40, 30, 0, 0, TAU); c.fill();
+  for (const sx of [-1, 1]) { c.fillStyle = '#6a35c2'; rr(c, x + sx * 34 - 9, by + 54, 18, 20, 8); c.fill(); }
+  /* yeux */
+  const lx = clamp((s.c.x - x) * 0.012, -5, 5), ly = clamp((s.c.y - y) * 0.012, -5, 5);
+  for (const sx of [-1, 1]) { const ex = x + sx * 24, ey = by - 18;
+    c.fillStyle = '#fff'; c.beginPath(); c.ellipse(ex, ey, 17, s.done && chew > 0.3 ? 5 : 20, 0, 0, TAU); c.fill(); c.strokeStyle = 'rgba(60,20,90,.5)'; c.lineWidth = 2; c.stroke();
+    if (!(s.done && chew > 0.3)) { c.fillStyle = '#2a1640'; c.beginPath(); c.arc(ex + (sad ? 0 : lx), ey + (sad ? 6 : ly) + 2, 9, 0, TAU); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.arc(ex + lx - 3, ey + ly - 3, 3.5, 0, TAU); c.fill(); }
+    if (sad) { c.strokeStyle = '#3d1a66'; c.lineWidth = 5; c.lineCap = 'round'; c.beginPath(); c.moveTo(ex - sx * 16, ey - 20 - sad * 2); c.lineTo(ex + sx * 12, ey - 28 + sad * 8); c.stroke(); } }
+  c.fillStyle = 'rgba(255,120,170,.55)'; for (const sx of [-1, 1]) { c.beginPath(); c.ellipse(x + sx * 46, by + 10, 11, 7, 0, 0, TAU); c.fill(); }
+  /* bouche */
+  const mx = x, my = by + 24;
+  if (sad) { c.strokeStyle = '#3d1a66'; c.lineWidth = 6; c.lineCap = 'round'; c.beginPath(); c.arc(mx, my + 18, 18, -2.5, -0.64); c.stroke();
+    const k = (s.t * 0.8) % 1; c.fillStyle = 'rgba(120,200,255,.9)'; c.beginPath(); c.ellipse(x - 30, by - 2 + k * 40, 5, 8, 0, 0, TAU); c.fill(); }
+  else if (s.done) { const o = Math.max(0, chew) * 12 + 4; c.fillStyle = '#5a1030'; c.beginPath(); c.ellipse(mx, my, 20, o, 0, 0, TAU); c.fill(); for (const sx of [-1, 1]) { c.fillStyle = '#b07ef7'; c.beginPath(); c.arc(x + sx * 40, by + 22, 12 + Math.abs(chew) * 4, 0, TAU); c.fill(); }
+    if (s.t < 2) for (let k = 0; k < 4; k++) { const a = s.t * 6 + k * 1.6, r = 30 + ((s.t * 60 + k * 15) % 40); c.fillStyle = k % 2 ? '#ff3b5c' : '#fff'; c.fillRect(mx + Math.cos(a) * r, my - 10 + Math.sin(a) * r * 0.5, 6, 6); } }
+  else { const o = 6 + near * 34; c.fillStyle = '#5a1030'; c.beginPath(); c.ellipse(mx, my, 16 + near * 16, o, 0, 0, TAU); c.fill();
+    if (near > 0.15) { c.fillStyle = '#ff7aa8'; c.beginPath(); c.ellipse(mx, my + o * 0.5, 12 + near * 8, o * 0.4, 0, 0, TAU); c.fill(); c.fillStyle = '#fff'; rr(c, mx - 9, my - o, 8, 9, 2); c.fill(); rr(c, mx + 2, my - o, 8, 9, 2); c.fill(); }
+    else { c.strokeStyle = '#3d1a66'; c.lineWidth = 5; c.lineCap = 'round'; c.beginPath(); c.arc(mx, my - 10, 14, 0.5, Math.PI - 0.5); c.stroke(); } }
+}
+function ctFmt(t) { const m = Math.floor(t / 60), s = t - m * 60; return (m ? m + ':' + (s < 10 ? '0' : '') : '') + s.toFixed(1) + (m ? '' : ' s'); }
+const CT_M = 5;
 defGame({
   id: 'coupecorde', name: 'Coupe la corde', icon: '🍭', cat: 'strategie', min: 1, max: 4, target: 1, input: 'raw', layout: 'full', noCorners: true, fixedView: true,
   grad: ['#f6d365', '#c97b3a'],
-  tag: 'Nourris l’oisillon, coupe au bon moment',
-  how: 'Le bonbon pend à des cordes : coupe-les d’un coup de doigt (glisse à travers) pour le faire tomber dans le bec de l’oisillon. Ramasse les étoiles au passage ! Une bulle fait remonter le bonbon : touche-le pour l’éclater. Les cercles en pointillés attrapent le bonbon avec une nouvelle corde. Raté ? Le niveau recommence. 6 niveaux : le premier qui les termine gagne (sinon, au bout de 5 minutes, le plus avancé puis le plus d’étoiles).',
+  tag: 'Nourris le petit monstre, au plus vite',
+  how: 'Le bonbon pend à des cordes : coupe-les d’un coup de doigt (glisse à travers) pour le faire tomber dans la bouche du petit monstre. Ramasse les étoiles au passage ! Une bulle fait remonter le bonbon : touche-le pour l’éclater. Les cercles en pointillés attrapent le bonbon avec une nouvelle corde. Raté ? La manche recommence (le chrono continue). 5 manches, toutes différentes et tirées au hasard, les mêmes pour tout le monde : le temps total le plus court gagne.',
   init(st) { st.H = stretchH(16, 2.0); },
-  round(st) { st.left = 300; st.ptr = {}; st.players.forEach((p) => { Object.assign(p, { lv: 0, stars: 0, fin: 0, sim: p.bot ? null : ctNew(CT_LV[0]), _t: rnd(...[[0, 0], [16, 24], [11, 17], [7, 11]][p.bot || 0]) }); }); },
+  round(st) { st.lvls = [ctGen()]; st.left = 420; st.ptr = {}; st.players.forEach((p) => { Object.assign(p, { lv: 0, stars: 0, fin: 0, time: 0, acc: 0, sim: null, trail: [], _t: this.botT(p) }); }); },
+  botT(p) { return rnd(...[[0, 0], [18, 32], [12, 21], [9, 15]][p.bot || 0]); },
   views(st) { /* rectangles d'affichage des joueurs humains visibles sur cet écran */
-    const H = st.H || 1000, top = 120, multi = E.mode === 'local' && humansLocal(st) > 1;
+    const H = st.H || 1000, top = 150, multi = E.mode === 'local' && humansLocal(st) > 1;
     const seats = multi ? st.players.filter((p) => !p.bot).map((p) => p.seat) : [pzViewSeat(st)].filter((s) => s >= 0);
     const n = seats.length; return seats.map((s, i) => { const w = 1000 / n, h = H - top - 20, k = Math.min(w / 1000, h / 1400); return { s, k, x: i * w + (w - 1000 * k) / 2, y: top + (h - 1400 * k) / 2, w, i }; });
   },
   finishLv(st, p, got) {
-    p.stars += got; p.lv++;
-    if (p.lv >= CT_LV.length) { p.fin = 1; win(st, [p.seat], pname(st, p.seat) + ' a nourri l’oisillon 6 fois ! (' + p.stars + ' ⭐)', 3); return; }
-    if (!p.bot) p.sim = ctNew(CT_LV[p.lv]);
+    p.stars += got; p.lv++; p.trail = [];
+    if (p.lv >= CT_M) { p.fin = 1; fx('big'); }
+    else p.sim = p.bot ? null : ctNew(st.lvls[p.lv]);
+    if (st.players.every((q) => q.fin)) this.over(st);
+  },
+  over(st) {
+    const rank = (p) => (CT_M - p.lv) * 1e5 + p.time, best = Math.min(...st.players.map(rank)), ws = st.players.filter((p) => rank(p) === best).map((p) => p.seat), p = st.players[ws[0]];
+    win(st, ws, st.players.length === 1 ? 'Total : ' + ctFmt(p.time) + ' · ' + p.stars + ' ⭐' : pname(st, ws[0]) + ' : ' + (p.fin ? ctFmt(p.time) + ' au total' : p.lv + ' manches'), 4);
   },
   update(st, dt, pr, held, taps, sticks, flicks, touch, raw) {
     if (st.phase !== 'play' || st.left === undefined) return;
+    if (st.lvls.length < CT_M) st.lvls.push(ctGen()); /* une manche de plus préparée à chaque image */
     st.left -= dt; const V = this.views(st);
+    for (const p of st.players) if (!p.bot && !p.sim && !p.fin && st.lvls[p.lv]) p.sim = ctNew(st.lvls[p.lv]);
     for (const ev of raw || []) {
       let s = ev.seat; if (s < 0) { const multi = E.mode === 'local' && humansLocal(st) > 1; s = multi ? colSeat(st, ev) : (st.players.find((p) => !p.bot) || {}).seat ?? -1; }
       if (s < 0) continue; const p = st.players[s]; if (!p || p.bot || !p.sim) continue;
-      const v = V.find((q) => q.s === s), k = v ? v.k : Math.min(1, ((st.H || 1000) - 140) / 1400), ox = v ? v.x : (1000 - 1000 * k) / 2, oy = v ? v.y : 120;
+      const v = V.find((q) => q.s === s), k = v ? v.k : Math.min(1, ((st.H || 1000) - 170) / 1400), ox = v ? v.x : (1000 - 1000 * k) / 2, oy = v ? v.y : 150;
       const x = (ev.x - ox) / k, y = (ev.y - oy) / k, key = s + ':' + ev.id;
       if (ev.ty === 'd') { st.ptr[key] = { x, y }; if (ctPop(p.sim, x, y)) fx('pop'); continue; }
       const q = st.ptr[key]; if (!q) continue;
-      if (ev.ty === 'm') { if (ctCut(p.sim, q.x, q.y, x, y)) fx('swish'); q.x = x; q.y = y; (p.trail = p.trail || []).push({ x, y, t: 0.25 }); }
+      if (ev.ty === 'm') { if (ctCut(p.sim, q.x, q.y, x, y)) fx('swish'); q.x = x; q.y = y; p.trail.push({ x, y, t: 0.25 }); }
       if (ev.ty === 'u') delete st.ptr[key];
     }
     for (const p of st.players) {
       if (p.fin) continue;
-      if (p.bot) { p._t -= dt; if (p._t <= 0) { this.finishLv(st, p, ri(1, 3)); p._t = rnd(...[[0, 0], [16, 24], [11, 17], [7, 11]][p.bot]); if (st.phase !== 'play') return; } continue; }
-      const s = p.sim; for (let i = 0; i < 2; i++) ctStep(s, dt / 2);
+      if (p.bot) { p.time += dt; p._t -= dt; if (p._t <= 0) { this.finishLv(st, p, ri(1, 3)); p._t = this.botT(p); if (st.phase !== 'play') return; } continue; }
+      const s = p.sim; if (!s) continue; if (!s.done) p.time += dt;
+      p.acc += dt; while (p.acc >= CT_DT) { p.acc -= CT_DT; ctStep(s, CT_DT); } /* pas fixe : même physique que le générateur */
       if (s.ev) { fx({ star: 'good', eat: 'chomp', fail: 'bad', bubble: 'pop', pin: 'tick', pop: 'pop' }[s.ev] || 'tap'); s.ev = null; }
-      if (s.done && s.t > 1.1) { this.finishLv(st, p, s.got); if (st.phase !== 'play') return; }
-      else if (s.fail && s.t > 0.8) p.sim = ctNew(CT_LV[p.lv]);
-      if (p.trail) { for (const q of p.trail) q.t -= dt; p.trail = p.trail.filter((q) => q.t > 0); }
+      if (s.done && s.t > 1.6) { this.finishLv(st, p, s.got); if (st.phase !== 'play') return; }
+      else if (s.fail && s.t > 1.5) { p.sim = ctNew(st.lvls[p.lv]); p.trail = []; }
+      for (const q of p.trail) q.t -= dt; p.trail = p.trail.filter((q) => q.t > 0);
     }
-    if (st.left <= 0) { const sc = (p) => p.lv * 100 + p.stars, best = Math.max(...st.players.map(sc)), ws = st.players.filter((p) => sc(p) === best).map((p) => p.seat); win(st, ws, ws.length === 1 ? pname(st, ws[0]) + ' est le plus avancé !' : 'Égalité !', 3); }
+    if (st.left <= 0) this.over(st);
   },
   drawLv(c, st, p, v) {
-    const s = p.sim, L = s.L, T = st.time || 0; c.save(); c.beginPath(); c.rect(v.i * v.w, 110, v.w, (st.H || 1000) - 110); c.clip(); c.translate(v.x, v.y); c.scale(v.k, v.k);
-    /* carton */
+    const s = p.sim, L = s.L, T = st.time || 0; c.save(); c.beginPath(); c.rect(v.i * v.w, 140, v.w, (st.H || 1000) - 140); c.clip(); c.translate(v.x, v.y); c.scale(v.k, v.k);
     { const g = c.createLinearGradient(0, 0, 0, 1400); g.addColorStop(0, '#e9c48a'); g.addColorStop(1, '#c38d52'); c.fillStyle = g; rr(c, 0, 0, 1000, 1400, 40); c.fill(); c.strokeStyle = 'rgba(120,70,20,.25)'; c.lineWidth = 3; for (let y = 60; y < 1400; y += 90) { c.beginPath(); c.moveTo(20, y); c.lineTo(980, y); c.stroke(); } c.strokeStyle = 'rgba(90,50,10,.45)'; c.lineWidth = 8; rr(c, 4, 4, 992, 1392, 38); c.stroke(); }
-    /* oisillon dans son nid (cible) */
-    { const [nx, ny] = L.nom, near = Math.max(0, 1 - Math.hypot(s.c.x - nx, s.c.y - ny) / 320), chew = s.done ? Math.abs(Math.sin(T * 14)) : 0, open = s.done ? 0.2 + chew * 0.3 : near;
-      c.fillStyle = '#7a4a1f'; c.beginPath(); c.ellipse(nx, ny + 46, 95, 36, 0, 0, TAU); c.fill(); c.strokeStyle = '#a86a2c'; c.lineWidth = 5; for (let k = 0; k < 9; k++) { c.beginPath(); c.moveTo(nx - 90 + k * 20, ny + 30 + (k % 2) * 14); c.lineTo(nx - 70 + k * 20, ny + 62 - (k % 2) * 12); c.stroke(); }
-      const bob = Math.sin(T * 3) * 4; c.fillStyle = '#ffd84a'; c.beginPath(); c.arc(nx, ny + bob, 58, 0, TAU); c.fill(); c.fillStyle = '#ffe98f'; c.beginPath(); c.arc(nx - 16, ny - 16 + bob, 22, 0, TAU); c.fill();
-      for (const sx of [-1, 1]) { c.fillStyle = '#fff'; c.beginPath(); c.arc(nx + sx * 22, ny - 14 + bob, 15, 0, TAU); c.fill(); c.fillStyle = '#222'; c.beginPath(); c.arc(nx + sx * 22 + (s.c.x - nx) * 0.01, ny - 12 + bob + (s.c.y - ny) * 0.008, 8, 0, TAU); c.fill(); }
-      c.fillStyle = '#ff8a1c'; c.beginPath(); c.moveTo(nx - 22, ny + 8 + bob); c.lineTo(nx + 22, ny + 8 + bob); c.lineTo(nx, ny + 8 + bob - 12 - open * 26); c.closePath(); c.fill(); c.fillStyle = '#e0600a'; c.beginPath(); c.moveTo(nx - 22, ny + 12 + bob); c.lineTo(nx + 22, ny + 12 + bob); c.lineTo(nx, ny + 26 + bob + open * 30); c.closePath(); c.fill();
-      if (s.done) emoji(c, '💛', nx + 60, ny - 70 - s.t * 40, 40, 0); }
     for (const q of s.pins) { if (q.used) continue; c.strokeStyle = 'rgba(255,255,255,.7)'; c.setLineDash([14, 12]); c.lineWidth = 4; c.beginPath(); c.arc(q.x, q.y, q.r, T * 0.5, T * 0.5 + TAU); c.stroke(); c.setLineDash([]); }
     for (const q of s.stars) { if (q.got) continue; const pulse = 1 + 0.08 * Math.sin(T * 4 + q.x); c.fillStyle = 'rgba(255,230,120,.25)'; c.beginPath(); c.arc(q.x, q.y, 62 * pulse, 0, TAU); c.fill(); ctStar(c, q.x, q.y, 42 * pulse, Math.sin(T * 2 + q.y) * 0.2); }
-    for (const r of s.ropes) { /* cordes */
+    c.save(); c.translate(L.nom[0], L.nom[1]); c.scale(1.3, 1.3); c.translate(-L.nom[0], -L.nom[1]); ctMon(c, L.nom[0], L.nom[1], s, T); c.restore();
+    for (const r of s.ropes) {
       const P = r.pts, part = (a, b) => { if (b <= a) return; c.beginPath(); c.moveTo(P[a].x, P[a].y); for (let i = a + 1; i <= b; i++) c.lineTo(P[i].x, P[i].y); c.strokeStyle = '#6b3d14'; c.lineWidth = 12; c.stroke(); c.strokeStyle = '#c98a45'; c.setLineDash([10, 10]); c.lineWidth = 6; c.stroke(); c.setLineDash([]); };
       c.lineCap = 'round'; c.lineJoin = 'round'; if (r.brk >= 0) { part(0, r.brk); part(r.brk + 1, P.length - 1); } else part(0, P.length - 1);
       c.fillStyle = '#5d6470'; c.beginPath(); c.arc(r.ax, r.ay, 20, 0, TAU); c.fill(); c.fillStyle = '#c8ced8'; c.beginPath(); c.arc(r.ax - 3, r.ay - 3, 13, 0, TAU); c.fill(); c.strokeStyle = '#5d6470'; c.lineWidth = 3; c.beginPath(); c.moveTo(r.ax - 8, r.ay - 3); c.lineTo(r.ax + 6, r.ay - 3); c.stroke();
     }
     for (const q of s.pins) { c.fillStyle = q.used ? '#5d6470' : '#8a93a2'; c.beginPath(); c.arc(q.x, q.y, 18, 0, TAU); c.fill(); }
     for (const b of s.bub) if (b.on) { c.fillStyle = 'rgba(180,230,255,.25)'; c.strokeStyle = 'rgba(255,255,255,.8)'; c.lineWidth = 4; c.beginPath(); c.arc(b.x, b.y + Math.sin(T * 2) * 6, 64, 0, TAU); c.fill(); c.stroke(); }
-    /* bonbon */
     if (!s.done) { const { x, y } = s.c, a = T * 1.5; c.fillStyle = '#ffd84a'; for (const sx of [-1, 1]) { c.beginPath(); c.moveTo(x + sx * 30, y); c.lineTo(x + sx * 62, y - 22); c.lineTo(x + sx * 58, y + 24); c.closePath(); c.fill(); }
       c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = '#ff3b5c'; c.beginPath(); c.arc(0, 0, 36, 0, TAU); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 9; for (let k = 0; k < 3; k++) { c.beginPath(); c.arc(0, 0, 22, k * 2.1, k * 2.1 + 1.1); c.stroke(); } c.restore();
       c.fillStyle = 'rgba(255,255,255,.6)'; c.beginPath(); c.ellipse(x - 12, y - 16, 12, 6, -0.6, 0, TAU); c.fill();
       if (s.inB) { c.fillStyle = 'rgba(180,230,255,.3)'; c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 4; c.beginPath(); c.arc(x, y, 68, 0, TAU); c.fill(); c.stroke(); c.fillStyle = 'rgba(255,255,255,.7)'; c.beginPath(); c.ellipse(x - 24, y - 34, 16, 7, -0.6, 0, TAU); c.fill(); } }
-    if (p.trail && p.trail.length > 1) { c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 8; c.lineCap = 'round'; c.beginPath(); p.trail.forEach((q, i) => (i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y))); c.stroke(); }
-    if (s.fail) { c.fillStyle = 'rgba(60,20,10,.35)'; c.fillRect(0, 0, 1000, 1400); }
+    if (p.trail.length > 1) { c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 8; c.lineCap = 'round'; c.beginPath(); p.trail.forEach((q, i) => (i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y))); c.stroke(); }
     c.restore();
-    /* bandeau niveau + étoiles */
     const cx = v.i * v.w + v.w / 2, fs = Math.max(22, 40 * Math.min(1, v.k * 1.4)); c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `900 ${fs}px ${FONT}`; c.fillStyle = '#5a2f0c';
-    c.fillText('Niveau ' + (p.lv + 1) + '/' + CT_LV.length + '   ' + '★'.repeat(s.got) + '☆'.repeat(3 - s.got), cx, v.y + 50 * v.k + fs / 2);
+    c.fillText('Manche ' + (p.lv + 1) + '/' + CT_M + '  ·  ⏱ ' + ctFmt(p.time) + '  ·  ' + '★'.repeat(s.got) + '☆'.repeat(3 - s.got), cx, v.y + 50 * v.k + fs / 2);
   },
   draw(c, st) {
     const H = st.H || 1000; bgGrad(c, '#f6d79a', '#a8642c'); if (st.left === undefined) return;
-    for (const v of this.views(st)) { const p = st.players[v.s]; if (p.sim) this.drawLv(c, st, p, v); else { c.font = `900 40px ${FONT}`; c.textAlign = 'center'; c.fillStyle = '#fff'; c.fillText('Terminé !', v.i * v.w + v.w / 2, H / 2); } }
-    pzBar(c, st, CT_LV.length, (p) => p.lv);
+    for (const v of this.views(st)) { const p = st.players[v.s]; if (p.sim) this.drawLv(c, st, p, v); else if (p.fin) { c.font = `900 44px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.fillText('Terminé en ' + ctFmt(p.time) + ' !', v.i * v.w + v.w / 2, H / 2); c.font = `800 30px ${FONT}`; c.fillText('On attend les autres…', v.i * v.w + v.w / 2, H / 2 + 60); } }
+    hudPills(c, st, (p) => (p.fin ? '🏁 ' : 'M' + (p.lv + 1) + ' ') + ctFmt(p.time), 110);
   },
 });
 
