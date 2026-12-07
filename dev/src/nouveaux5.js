@@ -405,20 +405,32 @@ defGame({
 });
 
 /* ---------- DOODLE JUMP ---------- */
+const DJ_AN = ['🐸', '🐵', '🐷', '🐰', '🐱', '🐶', '🐼', '🐨', '🦊', '🐯', '🐔', '👽'];
 defGame({
   id: 'doodle', name: 'Doodle Jump', icon: '🦘', cat: 'reflexes', min: 1, max: 4, target: 1, input: 'raw', layout: 'full', noCorners: true, fixedView: true,
   grad: ['#fff4d6', '#9fc7ff'],
   tag: 'Saute toujours plus haut',
-  how: 'Ton personnage rebondit tout seul. Garde le doigt à gauche ou à droite de ta zone pour te diriger (on passe d’un bord à l’autre de l’écran). Plateformes vertes normales, bleues mobiles, marron fragiles, ressorts 🌀 pour un super saut. Tombe en bas de l’écran et c’est fini. Le dernier en jeu gagne (seul : monte le plus haut possible). À plusieurs, chacun a sa colonne de l’écran pour se diriger.',
+  how: 'Ton personnage rebondit tout seul. Garde le doigt à gauche ou à droite de ta zone pour te diriger (on passe d’un bord à l’autre de l’écran). Plateformes vertes normales, bleues mobiles, marron fragiles, ressorts 🌀 pour un super saut. Tombe en bas de l’écran et c’est fini. Le dernier en jeu gagne (seul : monte le plus haut possible). Au début, chacun choisit son personnage. À plusieurs, chaque écran suit son propre joueur et montre les autres quand ils sont dans le cadre (une flèche indique ceux qui sont plus haut ou plus bas). Pas de collision entre les joueurs. Sur une même tablette, chacun a sa colonne de l’écran pour se diriger.',
   init(st) { st.H = stretchH(16, 2.4); },
   round(st) {
     const H = st.H || 1000; st.pl = []; st.top = 0; st.cam = 0; st.ptr = {}; st.pl.push({ x: 0, y: 40, w: 1000, k: 'floor' }); this.gen(st, H * 2.2);
-    const n = st.players.length; st.players.forEach((p, i) => Object.assign(p, { x: ((i + 0.5) * 1000) / n, y: 120, vy: 1250, dx: 0, face: 1, dead: 0, best: 0, _bt: 0 }));
+    const n = st.players.length; st.players.forEach((p, i) => Object.assign(p, { x: ((i + 0.5) * 1000) / n, y: 120, vy: 1250, dx: 0, face: 1, dead: 0, best: 0, _bt: 0, cam: 0 }));
+    st.pk = 'pick'; st.pickI = 0; st.anim = {}; st._pt = rnd(0.5, 0.9);
   },
+  pickOrder(st) { return st.players.filter((p) => !p.bot).concat(st.players.filter((p) => p.bot)).map((p) => p.seat); },
+  pickRect(st, i) { const H = st.H || 1000, h = Math.min(230, (H - 420) / 4); return [70 + (i % 3) * 296, 330 + Math.floor(i / 3) * (h + 20), 268, h]; },
+  pickA(st, s, a) { if (Object.values(st.anim).includes(a)) return; st.anim[s] = a; fx('pop'); st.pickI++; if (st.pickI >= st.players.length) st.pk = 'run'; st._pt = rnd(0.5, 0.9); },
+  ava(st, p) { return (st.anim && st.anim[p.seat]) || (p.bot ? '🤖' : p.emo); },
   gen(st, upto) { while (st.top < upto) { const gap = Math.min(250, 120 + st.top / 90); st.top += rnd(gap * 0.6, gap); const v = Math.random(), k = st.top > 1500 && v < 0.16 ? 'move' : st.top > 2500 && v < 0.26 ? 'break' : 'norm'; st.pl.push({ x: rnd(20, 830), y: st.top, w: 150, k, v: k === 'move' ? (Math.random() < 0.5 ? -1 : 1) * rnd(90, 200) : 0, sp: k === 'norm' && Math.random() < 0.08 }); } },
   update(st, dt, pr, held, taps, sticks, flicks, touch, raw) {
     if (st.phase !== 'play' || !st.pl) return;
     const H = st.H || 1000, n = st.players.length, hs = st.players.filter((p) => !p.bot).length;
+    if (st.pk === 'pick') {
+      const s = this.pickOrder(st)[st.pickI], p = st.players[s], free = DJ_AN.filter((a) => !Object.values(st.anim).includes(a));
+      if (p.bot) { st._pt -= dt; if (st._pt <= 0) this.pickA(st, s, pick(free)); return; }
+      for (const ev of raw || []) { if (ev.ty !== 'd' || (ev.seat >= 0 && ev.seat !== s)) continue; DJ_AN.forEach((a, i) => { const [x, y, w, h] = this.pickRect(st, i); if (ev.x > x && ev.x < x + w && ev.y > y && ev.y < y + h) this.pickA(st, s, a); }); }
+      return;
+    }
     for (const ev of raw || []) {
       if (ev.ty === 'kd' || ev.ty === 'ku') { const p = st.players[kdSeat(st, ev)]; if (!p) continue; const a = kdAct(ev); p.dx = ev.ty === 'ku' ? 0 : a === 'left' ? -1 : a === 'right' ? 1 : p.dx; continue; }
       const key = ev.seat + ':' + ev.id;
@@ -437,10 +449,15 @@ defGame({
       p.best = Math.max(p.best, Math.round(p.y / 10));
     }
     for (const q of st.pl) if (q.k === 'broken') { q.fall += dt; q.y -= 600 * dt; }
-    const alive = st.players.filter((p) => !p.dead), hi = alive.length ? Math.max(...alive.map((p) => p.y)) : st.cam + H * 0.5;
-    st.cam = Math.max(st.cam, hi - H * 0.52); if (st.cam > 300) st.pl = st.pl.filter((q) => q.k !== 'floor' || st.cam < 300);
-    this.gen(st, st.cam + H * 1.6); st.pl = st.pl.filter((q) => q.y > st.cam - 300);
-    for (const p of st.players) if (!p.dead && p.y < st.cam - 80) { p.dead = 1; fx('fall'); }
+    /* chaque joueur a sa propre caméra : on ne meurt qu'en tombant sous la sienne */
+    const alive = st.players.filter((p) => !p.dead);
+    for (const p of alive) p.cam = Math.max(p.cam, p.y - H * 0.52);
+    const cams = alive.map((p) => p.cam), lo = cams.length ? Math.min(...cams) : st.cam, hiC = cams.length ? Math.max(...cams) : st.cam;
+    if (lo > 300) st.pl = st.pl.filter((q) => q.k !== 'floor');
+    this.gen(st, hiC + H * 1.6); st.pl = st.pl.filter((q) => q.y > lo - 300);
+    for (const p of st.players) if (!p.dead && p.y < p.cam - 80) { p.dead = 1; fx('fall'); }
+    { /* caméra de cet écran */ const vs = pzViewSeat(st), me = vs >= 0 ? st.players[vs] : null, al2 = st.players.filter((p) => !p.dead), hum = al2.filter((p) => !p.bot);
+      st.cam = me && !me.dead ? me.cam : (hum.length ? Math.max(...hum.map((p) => p.cam)) : al2.length ? Math.max(...al2.map((p) => p.cam)) : st.cam); }
     const al = st.players.filter((p) => !p.dead); st.t2 = (st.t2 || 0) + dt;
     if ((st.players.length > 1 && al.length === 1 && st.players.some((p) => p.dead) && al[0].best >= Math.max(...st.players.map((p) => p.best))) || !al.length || st.t2 > 180) { const best = Math.max(...st.players.map((p) => p.best)), ws = st.players.filter((p) => p.best === best).map((p) => p.seat); win(st, ws, (ws.length === 1 ? pname(st, ws[0]) : 'Égalité') + ' : ' + best + ' m', 3); }
   },
@@ -449,6 +466,13 @@ defGame({
     const off = (st.cam || 0) % 40; c.strokeStyle = 'rgba(120,160,220,.35)'; c.lineWidth = 1.5; for (let x = 0; x <= 1000; x += 40) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H); c.stroke(); } for (let y = -40; y <= H + 40; y += 40) { c.beginPath(); c.moveTo(0, y + off); c.lineTo(1000, y + off); c.stroke(); }
     c.strokeStyle = 'rgba(220,80,80,.3)'; c.lineWidth = 3; c.beginPath(); c.moveTo(60, 0); c.lineTo(60, H); c.stroke();
     if (!st.pl) return;
+    if (st.pk === 'pick') {
+      const s = this.pickOrder(st)[st.pickI], p = st.players[s]; c.fillStyle = 'rgba(20,40,80,.35)'; c.fillRect(0, 0, 1000, H);
+      c.fillStyle = '#fff'; c.font = `900 54px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('Choisissez vos sauteurs', 500, 190);
+      c.font = `900 36px ${FONT}`; c.fillStyle = SEATS[s].c; c.fillText((p.bot ? '🤖 ' : '') + p.name + (p.bot ? ' choisit…' : ', touche ton personnage !'), 500, 262);
+      DJ_AN.forEach((a, i) => { const [x, y, w, h] = this.pickRect(st, i), own = Object.keys(st.anim).find((k) => st.anim[k] === a); c.fillStyle = 'rgba(0,0,0,.15)'; rr(c, x + 4, y + 8, w, h, 34); c.fill(); c.fillStyle = own !== undefined ? SEATS[+own].c : 'rgba(255,255,255,.95)'; rr(c, x, y, w, h, 34); c.fill(); emoji(c, a, x + w / 2, y + h / 2 - (own !== undefined ? 14 : 0), Math.min(120, h * 0.6), 0); if (own !== undefined) { c.fillStyle = '#fff'; c.font = `900 26px ${FONT}`; c.fillText(st.players[+own].name.slice(0, 10), x + w / 2, y + h - 24); } });
+      return;
+    }
     const Y = (y) => H - 40 - (y - st.cam);
     for (const q of st.pl) {
       const y = Y(q.y); if (y < -40 || y > H + 40) continue;
@@ -461,8 +485,10 @@ defGame({
     }
     for (const p of st.players) {
       if (p.dead) continue; const y = Y(p.y), sq = p.vy > 1000 ? 0.88 : 1;
-      for (const xx of [p.x, p.x - 1000, p.x + 1000]) { if (xx < -60 || xx > 1060) continue; c.fillStyle = 'rgba(0,0,0,.2)'; c.beginPath(); c.ellipse(xx, y + 4, 30, 8, 0, 0, TAU); c.fill(); c.save(); c.translate(xx, y - 42); c.scale(p.face / sq, sq); c.fillStyle = SEATS[p.seat].d; for (const lx of [-14, 2, 16]) { rr(c, lx - 4, 26, 8, 18, 4); c.fill(); } token3d(c, 0, 0, 40, SEATS[p.seat].c, SEATS[p.seat].d, { ridges: false }); c.fillStyle = SEATS[p.seat].d; rr(c, 30, -12, 26, 16, 6); c.fill(); c.restore(); emoji(c, p.bot ? '🤖' : p.emo, xx, y - 46, 44, 0); }
+      for (const xx of [p.x, p.x - 1000, p.x + 1000]) { if (xx < -60 || xx > 1060) continue; c.fillStyle = 'rgba(0,0,0,.2)'; c.beginPath(); c.ellipse(xx, y + 4, 30, 8, 0, 0, TAU); c.fill(); c.save(); c.translate(xx, y - 44); c.scale(p.face / sq, sq); c.fillStyle = SEATS[p.seat].d; for (const lx of [-16, 0, 16]) { rr(c, lx - 5, 22, 10, 22, 5); c.fill(); } c.fillStyle = SEATS[p.seat].c; c.beginPath(); c.ellipse(0, 22, 30, 10, 0, 0, TAU); c.fill(); c.restore(); emoji(c, this.ava(st, p), xx, y - 58 + (sq < 1 ? 4 : 0), 76, 0); }
     }
+    { /* joueurs hors cadre : une flèche au bord */ const vs = pzViewSeat(st); for (const p of st.players) { if (p.dead || p.seat === vs) continue; const y = Y(p.y) - 50, up = y < 130, dn = y > H - 20; if (!up && !dn) continue;
+      const x = clamp(p.x, 70, 930), yy = up ? 215 : H - 60, m = Math.round(Math.abs(p.y - (st.cam + H * 0.52)) / 10); c.fillStyle = SEATS[p.seat].c; rr(c, x - 70, yy - 30, 140, 60, 30); c.fill(); emoji(c, this.ava(st, p), x - 38, yy, 36, 0); c.fillStyle = '#fff'; c.font = `900 24px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText((up ? '↑' : '↓') + m, x + 24, yy + 1); } }
     hudPills(c, st, (p) => p.best + ' m', 110, { dead: (p) => p.dead });
   },
 });
