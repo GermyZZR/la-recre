@@ -408,7 +408,7 @@ defGame({
     }
     let L = false, R = false;
     for (const k in st._ptr || {}) { const v = st._ptr[k]; if (v === 'L' || v === 'B') L = true; if (v === 'R' || v === 'B') R = true; }
-    if (p.bot && st._ball) { const b = st._ball.position, v = st._ball.velocity, near = b.y > FP.y - 125 && b.y < FP.y + 12 && v.y > -2 && b.x < 860; const sk = [0, 0.3, 0.5, 0.7][p.bot]; if (near && Math.random() < sk) { if (b.x < FP.cx + 25) p._l = 0.25; if (b.x > FP.cx - 25) p._r = 0.25; } p._l = (p._l || 0) - dt; p._r = (p._r || 0) - dt; L = p._l > 0; R = p._r > 0; }
+    if (p.bot && st._ball) { const b = st._ball.position, v = st._ball.velocity, near = b.y > FP.y - 125 && b.y < FP.y + 12 && v.y > 1.5 && b.x < 860; if (st._ball.speed < 2) { p._l = Math.min(p._l || 0, 0); p._r = Math.min(p._r || 0, 0); } /* bille au repos sur une palette levée : on relâche */ const sk = [0, 0.3, 0.5, 0.7][p.bot]; if (near && Math.random() < sk) { if (b.x < FP.cx + 25) p._l = 0.25; if (b.x > FP.cx - 25) p._r = 0.25; } p._l = (p._l || 0) - dt; p._r = (p._r || 0) - dt; L = p._l > 0; R = p._r > 0; }
     st.L = L ? 1 : 0; st.R = R ? 1 : 0;
     const B = st._ball;
     /* lanceur : le ressort se tend puis part tout seul */
@@ -418,6 +418,7 @@ defGame({
     if (st.sauc > 0) { st.sauc -= dt; MT.Body.setPosition(B, { x: FP_SAUCER[0], y: FP_SAUCER[1] }); MT.Body.setVelocity(B, { x: 0, y: 0 }); if (st.sauc <= 0) { MT.Body.setVelocity(B, { x: rnd(-7, 7), y: -16 }); st.sauc = -0.6; fx('knock'); } }
     else { if (st.sauc < 0) st.sauc = Math.min(0, st.sauc + dt); if (!st.sauc && !st.plunge && dist(B.position.x, B.position.y, FP_SAUCER[0], FP_SAUCER[1]) < 24 && B.speed < 16) { st.sauc = 1.2; this.gain(st, 1000 * st.mult, FP_SAUCER[0], FP_SAUCER[1] - 40); fx('goal'); } }
     for (let i = 0; i < 3; i++) { this.flip(st, st._fl, 1, L); this.flip(st, st._fr, -1, R); MT.Engine.update(st._w, Math.min(dt, 1 / 30) * 1000 / 3); }
+    { /* bille coincée (elle ne bouge plus de 6 px en 1 s) : petite pichenette vers le centre */ const q = B.position, a0 = st._anc; if (st.plunge || st.sauc > 0 || st.L || st.R || !a0 || dist(q.x, q.y, a0.x, a0.y) > 6) st._anc = { x: q.x, y: q.y, t: 0 }; else if ((a0.t += dt) > 1) { MT.Body.setVelocity(B, { x: Math.sign(FP.cx - q.x) * 4, y: -3 }); st._anc = null; } }
     if (B.speed > 32) MT.Body.setVelocity(B, { x: (B.velocity.x * 32) / B.speed, y: (B.velocity.y * 32) / B.speed });
     /* événements de jeu */
     for (const ev of st._evs.splice(0)) {
