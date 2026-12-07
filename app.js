@@ -7162,7 +7162,12 @@ defGame({
     this.newBall(st);
   },
   newBall(st) { if (st._ball) MT.Composite.remove(st._w.world, st._ball); st._ball = MT.Bodies.circle(900, 1650, 18, { restitution: 0.45, friction: 0.005, frictionAir: 0.0015, density: 0.002 }); MT.Composite.add(st._w.world, st._ball); st.plunge = 0.001; st.save = 0; st.sauc = 0; st.bt2 = 0; },
-  flip(st, f, side, up) { const rest = side * 0.5, top = -side * 0.45, a = f.angle; let w = up ? -side * 0.55 : side * 0.3; if ((side > 0 && ((up && a <= top) || (!up && a >= rest))) || (side < 0 && ((up && a >= top) || (!up && a <= rest)))) { w = 0; MT.Body.setAngle(f, up ? top : rest); } MT.Body.setAngularVelocity(f, w); },
+  flip(st, f, side, up) { /* en butée : on fige exactement la palette (sinon elle tremble contre la butée et la gravité) */
+    const rest = side * 0.5, top = -side * 0.45, a = f.angle, tol = 0.03, px = side > 0 ? FP.lx : FP.rx;
+    const atLim = up ? (side > 0 ? a <= top + tol : a >= top - tol) : (side > 0 ? a >= rest - tol : a <= rest + tol);
+    if (atLim) { const t = up ? top : rest; MT.Body.setAngle(f, t); MT.Body.setAngularVelocity(f, 0); MT.Body.setVelocity(f, { x: 0, y: 0 }); MT.Body.setPosition(f, { x: px + side * Math.cos(t) * FP.L / 2, y: FP.y + side * Math.sin(t) * FP.L / 2 }); return; }
+    MT.Body.setAngularVelocity(f, up ? -side * 0.55 : side * 0.3);
+  },
   gain(st, v, x, y, lab) { const p = st.players[st.turn]; p.pts += v; st.pops = st.pops || []; st.pops.push({ x, y, v: lab || '+' + v, t: 0 }); },
   update(st, dt, pr, held, taps, sticks, flicks, touch, raw) {
     if (!st._w) return;
