@@ -8,10 +8,15 @@ function auInit() {
   const comp = a.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.connect(a.destination);
   AU.out = a.createGain(); AU.out.connect(comp);
   AU.sfx = a.createGain(); AU.mus = a.createGain(); AU.sfx.connect(AU.out); AU.mus.connect(AU.out);
-  AU.rev = a.createConvolver(); AU.rev.buffer = impulse(a, 2.4, 2.8); const rg = a.createGain(); rg.gain.value = 0.32; AU.rev.connect(rg); rg.connect(AU.out);
+  AU.rev = a.createConvolver(); AU.rev.buffer = impulse(a, 2.4, 2.8); const rg = a.createGain(); rg.gain.value = 0.32; AU.rg = rg; rg.connect(AU.out); AU.lite = null; auLite();
   const n = a.sampleRate * 2, b = a.createBuffer(1, n, a.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; AU.noise = b;
   auVolumes();
   return a;
+}
+function auLite() { /* appareil lent : pas de réverbération (très coûteuse), musique allégée, programmation plus en avance */
+  const lite = typeof PERF !== 'undefined' && PERF.lvl >= 1; if (!AU.ctx || AU.lite === lite) { AU.lite = lite; return; } AU.lite = lite;
+  try { if (lite) AU.rev.disconnect(); else AU.rev.connect(AU.rg); } catch (e) {}
+  if (AU.timer && AU.style && AU.style !== 'none') { const st = AU.style; AU.style = null; musicPlay(st); }
 }
 function impulse(a, sec, decay) {
   const n = Math.floor(a.sampleRate * sec), b = a.createBuffer(2, n, a.sampleRate);
@@ -27,7 +32,7 @@ function auVolumes() {
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
 function vca(a, t, peak, atk, dec, bus, rev) {
   const g = a.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + atk); g.gain.exponentialRampToValueAtTime(0.0001, t + atk + dec);
-  g.connect(bus || AU.sfx); if (rev) { const s = a.createGain(); s.gain.value = rev; g.connect(s); s.connect(AU.rev); }
+  g.connect(bus || AU.sfx); if (rev && !AU.lite) { const s = a.createGain(); s.gain.value = rev; g.connect(s); s.connect(AU.rev); }
   return g;
 }
 function osc(a, type, f, t, dur, dest, f2, glide) {
@@ -48,7 +53,7 @@ function ks(a, f, dur, bright) { // corde pincée (Karplus-Strong) précalculée
 }
 function playBuf(a, b, t, vol, bus, rev, rate) {
   const s = a.createBufferSource(); s.buffer = b; if (rate) s.playbackRate.value = rate; const g = a.createGain(); g.gain.value = vol; s.connect(g); g.connect(bus || AU.sfx);
-  if (rev) { const r = a.createGain(); r.gain.value = rev; g.connect(r); r.connect(AU.rev); } s.start(t);
+  if (rev && !AU.lite) { const r = a.createGain(); r.gain.value = rev; g.connect(r); r.connect(AU.rev); } s.start(t);
 }
 
 /* ---------- Instruments ---------- */
@@ -65,10 +70,10 @@ const INS = {
   whistle(a, f, t, d, v, bus) { const g = vca(a, t, v * 0.5, 0.04, d, bus, 0.5); const o = osc(a, 'sine', f, t, d, g); const lfo = a.createOscillator(), lg = a.createGain(); lfo.frequency.value = 5.5; lg.gain.value = f * 0.012; lfo.connect(lg); lg.connect(o.frequency); lfo.start(t); lfo.stop(t + d + 0.1); },
   kick(a, t, v, bus) { osc(a, 'sine', 150, t, 0.25, vca(a, t, v, 0.002, 0.22, bus), 42, 0.12); nz(a, t, 0.01, vca(a, t, v * 0.3, 0.001, 0.01, bus), 'lowpass', 3000); },
   snare(a, t, v, bus) { nz(a, t, 0.18, vca(a, t, v * 0.7, 0.001, 0.17, bus, 0.25), 'bandpass', 1900, 0.8); osc(a, 'triangle', 190, t, 0.08, vca(a, t, v * 0.5, 0.001, 0.07, bus)); },
-  brush(a, t, v, bus) { nz(a, t, 0.22, vca(a, t, v * 0.35, 0.02, 0.2, bus, 0.3), 'bandpass', 3000, 0.5); },
-  hat(a, t, v, bus, open) { nz(a, t, open ? 0.25 : 0.05, vca(a, t, v * 0.35, 0.001, open ? 0.22 : 0.04, bus), 'highpass', 7500); },
+  brush(a, t, v, bus) { if (AU.lite && AU.inMus) return; nz(a, t, 0.22, vca(a, t, v * 0.35, 0.02, 0.2, bus, 0.3), 'bandpass', 3000, 0.5); },
+  hat(a, t, v, bus, open) { if (AU.lite && AU.inMus && !open) return; nz(a, t, open ? 0.25 : 0.05, vca(a, t, v * 0.35, 0.001, open ? 0.22 : 0.04, bus), 'highpass', 7500); },
   clap(a, t, v, bus) { for (let i = 0; i < 3; i++) nz(a, t + i * 0.012, 0.03, vca(a, t + i * 0.012, v * 0.5, 0.001, i === 2 ? 0.15 : 0.02, bus, 0.3), 'bandpass', 1500, 1); },
-  shaker(a, t, v, bus) { nz(a, t, 0.06, vca(a, t, v * 0.25, 0.015, 0.05, bus), 'bandpass', 6500, 1.5); },
+  shaker(a, t, v, bus) { if (AU.lite && AU.inMus) return; nz(a, t, 0.06, vca(a, t, v * 0.25, 0.015, 0.05, bus), 'bandpass', 6500, 1.5); },
   block(a, t, v, bus, f) { osc(a, 'sine', f || 880, t, 0.06, vca(a, t, v * 0.6, 0.001, 0.05, bus)); nz(a, t, 0.02, vca(a, t, v * 0.3, 0.001, 0.02, bus), 'bandpass', 2500, 4); },
 };
 
@@ -219,12 +224,13 @@ function musicPlay(style) {
   AU.timer = setInterval(() => {
     const a = AU.ctx; if (!a || !SOUND) return;
     const B = 60 / P.bpm / 4;
-    while (AU.next < a.currentTime + 0.25) {
+    if (AU.next < a.currentTime) AU.next = a.currentTime + 0.05; /* après un gros ralentissement : on repart sans rattraper (sinon une rafale de notes) */
+    while (AU.next < a.currentTime + (AU.lite ? 0.7 : 0.3)) {
       const sw = AU.step % 2 ? B * P.swing : 0;
-      try { gen(a, AU.step, AU.next + sw, P, B, P.ch[AU.bar % P.ch.length], AU.bar); } catch (e) {}
+      AU.inMus = true; try { gen(a, AU.step, AU.next + sw, P, B, P.ch[AU.bar % P.ch.length], AU.bar); } catch (e) {} AU.inMus = false;
       AU.next += B; AU.step++; if (AU.step >= 16) { AU.step = 0; AU.bar++; }
     }
-  }, 60);
+  }, AU.lite ? 120 : 60);
 }
 function musicStop() { if (AU.timer) clearInterval(AU.timer); AU.timer = null; AU.style = null; }
 const CAT_MUSIC = { plateau: 'calm', adresse: 'western', physique: 'arcade', reflexes: 'tension', agilite: 'arcade', sports: 'sport', strategie: 'calm', cartes: 'calm', modernes: 'arcade', duel: 'quirky', billes: 'dreamy' };

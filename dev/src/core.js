@@ -27,7 +27,7 @@ function defGame(g) { g.min = g.min || 2; g.max = g.max || 4; g.input = g.input 
 
 /* ===== Sons ===== */
 let AC = null, SOUND = true;
-function au() { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { AC = null; } } if (AC && AC.state === 'suspended') AC.resume(); return AC; }
+function au() { if (!AC) { const slow = typeof DB !== 'undefined' && (DB.perf === 'eco' || (DB.perf !== 'high' && DB.perfLvl > 0)); try { AC = new (window.AudioContext || window.webkitAudioContext)(slow ? { latencyHint: 'playback' } : undefined); } catch (e) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e2) { AC = null; } } } if (AC && AC.state === 'suspended') AC.resume(); return AC; }
 function tone(f, d, type, v, slide) {
   const a = au(); if (!a || !SOUND) return;
   const o = a.createOscillator(), g = a.createGain(), t = a.currentTime;
@@ -177,6 +177,7 @@ function perfApply() {
   const m = perfMode(); PERF.lvl = m === 'high' ? 0 : m === 'eco' ? 2 : clamp((typeof DB !== 'undefined' && DB.perfLvl) || 0, 0, 2);
   if (E.ctx) { if (PERF.lvl >= 1) Object.defineProperty(E.ctx, 'shadowBlur', { configurable: true, get() { return 0; }, set() {} }); else delete E.ctx.shadowBlur; }
   if (document.body) document.body.classList.toggle('eco', PERF.lvl >= 1);
+  if (typeof auLite === 'function') auLite();
   resize();
 }
 function perfSample(raw) { /* en mode auto : si le jeu tourne sous ~40 images/s, on baisse la qualité ; s'il file à 60 longtemps, on la remonte */
