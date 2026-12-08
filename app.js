@@ -6832,7 +6832,7 @@ defGame({
     st.sup = ri(0, EQ_SUP.length - 1); // un support au hasard à chaque manche
     const [, sh, sh_h, lim, fr, kk] = EQ_SUP[st.sup], py = EQ_GR - sh_h - 13; st.py = py;
     const e = mtWorld(1), bo = { isStatic: true, friction: 0.8 }, cy = EQ_GR - sh_h / 2;
-    const base = sh === 'tri' ? MT.Bodies.polygon(EQ_PL.x, EQ_GR - sh_h / 3, 3, sh_h * 2 / 3, Object.assign(bo, { angle: -Math.PI / 2 })) : sh === 'ball' || sh === 'log' ? MT.Bodies.circle(EQ_PL.x, cy, sh_h / 2, bo) : MT.Bodies.rectangle(EQ_PL.x, cy, sh === 'spring' ? 90 : sh_h, sh_h, bo);
+    const base = sh === 'tri' ? (() => { const b = MT.Bodies.fromVertices(EQ_PL.x, EQ_GR - sh_h / 3, [[{ x: 0, y: -sh_h * 2 / 3 }, { x: sh_h * 0.6, y: sh_h / 3 }, { x: -sh_h * 0.6, y: sh_h / 3 }]], bo); MT.Body.setPosition(b, { x: EQ_PL.x, y: EQ_GR - sh_h / 3 }); return b; })() /* pointe en haut, comme dessiné */ : sh === 'ball' || sh === 'log' ? MT.Bodies.circle(EQ_PL.x, cy, sh_h / 2, bo) : MT.Bodies.rectangle(EQ_PL.x, cy, sh === 'spring' ? 90 : sh_h, sh_h, bo);
     const plank = MT.Bodies.rectangle(EQ_PL.x, py, EQ_PL.w, 26, { friction: fr, density: 0.004, frictionStatic: fr < 0.5 ? 0.3 : 1.2, frictionAir: sh === 'spring' ? 0.005 : 0.02 });
     const pin = MT.Constraint.create({ pointA: { x: EQ_PL.x, y: py }, bodyB: plank, pointB: { x: 0, y: 0 }, stiffness: 1, length: 0 });
     const ground = MT.Bodies.rectangle(500, EQ_GR + 300, 3000, 600, { isStatic: true });
@@ -6846,7 +6846,7 @@ defGame({
     const [, sh, w, h] = EQ_AN[k], o = { friction: 0.9, frictionStatic: 1.3, restitution: 0.02, density: 0.0016, angle: a };
     if (sh === 'circle') return MT.Bodies.circle(x, y, w / 2, o);
     if (sh === 'dome') return MT.Bodies.fromVertices(x, y, [[...Array(9)].map((_, i) => ({ x: Math.cos(Math.PI + i / 8 * Math.PI) * w / 2, y: Math.sin(Math.PI + i / 8 * Math.PI) * h }))], o) || MT.Bodies.rectangle(x, y, w, h, o);
-    if (sh === 'tri') return MT.Bodies.polygon(x, y, 3, w / 1.7, Object.assign(o, { angle: a - Math.PI / 2 }));
+    if (sh === 'tri') { /* mêmes sommets que le dessin (pointe en haut) : forme physique = forme affichée */ const r = w / 1.7; delete o.angle; const b = MT.Bodies.fromVertices(x, y, [[0, 1, 2].map((i) => ({ x: Math.cos(-Math.PI / 2 + (i * TAU) / 3) * r, y: Math.sin(-Math.PI / 2 + (i * TAU) / 3) * r }))], o); MT.Body.setPosition(b, { x, y }); MT.Body.setAngle(b, a); return b; }
     return MT.Bodies.rectangle(x, y, w, h, Object.assign(o, { chamfer: { radius: Math.min(w, h) * 0.2 } }));
   },
   drop(st) {
