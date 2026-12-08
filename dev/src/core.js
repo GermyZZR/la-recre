@@ -97,7 +97,7 @@ function win(st, seats, label, dur, give) {
 function newState(g, players) {
   const st = {
     id: g.id, players: players.map((p, i) => ({ seat: i, name: p.name, emo: p.emo, bot: p.bot || 0, score: 0, alive: 1 })),
-    phase: 'count', pt: 0, time: 0, round: 0, target: g.target || 5, banner: '', endDur: 1.8, over: false, bseat: -1,
+    phase: g.noCount ? 'play' : 'count', pt: 0, time: 0, round: 0, target: g.target || 5, banner: '', endDur: 1.8, over: false, bseat: -1,
   };
   g.init && g.init(st);
   if (g.vcenter && !st.H) st.H = stretchH(g.noCorners ? 40 : undefined);
@@ -154,7 +154,7 @@ function tick(dt) {
       if (st.over || best >= st.target) { st.phase = 'over'; st.pt = 0; }
       else {
         st.round++; st.players.forEach((p) => (p.alive = 1)); g.round(st);
-        st.phase = g.quick ? 'play' : 'count'; st.pt = 0; st.lc = 9;
+        st.phase = g.quick || g.noCount ? 'play' : 'count'; st.pt = 0; st.lc = 9;
       }
     }
   }

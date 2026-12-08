@@ -107,7 +107,7 @@ function win(st, seats, label, dur, give) {
 function newState(g, players) {
   const st = {
     id: g.id, players: players.map((p, i) => ({ seat: i, name: p.name, emo: p.emo, bot: p.bot || 0, score: 0, alive: 1 })),
-    phase: 'count', pt: 0, time: 0, round: 0, target: g.target || 5, banner: '', endDur: 1.8, over: false, bseat: -1,
+    phase: g.noCount ? 'play' : 'count', pt: 0, time: 0, round: 0, target: g.target || 5, banner: '', endDur: 1.8, over: false, bseat: -1,
   };
   g.init && g.init(st);
   if (g.vcenter && !st.H) st.H = stretchH(g.noCorners ? 40 : undefined);
@@ -164,7 +164,7 @@ function tick(dt) {
       if (st.over || best >= st.target) { st.phase = 'over'; st.pt = 0; }
       else {
         st.round++; st.players.forEach((p) => (p.alive = 1)); g.round(st);
-        st.phase = g.quick ? 'play' : 'count'; st.pt = 0; st.lc = 9;
+        st.phase = g.quick || g.noCount ? 'play' : 'count'; st.pt = 0; st.lc = 9;
       }
     }
   }
@@ -7295,7 +7295,7 @@ function fpScene(c, th, T) { /* décor peint propre à chaque plateau */
 const FP_DESC = { espace: 'Ascenseur vers les étoiles, satellite, trou noir', compagnie: 'La niche, la gamelle, le terrier secret', safari: '3e flipper, rivière-rampe, baobab qui tourne', western: 'Tourne autour de la ville, braque la banque', temple: 'Couloirs en zigzag, rocher, idole d’or', arcade: 'Pachinko de picots, hélices, envahisseur', jungle: 'Singe sur sa liane, branches qui tournent', desert: 'Grande pyramide, dunes, mirage', cauchemar: 'Château hanté, cimetière, escalier' };
 const FP_POLY_E = { house: '🐕', town: '🏦', pyramid: '👁️', tower: '🦇', grave: '🪦', dune: '🌵' };
 defGame({
-  id: 'flipper', name: 'Flipper', icon: '🕹️', cat: 'physique', min: 1, max: 4, target: 1, input: 'raw', layout: 'full', fixedView: true, noCorners: true, music: 'none',
+  id: 'flipper', name: 'Flipper', icon: '🕹️', cat: 'physique', min: 1, max: 4, target: 1, input: 'raw', layout: 'full', fixedView: true, noCorners: true, music: 'none', noCount: true,
   grad: ['#8e2de2', '#4a00e0'],
   tag: '9 plateaux tous différents, dont 3 sur deux écrans',
   how: 'Choisis ton plateau : chacun a son parcours, sa musique et ses pièges. La Récré, Cauchemar et Temple perdu font deux écrans de haut, avec une deuxième paire de flippers en haut : l’écran suit ta bille. On trouve selon les plateaux : rampes qui montent d’un écran à l’autre, téléporteurs, hélices qui tournent, picots façon pachinko, troisième flipper, maisons et pyramides à contourner, trous qui gardent la bille. Pour lancer : tire le ressort vers le bas en glissant le doigt, puis lâche (plus tu tires, plus ça part fort). Moitié gauche de l’écran = flippers gauches, moitié droite = flippers droits. À plusieurs, tout le monde joue en même temps : tu vois les billes des autres et elles se cognent, mais tes flippers ne touchent que ta bille. 3 billes chacun, le meilleur score gagne.',
