@@ -7342,7 +7342,7 @@ defGame({
   toLane(st, p) { const L = this.lay(st), s = p.seat; if (st._b[s]) MT.Composite.remove(st._w.world, st._b[s]);
     const b = MT.Bodies.circle(L.lane[0], L.lane[1], 18, { restitution: 0.45, friction: 0.005, frictionAir: 0.0015, density: 0.002, collisionFilter: { category: 2 << s, mask: this.ballMask(s) } }); b.plugin = { s };
     st._b[s] = b; MT.Composite.add(st._w.world, b); p.q = 'lane'; st.lane = s; st.comp = 0; p.pull = null; p.idle = 0; p._pt = rnd(0.7, 1.4); p.bt = 0; p.trail = []; },
-  launch(st, p) { const L = this.lay(st), b = st._b[p.seat], v = L.two ? 17 + 24 * clamp(st.comp, 0, 1) : 12 + 21 * clamp(st.comp, 0, 1); MT.Body.setVelocity(b, { x: 0, y: -v }); b.frictionAir = 0; p.q = 'play'; p.save = 6; st.lane = -1; st.comp = 0; p.pull = null; fx('swish'); },
+  launch(st, p) { const L = this.lay(st), b = st._b[p.seat], v = L.two ? 17 + 24 * clamp(st.comp, 0, 1) : 12 + 21 * clamp(st.comp, 0, 1); MT.Body.setVelocity(b, { x: 0, y: -v }); b.frictionAir = 0; p.q = 'play'; p.save = 0; p.fresh = 1; st.lane = -1; st.comp = 0; p.pull = null; fx('swish'); },
   flip(b, f, up) { const side = f.side, rest = side * 0.5, top = -side * 0.45, a = b.angle, tol = 0.03;
     const atLim = up ? (side > 0 ? a <= top + tol : a >= top - tol) : (side > 0 ? a >= rest - tol : a <= rest + tol);
     if (atLim) { const t = up ? top : rest; MT.Body.setAngle(b, t); MT.Body.setAngularVelocity(b, 0); MT.Body.setVelocity(b, { x: 0, y: 0 }); MT.Body.setPosition(b, { x: f.x + side * Math.cos(t) * f.L / 2, y: f.y + side * Math.sin(t) * f.L / 2 }); return; }
@@ -7409,6 +7409,9 @@ defGame({
     const cap = L.two ? 41 : 32;
     for (const p of st.players) { const B = st._b[p.seat]; if (!B || p.q !== 'play') continue;
       if (B.frictionAir === 0 && B.position.x < 850) B.frictionAir = 0.0015; /* pas de freinage de l'air dans le couloir du lanceur */
+      /* bille qui sort du lanceur : la bille sauvée ne démarre qu'à la sortie du couloir, et un tir trop fort qui redescend le long du mur gauche est renvoyé vers le centre */
+      if (p.fresh === 1 && B.position.x < 850) { p.fresh = 2; p.freshT = 0; p.save = 8; }
+      else if (p.fresh === 2) { p.freshT += dt; const q = B.position; if (q.x < 270 && q.y < 700 && B.velocity.x < 0) { const tx = 465 - q.x, ty = 760 - q.y, d = Math.hypot(tx, ty) || 1, sp = Math.min(13, B.speed); MT.Body.setVelocity(B, { x: (tx / d) * sp, y: (ty / d) * sp }); p.fresh = 0; } else if (p.freshT > 3) p.fresh = 0; }
       { const q = B.position, a0 = p._anc; if (p.ramp || p.tp || st.sh.some((h) => h && h.s === p.seat) || p.L || p.R || !a0 || dist(q.x, q.y, a0.x, a0.y) > 6) p._anc = { x: q.x, y: q.y, t: 0 }; else if ((a0.t += dt) > 1) { if (window._nudge) window._nudge.push([Math.round(q.x), Math.round(q.y)]); const again = p._nk && dist(p._nk[0], p._nk[1], q.x, q.y) < 40 && T - p._nk[2] < 6; MT.Body.setVelocity(B, again ? { x: Math.sign(465 - q.x) * 9, y: -14 } : { x: Math.sign(465 - q.x) * 4, y: -3 }); p._nk = [q.x, q.y, T]; p._anc = null; } } /* coincée deux fois au même endroit : pichenette plus forte */
       if (B.speed > cap) MT.Body.setVelocity(B, { x: (B.velocity.x * cap) / B.speed, y: (B.velocity.y * cap) / B.speed }); }
     /* événements */
