@@ -142,6 +142,74 @@ const STYLES = {
     if (s === 0 || s === 8) INS.bass(a, mtof(k - 12 + ch[0]), t, B * 7, 0.12, bus);
   },
 };
+/* ---------- Musiques des plateaux de flipper ---------- */
+Object.assign(PROG, {
+  fp_space: { key: 50, bpm: 118, ch: [[0, 3, 7, 10], [8, 12, 15], [5, 8, 12], [7, 10, 14]], swing: 0, sc: [0, 2, 3, 5, 7, 8, 10] },
+  fp_pets: { key: 60, bpm: 124, ch: [[0, 4, 7], [5, 9, 12], [9, 12, 16], [7, 11, 14]], swing: 0.22, sc: [0, 2, 4, 7, 9] },
+  fp_safari: { key: 55, bpm: 112, ch: [[0, 4, 7], [5, 9, 12], [0, 4, 7], [7, 11, 14]], swing: 0.12, sc: [0, 2, 4, 7, 9] },
+  fp_western: { key: 52, bpm: 136, ch: [[0, 4, 7], [0, 4, 7], [5, 9, 12], [7, 11, 14]], swing: 0.18, sc: [0, 2, 4, 5, 7, 9, 10] },
+  fp_temple: { key: 50, bpm: 108, ch: [[0, 3, 7], [8, 12, 15], [5, 8, 12], [7, 11, 14]], swing: 0, sc: [0, 2, 3, 5, 7, 8, 11] },
+  fp_arcade: { key: 57, bpm: 144, ch: [[0, 4, 7], [9, 12, 16], [5, 9, 12], [7, 11, 14]], swing: 0, sc: [0, 2, 4, 7, 9] },
+  fp_jungle: { key: 53, bpm: 104, ch: [[0, 3, 7], [10, 14, 17], [8, 12, 15], [10, 14, 17]], swing: 0.15, sc: [0, 3, 5, 7, 10] },
+  fp_desert: { key: 52, bpm: 100, ch: [[0, 4, 7], [1, 5, 8], [0, 4, 7], [10, 13, 17]], swing: 0.08, sc: [0, 1, 4, 5, 7, 8, 10] },
+  fp_halloween: { key: 49, bpm: 96, ch: [[0, 3, 7], [1, 4, 8], [0, 3, 7], [6, 10, 13]], swing: 0.1, sc: [0, 2, 3, 6, 7, 8, 11] },
+});
+function fpMel(P, bar, s, oct) { /* mélodie : phrase de 2 mesures qui se répète, notes de la gamme du plateau */ const sc = P.sc, ph = bar % 4, i = Math.floor(seeded(ph * 16 + s + 3) * sc.length * 1.6) % (sc.length * 2); return P.key + (oct || 12) + sc[i % sc.length] + (i >= sc.length ? 12 : 0); }
+Object.assign(STYLES, {
+  fp_space(a, s, t, P, B, ch, bar) { const k = P.key, bus = AU.mus;
+    if (s % 2 === 0) INS.bass(a, mtof(k - 12 + ch[0] + (s % 4 === 2 ? 12 : 0)), t, B * 1.8, 0.2, bus);
+    if (s % 4 === 0) INS.kick(a, t, 0.55, bus); if (s % 8 === 4) { INS.snare(a, t, 0.45, bus); } INS.hat(a, t, s % 2 ? 0.2 : 0.32, bus);
+    if (s === 0) ch.forEach((n) => INS.pad(a, mtof(k + n + 12), t, B * 16, 0.03, bus));
+    INS.chip(a, mtof(k + 24 + ch[(s >> 1) % ch.length]), t, B * 0.7, 0.05, bus);
+    if (s % 4 === 0 && bar % 2) INS.epiano(a, mtof(fpMel(P, bar, s, 12)), t, B * 3, 0.08, bus); },
+  fp_pets(a, s, t, P, B, ch, bar) { const k = P.key, bus = AU.mus;
+    if (s % 4 === 0) INS.bass(a, mtof(k - 12 + ch[0] + (s % 8 ? 7 : 0)), t, B * 2, 0.2, bus);
+    if (s % 4 === 2) ch.forEach((n, i) => INS.pluck(a, mtof(k + n), t + i * 0.012, 0.5, 0.14, bus));
+    if (s % 8 === 0) INS.kick(a, t, 0.45, bus); if (s % 8 === 4) INS.clap(a, t, 0.35, bus); if (s % 2 === 0) INS.shaker(a, t, 0.7, bus);
+    if (s % 2 === 0 && seeded(bar * 16 + s) > 0.35) INS.marimba(a, mtof(fpMel(P, bar, s, 12)), t, 0.3, 0.13, bus);
+    if (s === 14 && bar % 2) INS.whistle(a, mtof(k + 31), t, 0.25, 0.1, bus); },
+  fp_safari(a, s, t, P, B, ch, bar) { const k = P.key, bus = AU.mus;
+    if ([0, 3, 6, 10, 12].includes(s)) INS.block(a, t, 0.35, bus, [520, 700, 880][s % 3]);
+    if (s % 4 === 0) INS.kick(a, t, 0.5, bus); INS.shaker(a, t, s % 2 ? 0.5 : 0.9, bus);
+    if (s % 4 === 0) INS.bass(a, mtof(k - 12 + ch[0]), t, B * 3, 0.2, bus);
+    if (s % 2 === 0) INS.marimba(a, mtof(k + 12 + ch[(s / 2 + bar) % ch.length]), t, 0.4, 0.12, bus);
+    if (s % 4 === 2 && seeded(bar * 9 + s) > 0.3) INS.marimba(a, mtof(fpMel(P, bar, s, 24)), t, 0.4, 0.1, bus);
+    if (s === 0 && bar % 4 === 3) INS.brass(a, mtof(k + 12 + ch[0]), t, B * 6, 0.07, bus); },
+  fp_western(a, s, t, P, B, ch, bar) { const k = P.key, bus = AU.mus;
+    if (s % 4 === 0) INS.pluck(a, mtof(k - 12 + ch[0] + (s % 8 ? 7 : 0)), t, 0.6, 0.45, bus);
+    if (s % 4 === 2) ch.forEach((n, i) => INS.pluck(a, mtof(k + n), t + i * 0.015, 0.5, 0.2, bus));
+    if (s % 2 === 1) INS.pluck(a, mtof(k + 12 + ch[(s >> 1) % ch.length]), t, 0.3, 0.12, bus);
+    if (s % 4 === 0) INS.block(a, t, 0.3, bus, 520); if (s % 8 === 4) INS.snare(a, t, 0.3, bus);
+    if (bar % 2 === 1 && s % 4 === 0) INS.whistle(a, mtof(fpMel(P, bar, s, 24)), t, 0.45, 0.16, bus); },
+  fp_temple(a, s, t, P, B, ch, bar) { const k = P.key, bus = AU.mus;
+    if (s % 4 === 0) INS.kick(a, t, 0.55, bus); if (s === 4 || s === 12) INS.snare(a, t, 0.4, bus); if (s === 14) INS.snare(a, t, 0.25, bus);
+    if (s % 2 === 0) INS.bass(a, mtof(k - 12 + ch[0] + (s % 8 === 6 ? 7 : 0)), t, B * 1.6, 0.22, bus);
+    if (s === 0 || s === 6 || s === 10) ch.forEach((n) => INS.brass(a, mtof(k + n + 12), t, B * (s === 0 ? 5 : 3), 0.07, bus));
+    if (s % 2 === 0 && bar % 2 === 1) INS.brass(a, mtof(fpMel(P, bar, s, 24)), t, B * 1.8, 0.06, bus); },
+  fp_arcade(a, s, t, P, B, ch, bar) { const k = P.key, bus = AU.mus;
+    INS.chip(a, mtof(k + 12 + ch[s % ch.length] + (s % 8 >= 4 ? 12 : 0)), t, B * 0.7, 0.07, bus);
+    if (s % 2 === 0) INS.tri(a, mtof(k - 12 + ch[0] + (s % 4 === 2 ? 12 : 0)), t, B * 1.6, 0.26, bus);
+    if (s % 4 === 0) INS.kick(a, t, 0.5, bus); if (s % 8 === 4) INS.snare(a, t, 0.45, bus); INS.hat(a, t, s % 2 ? 0.2 : 0.35, bus);
+    if (s % 2 === 0) INS.chip(a, mtof(fpMel(P, bar, s, 24)), t, B * 1.8, 0.1, bus); },
+  fp_jungle(a, s, t, P, B, ch, bar) { const k = P.key, bus = AU.mus;
+    if ([0, 6, 8, 11].includes(s)) INS.kick(a, t, 0.5, bus); if ([3, 7, 13, 15].includes(s)) INS.block(a, t, 0.3, bus, s % 2 ? 640 : 820); INS.shaker(a, t, 0.6, bus);
+    if (s % 4 === 0) INS.bass(a, mtof(k - 12 + ch[0]), t, B * 3.5, 0.2, bus);
+    if (s % 2 === 0 && seeded(bar * 16 + s) > 0.25) INS.marimba(a, mtof(fpMel(P, bar, s, 12)), t, 0.4, 0.13, bus);
+    if (s === 0 && bar % 2 === 0) INS.whistle(a, mtof(k + 24 + ch[1]), t, 0.8, 0.08, bus);
+    if (s === 8 && bar % 4 === 1) INS.whistle(a, mtof(k + 31), t, 0.15, 0.08, bus); },
+  fp_desert(a, s, t, P, B, ch, bar) { const k = P.key, bus = AU.mus;
+    if ([0, 3, 6].includes(s % 8)) INS.block(a, t, 0.32, bus, s % 8 ? 900 : 380); if (s % 8 === 4) INS.clap(a, t, 0.3, bus); if (s % 2) INS.shaker(a, t, 0.4, bus);
+    if (s % 4 === 0) INS.bass(a, mtof(k - 12 + ch[0]), t, B * 3, 0.2, bus);
+    if (s === 0) INS.pad(a, mtof(k + ch[0]), t, B * 16, 0.03, bus);
+    if (s % 2 === 0 && seeded(bar * 5 + s) > 0.2) INS.pluck(a, mtof(fpMel(P, bar, s, 12)), t, 0.6, 0.22, bus);
+    if (s % 2 === 1 && seeded(bar * 5 + s) > 0.65) INS.pluck(a, mtof(fpMel(P, bar, s - 1, 12) + 1), t, 0.3, 0.12, bus); },
+  fp_halloween(a, s, t, P, B, ch, bar) { const k = P.key, bus = AU.mus;
+    INS.bass(a, mtof(k - 12 + ch[0] + [0, 7, 12, 7][s % 4]), t, B * 0.9, 0.16, bus);
+    if (s % 8 === 0) INS.kick(a, t, 0.4, bus); if (s === 12) INS.snare(a, t, 0.25, bus); if (s % 4 === 2) INS.hat(a, t, 0.18, bus);
+    if (s === 0) ch.forEach((n) => INS.pad(a, mtof(k + n + 12), t, B * 16, 0.035, bus));
+    if (s % 4 === 0) INS.bell(a, mtof(fpMel(P, bar, s, 24)), t, 1.6, 0.05, bus);
+    if (s === 10 && bar % 4 === 3) INS.whistle(a, mtof(k + 36), t, 1, 0.06, bus); },
+});
 function musicPlay(style) {
   if (style === 'none') { musicStop(); AU.style = 'none'; return; } // le jeu joue sa propre musique
   if (!auInit()) { AU.want = style; return; }
