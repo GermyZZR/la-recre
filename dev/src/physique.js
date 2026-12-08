@@ -519,6 +519,7 @@ function fpScene(c, th, T) { /* décor peint propre à chaque plateau */
     for (let i = 0; i < 3; i++) { const x = 200 + ((T * 40 + i * 260) % 600), y = 560 + Math.sin(T * 3 + i) * 30; c.fillStyle = 'rgba(0,0,0,.35)'; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x - 14, y - 12, x - 26, y - 2); c.quadraticCurveTo(x - 14, y - 4, x, y + 4); c.quadraticCurveTo(x + 14, y - 4, x + 26, y - 2); c.quadraticCurveTo(x + 14, y - 12, x, y); c.fill(); } }
 }
 
+const FP_DESC = { espace: 'Ascenseur vers les étoiles, satellite, trou noir', compagnie: 'La niche, la gamelle, le terrier secret', safari: '3e flipper, rivière-rampe, baobab qui tourne', western: 'Tourne autour de la ville, braque la banque', temple: 'Couloirs en zigzag, rocher, idole d’or', arcade: 'Pachinko de picots, hélices, envahisseur', jungle: 'Singe sur sa liane, branches qui tournent', desert: 'Grande pyramide, dunes, mirage', cauchemar: 'Château hanté, cimetière, escalier' };
 const FP_POLY_E = { house: '🐕', town: '🏦', pyramid: '👁️', tower: '🦇', grave: '🪦', dune: '🌵' };
 defGame({
   id: 'flipper', name: 'Flipper', icon: '🕹️', cat: 'physique', min: 1, max: 4, target: 1, input: 'raw', layout: 'full', fixedView: true, noCorners: true, music: 'none',
@@ -578,9 +579,18 @@ defGame({
   zone(st, ev) { if (ev.seat >= 0) return { s: ev.seat, side: ev.x < 500 ? 'L' : 'R' }; const hum = st.players.filter((p) => !p.bot); if (!hum.length) return null; const n = hum.length, w = 1000 / n, i = clamp(Math.floor(ev.x / w), 0, n - 1); return { s: hum[i].seat, side: ev.x - i * w < w / 2 ? 'L' : 'R' }; },
   toyPos(t, T) { const a = T * t.sp; if (t.path === '8') return [t.cx + Math.sin(a) * t.ax, t.cy + Math.sin(a * 2) * t.ay]; if (t.path === 'o') return [t.cx + Math.sin(a) * t.ax, t.cy + Math.cos(a) * t.ay]; if (t.path === 'pend') { const g = Math.sin(a) * t.ay; return [t.cx + Math.sin(g) * t.ax, t.cy + Math.cos(g) * t.ax]; } return [t.cx + Math.sin(a) * t.ax, t.cy]; },
   update(st, dt, pr, held, taps, sticks, flicks, touch, raw) {
-    if (st.pk === 'pick') {
-      for (const ev of raw || []) { if (ev.ty !== 'd') continue; if (ev.seat >= 0 && st.players[ev.seat] && st.players[ev.seat].bot) continue; FP_TH.forEach((t, i) => { const [x, y, w, h] = this.pickRect(st, i); if (ev.x > x && ev.x < x + w && ev.y > y && ev.y < y + h) { st.theme = t.id; fx('pop'); } }); if (st.theme) break; }
-      st._pt -= dt; if (!st.theme && st._pt <= 0) st.theme = pick(FP_TH).id;
+    if (st.pk === 'pick') { /* carrousel : on glisse à gauche / à droite, on touche JOUER */
+      const n = FP_TH.length, H = st.H || 1000; st.pi = st.pi || 0;
+      for (const ev of raw || []) {
+        if (ev.seat >= 0 && st.players[ev.seat] && st.players[ev.seat].bot) continue;
+        if (ev.ty === 'd') { st._pd = { id: ev.seat + ':' + ev.id, x0: ev.x, y0: ev.y }; continue; }
+        const d = st._pd; if (!d || d.id !== ev.seat + ':' + ev.id) continue;
+        if (ev.ty === 'm') { st.pdx = ev.x - d.x0; continue; }
+        if (ev.ty === 'u') { const dx = ev.x - d.x0; st._pd = null; st.pdx = 0; st._pt = Math.max(st._pt, 20);
+          if (Math.abs(dx) > 110) { st.pi = (st.pi + (dx < 0 ? 1 : -1) + n) % n; st.pdir = dx < 0 ? 1 : -1; fx('swish'); }
+          else if (Math.abs(dx) < 30) { if (ev.y > H - 200 && ev.y < H - 70 && ev.x > 280 && ev.x < 720) { st.theme = FP_TH[st.pi].id; fx('big'); break; } if (ev.x < 130 || ev.x > 870) { const k = ev.x < 130 ? -1 : 1; st.pi = (st.pi + k + n) % n; st.pdir = k; fx('swish'); } } }
+      }
+      st._pt -= dt; if (!st.theme && st._pt <= 0) st.theme = st.players.every((p) => p.bot) ? pick(FP_TH).id : FP_TH[st.pi].id;
       if (st.theme) this.build(st); return;
     }
     if (!st._w) return; const T = st.time || 0, L = this.lay(st), HT = L.HT;
@@ -732,14 +742,36 @@ defGame({
     c.textAlign = 'center'; c.textBaseline = 'middle';
     for (const q of st.pops) { c.save(); c.globalAlpha = Math.min(1, (1 - q.t) * 3); c.font = `900 ${q.v.length > 6 ? 34 : 30}px ${FONT}`; c.lineWidth = 6; c.strokeStyle = 'rgba(0,0,0,.7)'; c.strokeText(q.v, q.x, q.y - q.t * 50); c.fillStyle = st.players.length > 1 ? SEATS[st.players[q.s].seat].c : '#fff'; c.fillText(q.v, q.x, q.y - q.t * 50); c.restore(); }
   },
+  preview(id, T) { /* état factice pour dessiner un plateau au repos dans le carrousel */
+    const L = fpLayout(id), pv = (this._pv = this._pv || {})[id] || (this._pv[id] = { theme: id, players: [{ seat: 0, name: '', out: 0, mult: 1, roll: L.rolls.map(() => 0), save: 0, left: 3, trail: [] }], balls: {}, pops: [], sh: L.saucers.map(() => null), lane: -1, comp: 0,
+      bf: L.bump.map(() => 0), sf: L.slings.map(() => 0), drop: L.drops.map(() => 0), stand: L.stands.map(() => 0), spin: L.spins.map(() => 0), rspin: L.ramps.map(() => 0),
+      fls: { 0: L.flips.map((f) => { const t = f.side * 0.5; return [f.x + f.side * Math.cos(t) * f.L / 2, f.y + f.side * Math.sin(t) * f.L / 2, t]; }) } });
+    pv.time = T; pv.toy = L.toys.map((t) => { const [x, y] = this.toyPos(t, T); return [x, y, 0, Math.cos(T * t.sp) >= 0 ? 1 : -1]; }); pv.rot = L.rotors.map((r) => T * r.w); return pv;
+  },
   drawPick(c, st) {
-    const T = st.time || 0; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.font = `900 56px ${FONT}`; c.fillText('Choisis ton plateau', 500, 200); c.font = `700 28px ${FONT}`; c.fillStyle = 'rgba(255,255,255,.7)'; c.fillText(st.players.every((p) => p.bot) ? 'Les robots choisissent…' : 'Touche un plateau', 500, 262);
-    FP_TH.forEach((t, i) => { const [x, y, w, h] = this.pickRect(st, i), two = fpLayout(t.id).two; c.save(); c.fillStyle = 'rgba(0,0,0,.35)'; rr(c, x + 5, y + 8, w, h, 26); c.fill(); c.beginPath(); rr(c, x, y, w, h, 26); c.clip(); const g = c.createLinearGradient(x, y, x, y + h); g.addColorStop(0, t.bg[0]); g.addColorStop(0.5, t.bg[1]); g.addColorStop(1, t.bg[2]); c.fillStyle = g; c.fillRect(x, y, w, h);
-      c.translate(x + w / 2, y + h * 0.42); c.rotate(T * 0.2); for (let k = 0; k < 12; k++) { c.rotate(TAU / 12); c.fillStyle = t.ray[k % 2]; c.beginPath(); c.moveTo(0, 0); c.lineTo(300, -50); c.lineTo(300, 50); c.closePath(); c.fill(); } c.restore();
-      emoji(c, t.e, x + w / 2, y + h * 0.4 + Math.sin(T * 3 + i) * 4, Math.min(90, h * 0.42), 0); t.bump.slice(0, 3).forEach((b, k) => emoji(c, b, x + 40 + k * 26, y + 30, 22, 0));
-      if (two) { c.fillStyle = 'rgba(0,0,0,.55)'; rr(c, x + w - 112, y + 14, 98, 32, 16); c.fill(); c.fillStyle = '#ffd84a'; c.font = `900 18px ${FONT}`; c.fillText('2 ÉCRANS', x + w - 63, y + 31); }
-      c.font = `900 ${Math.min(30, h * 0.14)}px ${FONT}`; c.lineWidth = 6; c.strokeStyle = 'rgba(0,0,0,.6)'; c.strokeText(t.n, x + w / 2, y + h - 32); c.fillStyle = t.tc[0]; c.fillText(t.n, x + w / 2, y + h - 32);
-      c.strokeStyle = st.theme === t.id ? '#fff' : 'rgba(255,255,255,.25)'; c.lineWidth = st.theme === t.id ? 6 : 2; rr(c, x, y, w, h, 26); c.stroke(); });
+    const H = st.H || 1000, T = st.time || 0, n = FP_TH.length, pi = st.pi || 0, th = FP_TH[pi];
+    if (SOUND && typeof musicPlay === 'function' && AU.style !== th.mus) musicPlay(th.mus);
+    if (this._lpi !== pi) { if (this._lpi !== undefined) this._off = (st.pdir || 1) * 1000; this._lpi = pi; }
+    const now = performance.now(), dtc = Math.min(0.1, (now - (this._pt2 || now)) / 1000); this._pt2 = now; this._off = (this._off || 0) * Math.exp(-dtc * 12);
+    const off = (st.pdx || 0) + this._off;
+    for (const k of [-1, 0, 1]) { const ox = off + k * 1000; if (ox < -1000 || ox > 1000) continue; const id = FP_TH[(pi + k + n) % n].id, L = fpLayout(id), k2 = Math.min(1, H / Math.min(L.HT, FPW.VH)), vh = H / k2, maxCam = Math.max(0, L.HT - vh), cam = maxCam * (0.5 - 0.5 * Math.cos(T * 0.35));
+      c.save(); c.beginPath(); c.rect(ox, 0, 1000, H); c.clip(); c.translate(ox + (1000 - 1000 * k2) / 2, Math.max(0, H - Math.min(L.HT, vh) * k2)); c.scale(k2, k2); c.translate(0, -cam); c.textAlign = 'center'; c.textBaseline = 'middle'; this.drawTable(c, this.preview(id, T), 0, cam, cam + vh); c.restore(); }
+    /* titre en grand par-dessus */
+    { const g = c.createLinearGradient(0, 0, 0, 480); g.addColorStop(0, 'rgba(0,0,0,.85)'); g.addColorStop(0.7, 'rgba(0,0,0,.45)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(0, 0, 1000, 480); }
+    c.save(); c.translate(off * 0.4, 0); c.textAlign = 'center'; c.textBaseline = 'middle';
+    emoji(c, th.e, 500, 175 + Math.sin(T * 2.5) * 6, 150, 0);
+    c.font = `900 ${th.n.length > 12 ? 78 : 96}px ${FONT}`; c.lineWidth = 14; c.strokeStyle = 'rgba(0,0,0,.75)'; c.strokeText(th.n, 500, 320); { const g = c.createLinearGradient(0, 270, 0, 370); g.addColorStop(0, th.tc[0]); g.addColorStop(1, th.tc[1]); c.fillStyle = g; } c.fillText(th.n, 500, 320);
+    const L = fpLayout(th.id); c.font = `800 30px ${FONT}`; c.fillStyle = '#fff'; c.fillText(FP_DESC[th.id] || '', 500, 392);
+    if (L.two) { c.fillStyle = '#ffd84a'; rr(c, 400, 420, 200, 44, 22); c.fill(); c.fillStyle = '#2a1d00'; c.font = `900 24px ${FONT}`; c.fillText('2 ÉCRANS', 500, 443); }
+    c.restore();
+    /* navigation */
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    for (const [x, ch] of [[65, '‹'], [935, '›']]) { c.fillStyle = 'rgba(0,0,0,.45)'; c.beginPath(); c.arc(x, H / 2, 52, 0, TAU); c.fill(); c.strokeStyle = 'rgba(255,255,255,.6)'; c.lineWidth = 3; c.stroke(); c.fillStyle = '#fff'; c.font = `900 80px ${FONT}`; c.fillText(ch, x, H / 2 - 6); }
+    { const g = c.createLinearGradient(0, H - 330, 0, H); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.5, 'rgba(0,0,0,.55)'); g.addColorStop(1, 'rgba(0,0,0,.85)'); c.fillStyle = g; c.fillRect(0, H - 330, 1000, 330); }
+    for (let i = 0; i < n; i++) { c.fillStyle = i === pi ? '#fff' : 'rgba(255,255,255,.35)'; c.beginPath(); c.arc(500 + (i - (n - 1) / 2) * 34, H - 240, i === pi ? 10 : 7, 0, TAU); c.fill(); }
+    const bots = st.players.every((p) => p.bot), pulse = 1 + 0.04 * Math.sin(T * 5);
+    c.save(); c.translate(500, H - 135); c.scale(pulse, pulse); c.fillStyle = th.acc[0]; rr(c, -210, -55, 420, 110, 55); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 5; c.stroke(); c.fillStyle = '#fff'; c.font = `900 52px ${FONT}`; c.fillText(bots ? 'Les robots choisissent…' : 'JOUER ▶', 0, 2); c.restore();
+    c.font = `700 26px ${FONT}`; c.fillStyle = 'rgba(255,255,255,.75)'; c.fillText('◀ glisse pour changer de plateau ▶', 500, H - 290);
   },
   draw(c, st) {
     const H = st.H || 1000; c.fillStyle = '#0b0618'; c.fillRect(0, 0, 1000, Math.max(H, 1000));
