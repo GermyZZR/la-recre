@@ -450,7 +450,7 @@ defGame({
   update(st, dt, pr, held, taps, sticks, flicks, touch, raw) {
     st.t += dt; pr = [];
     const n = st.players.length, Hs = (st.H || 1000) / n;
-    for (const ev of raw || []) { if (ev.ty !== 'd' && ev.ty !== 'kd') continue; let s = ev.seat; if (!(s >= 0)) { if (ev.ty === 'kd') { const h = st.players.find((q) => !q.bot); s = h ? h.seat : -1; } else { const q = st.players[clamp(Math.floor(ev.y / Hs), 0, n - 1)]; s = q ? q.seat : -1; } } if (s >= 0) pr.push(s); } // chacun touche sa bande
+    for (const ev of raw || []) { if (ev.ty !== 'd' && ev.ty !== 'kd') continue; let s = ev.seat; if (!(s >= 0)) { if (ev.ty === 'kd') { const h = st.players.find((q) => !q.bot); s = h ? h.seat : -1; } else { const q = this.strips(st)[clamp(Math.floor(ev.y / Hs), 0, n - 1)]; s = q ? q.p.seat : -1; } } if (s >= 0) pr.push(s); } // chacun touche sa bande
     for (const s of pr) { const p = st.players[s]; if (p && !p.bot) this.press(st, p); }
     for (const p of st.players) {
       if (p.bot) {
@@ -489,11 +489,17 @@ defGame({
       win(st, ws, (ws.length === 1 ? pname(st, ws[0]) + ' : ' + best + ' m' : 'Égalité à ' + best + ' m') + (rec && st.round > 1 ? ' · record !' : ''), 2.6);
     }
   },
+  strips(st) { /* bandes de haut en bas ; sur une même tablette, comme dans les autres jeux : joueur 1 en bas, les joueurs du haut voient leur bande retournée */
+    const P = st.players, local = E.mode === 'local' && P.length > 1, by = (s) => P.find((q) => q.seat === s);
+    if (!local) return P.map((p) => ({ p, rot: false }));
+    const top = P.length === 2 ? [1] : [1, 2].filter((s) => by(s)), bot = [3, 0].filter((s) => by(s) && !top.includes(s));
+    return top.map((s) => ({ p: by(s), rot: true })).concat(bot.map((s) => ({ p: by(s), rot: false })));
+  },
   draw(c, st) {
     const n = st.players.length, Hs = (st.H || 1000) / n, W = 1000;
-    st.players.forEach((p, i) => {
+    this.strips(st).forEach(({ p, rot }, i) => {
       const y0 = i * Hs;
-      c.save(); c.beginPath(); c.rect(0, y0, W, Hs); c.clip(); c.translate(0, y0);
+      c.save(); c.beginPath(); c.rect(0, y0, W, Hs); c.clip(); if (rot) { c.translate(W, y0 + Hs); c.rotate(Math.PI); } else c.translate(0, y0);
       const gy = Hs * 0.8, sc = Math.min(clamp(Hs / 18, 9, 28), (gy - 40) / Math.max(1, (p.y || 0) + 5)), cx = (p.x || 0) - (W * 0.3) / sc;
       const X = (x) => (x - cx) * sc, Y = (y) => gy - y * sc, k0 = sc / 20;
       const g = c.createLinearGradient(0, 0, 0, Hs); g.addColorStop(0, '#5aa9ee'); g.addColorStop(1, '#e3f3ff'); c.fillStyle = g; c.fillRect(0, 0, W, Hs);
