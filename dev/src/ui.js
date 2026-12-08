@@ -33,6 +33,10 @@ let CUR = null; // match courant {gid, players, party}
 let PARTY = null;
 
 /* ---------- Accueil ---------- */
+let HUB_FOCUS = null; /* jeu à recentrer quand on revient au menu */
+function hubFocus() { const id = HUB_FOCUS; if (!id || E.running) return; const el = document.querySelector('#hub .card[data-g="' + id + '"]'); if (!el) return; HUB_FOCUS = null;
+  const go = () => { try { el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }); } catch (e) { el.scrollIntoView(); } };
+  go(); requestAnimationFrame(() => { go(); setTimeout(go, 120); }); }
 function renderHub() {
   const hub = $('#hub');
   const nb = DB.nb || 1;
@@ -63,6 +67,7 @@ function renderHub() {
     ${podiumStrip()}
     ${rows}
     <footer>Astuce : posez la tablette à plat, chacun prend un coin 🙂</footer>`;
+  setTimeout(hubFocus, 0);
   hub.querySelectorAll('.card[data-g]').forEach((b) => (b.onclick = () => {
     const g = GMAP[b.dataset.g];
     if (b.classList.contains('off')) {
@@ -176,7 +181,8 @@ function lineupBlock(root, min, max, onChange) {
 }
 
 /* ---------- Fiche d'un jeu ---------- */
-function openGame(gid) {
+function openGame(id, ...rest) { HUB_FOCUS = id; return openGame0(id, ...rest); }
+function openGame0(gid) {
   const g = GMAP[gid];
   const w = sheet(`
     <div class="sh-head" style="--a:${g.grad[0]};--b:${g.grad[1]}"><span class="he">${g.icon}</span><div><h3>${g.name}</h3><p>${g.tag}</p></div><button class="x" data-close>✕</button></div>
