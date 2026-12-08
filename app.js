@@ -12605,10 +12605,10 @@ const STYLES = {
   },
   western(a, s, t, P, B, ch, bar) {
     const k = P.key, bus = AU.mus;
-    if (s % 4 === 0) INS.pluck(a, mtof(k + ch[0] - 12), t, 1, 0.5, bus);
-    if (s % 4 === 2) ch.forEach((n, i) => INS.pluck(a, mtof(k + n), t + i * 0.018, 0.8, 0.22, bus));
-    if (s % 4 === 0 || s === 14) INS.block(a, t, 0.35, bus, s % 8 ? 700 : 520);
-    if (bar % 2 === 1 && s % 4 === 0) INS.whistle(a, mtof(k + 24 + [0, 4, 7, 9][Math.floor(seeded(bar * 4 + s) * 4)]), t, 0.5, 0.18, bus);
+    if (s % 4 === 0) INS.pluck(a, mtof(k + ch[0] - 12), t, 1, 0.26, bus);
+    if (s % 4 === 2) ch.forEach((n, i) => INS.pluck(a, mtof(k + n), t + i * 0.018, 0.8, 0.11, bus));
+    if (s % 4 === 0 || s === 14) INS.block(a, t, 0.2, bus, s % 8 ? 700 : 520);
+    if (bar % 2 === 1 && s % 4 === 0) INS.whistle(a, mtof(k + 24 + [0, 4, 7, 9][Math.floor(seeded(bar * 4 + s) * 4)]), t, 0.5, 0.1, bus); /* volumes réduits : trop fort par rapport aux autres musiques */
   },
   arcade(a, s, t, P, B, ch, bar) {
     const k = P.key, bus = AU.mus;
@@ -12684,11 +12684,11 @@ Object.assign(STYLES, {
     if (s % 4 === 2 && seeded(bar * 9 + s) > 0.3) INS.marimba(a, mtof(fpMel(P, bar, s, 24)), t, 0.4, 0.1, bus);
     if (s === 0 && bar % 4 === 3) INS.brass(a, mtof(k + 12 + ch[0]), t, B * 6, 0.07, bus); },
   fp_western(a, s, t, P, B, ch, bar) { const k = P.key, bus = AU.mus;
-    if (s % 4 === 0) INS.pluck(a, mtof(k - 12 + ch[0] + (s % 8 ? 7 : 0)), t, 0.6, 0.45, bus);
-    if (s % 4 === 2) ch.forEach((n, i) => INS.pluck(a, mtof(k + n), t + i * 0.015, 0.5, 0.2, bus));
-    if (s % 2 === 1) INS.pluck(a, mtof(k + 12 + ch[(s >> 1) % ch.length]), t, 0.3, 0.12, bus);
-    if (s % 4 === 0) INS.block(a, t, 0.3, bus, 520); if (s % 8 === 4) INS.snare(a, t, 0.3, bus);
-    if (bar % 2 === 1 && s % 4 === 0) INS.whistle(a, mtof(fpMel(P, bar, s, 24)), t, 0.45, 0.16, bus); },
+    if (s % 4 === 0) INS.pluck(a, mtof(k - 12 + ch[0] + (s % 8 ? 7 : 0)), t, 0.6, 0.24, bus);
+    if (s % 4 === 2) ch.forEach((n, i) => INS.pluck(a, mtof(k + n), t + i * 0.015, 0.5, 0.1, bus));
+    if (s % 2 === 1) INS.pluck(a, mtof(k + 12 + ch[(s >> 1) % ch.length]), t, 0.3, 0.07, bus);
+    if (s % 4 === 0) INS.block(a, t, 0.2, bus, 520); if (s % 8 === 4) INS.snare(a, t, 0.2, bus);
+    if (bar % 2 === 1 && s % 4 === 0) INS.whistle(a, mtof(fpMel(P, bar, s, 24)), t, 0.45, 0.09, bus); },
   fp_temple(a, s, t, P, B, ch, bar) { const k = P.key, bus = AU.mus;
     if (s % 4 === 0) INS.kick(a, t, 0.55, bus); if (s === 4 || s === 12) INS.snare(a, t, 0.4, bus); if (s === 14) INS.snare(a, t, 0.25, bus);
     if (s % 2 === 0) INS.bass(a, mtof(k - 12 + ch[0] + (s % 8 === 6 ? 7 : 0)), t, B * 1.6, 0.22, bus);
