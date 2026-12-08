@@ -456,9 +456,9 @@ function confetti(host, n) {
 
 /* ---------- Démarrage ---------- */
 function boot() {
-  loadDB();
+  try { loadDB(); } catch (e) { console.error(e); }
   E.cv = $('#cv'); E.ctx = E.cv.getContext('2d');
-  initInput(); resize(); renderHub();
+  try { initInput(); resize(); renderHub(); window._recreOK = true; } catch (e) { if (window._recreShow) window._recreShow((e && e.message) + ' [démarrage]'); throw e; }
   const startMusic = () => { if (!E.running) musicPlay('menu'); else musicPlay(musicFor(E.g)); auVolumes(); };
   document.addEventListener('pointerdown', startMusic, { once: true });
   document.addEventListener('visibilitychange', () => { if (!AU.ctx) return; if (document.hidden) AU.ctx.suspend(); else AU.ctx.resume(); });
@@ -468,7 +468,7 @@ function boot() {
     try {
       navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => { document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); }); }).catch(() => {});
       let had = !!navigator.serviceWorker.controller; // nouvelle version installée → on recharge (tout de suite au menu, sinon à la fin de la partie)
-      navigator.serviceWorker.addEventListener('controllerchange', () => { if (!had) { had = true; return; } if (!E.running) location.reload(); else window._recreReload = true; });
+      navigator.serviceWorker.addEventListener('controllerchange', () => { if (!had) { had = true; return; } let last = 0; try { last = +sessionStorage.getItem('recreReload') || 0; sessionStorage.setItem('recreReload', String(Date.now())); } catch (e) {} if (Date.now() - last < 60000) return; /* jamais deux rechargements de suite : pas de boucle */ if (!E.running) location.reload(); else window._recreReload = true; });
     } catch (e) {}
   }
 }

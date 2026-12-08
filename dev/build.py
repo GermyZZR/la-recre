@@ -19,11 +19,13 @@ html = f'''<!DOCTYPE html>
 <body>
 <main id="hub"></main>
 <canvas id="cv"></canvas>
+<script src="bootguard.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
 '''
 out = R.parent  # le site est publié à la racine du dépôt
 (out / 'index.html').write_text(html)
-(out / 'app.js').write_text(qr + '\n;\n' + js)  # script externe : le site fonctionne avec une CSP script-src 'self'
+(out / 'app.js').write_text(qr + '\n;\n' + js)
+(out / 'bootguard.js').write_text((R / 'src/bootguard.js').read_text())  # script externe : le site fonctionne avec une CSP script-src 'self'
 print('ok', len(html))
