@@ -367,14 +367,14 @@ function fpNew(HT, two) {
     /* bas de plateau classique : flippers, élastiques, couloirs de retour et de perte */
     bottom(FY, o) { o = o || {};
       B.flip(300, FY, 1).flip(630, FY, -1);
-      B.wall([[120, FY - 325], [120, FY - 215], [294, FY - 8]], { acc: 0 }).wall([[800, FY - 325], [800, FY - 215], [636, FY - 8]], { acc: 1 }); B.post(120, FY - 328, 11).post(800, FY - 328, 11);
-      B.sling(0, [182, FY - 390], [262, FY - 165], [182, FY - 230]).sling(1, [740, FY - 390], [668, FY - 165], [740, FY - 230]);
+      B.wall([[126, FY - 325], [126, FY - 215], [294, FY - 8]], { acc: 0 }).wall([[794, FY - 325], [794, FY - 215], [636, FY - 8]], { acc: 1 }); B.post(126, FY - 328, 11).post(794, FY - 328, 11);
+      B.sling(0, [196, FY - 390], [270, FY - 165], [196, FY - 230]).sling(1, [726, FY - 390], [660, FY - 165], [726, FY - 230]); /* couloirs de retour assez larges pour la bille */
       if (o.post) B.post(465, FY + 92, 13);
       L.apron = FY; return B; },
     /* bas d'une zone haute (2 écrans) : paire de flippers qui laisse tomber la bille vers l'écran du bas */
     upperBottom(FY) { B.flip(300, FY, 1).flip(630, FY, -1); B.wall([[125, FY - 170], [294, FY - 8]], { acc: 0 }).wall([[800, FY - 170], [636, FY - 8]], { acc: 1 }); B.post(125, FY - 172, 10).post(800, FY - 172, 10); L.upFY = FY; return B; },
     frame(o) { o = o || {}; /* arche du haut, murs, couloir du lanceur */
-      B.wall(fpArc(500, 470, 441, Math.PI, 2 * Math.PI, 20), { w: 12, frame: 1 }).wall([[FPW.L, 470], [FPW.L, HT]], { frame: 1 }).wall([[FPW.R, 470], [FPW.R, HT]], { frame: 1 }).wall([[FPW.LANE, o.laneTop || 600], [FPW.LANE, HT]], { frame: 1 }).wall([[862, HT - 34], [940, HT - 34]], { frame: 1, hidden: 1 });
+      B.wall(fpArc(500, 470, 441, Math.PI, 2 * Math.PI, 20), { w: 12, frame: 1 }).wall([[FPW.L, 470], [FPW.L, HT]], { frame: 1 }).wall([[FPW.R, 470], [FPW.R, HT]], { frame: 1 }).wall([[FPW.LANE, o.laneTop || 600], [FPW.LANE, HT]], { frame: 1 }).wall([[862, HT - 34], [940, HT - 34]], { frame: 1, hidden: 1 }); B.post(FPW.LANE, o.laneTop || 600, 12); /* haut du couloir arrondi */
       return B; },
   };
   return { L, B };
@@ -411,7 +411,7 @@ const FP_TABLES = {
   /* FAR WEST : la ville au centre, on tourne autour ; la banque s'ouvre par une porte étroite ; un train passe en haut ; une mine téléporte */
   western() { const { L, B } = fpNew(1900, false); B.frame();
     for (let k = 0; k < 4; k++) B.drop(345 + k * 80, 395, Math.PI / 2);
-    B.poly([[300, 620], [630, 620], [630, 1010], [505, 1010], [505, 940], [425, 940], [425, 1010], [300, 1010]], { kind: 'town' }); B.saucer(465, 985);
+    B.poly([[300, 660], [465, 600], [630, 660], [630, 1010], [505, 1010], [505, 940], [425, 940], [425, 1010], [300, 1010]], { kind: 'town', parts: [[[300, 660], [425, 615], [425, 1010], [300, 1010]], [[505, 615], [630, 660], [630, 1010], [505, 1010]], [[425, 615], [465, 600], [505, 615], [505, 940], [425, 940]]] }); /* toit en pente : la bille n'y reste pas */ B.saucer(465, 985);
     B.toy({ e: '🚂', path: 'h', cx: 465, cy: 530, ax: 150, ay: 0, sp: 0.8, w: 110, h: 44 });
     B.bump(180, 760, 44).bump(745, 820, 44); B.spin(180, 1130, 70); B.tp([745, 1160], [160, 330], [3, 2]); B.stand(250, 1100, 0.3);
     B.bottom(1710, { post: 1 }); return L; },
@@ -435,12 +435,12 @@ const FP_TABLES = {
   desert() { const { L, B } = fpNew(1900, false); B.frame();
     B.rolls([350, 465, 580], 290); B.bump(250, 640, 46).bump(680, 640, 46).bump(465, 500, 46);
     B.poly([[330, 1110], [600, 1110], [465, 880]], { kind: 'pyramid' }); B.saucer(465, 830);
-    B.wall(fpArc(-40, 880, 190, -0.55, 0.55, 8), { acc: 0 }); B.wall(fpArc(960, 900, 170, Math.PI - 0.55, Math.PI + 0.55, 8), { acc: 1 });
+    B.poly(fpArc(-100, 880, 250, -0.88, 0.88, 10), { kind: 'dune' }).poly(fpArc(1000, 900, 210, Math.PI - 0.84, Math.PI + 0.84, 10), { kind: 'dune' }); /* dunes pleines, collées aux murs : aucune poche */
     B.tp([170, 1150], [760, 330], [-3, 2]); B.toy({ e: '🌪️', path: 'o', cx: 465, cy: 1240, ax: 160, ay: 26, sp: 1.3, w: 90, h: 50 }); B.stand(770, 1180, 0.3);
     B.bottom(1710, { post: 1 }); return L; },
   /* CAUCHEMAR : 2 écrans. En haut le château hanté (tours, crypte, fantôme), en bas le cimetière et l'escalier hanté */
   cauchemar() { const { L, B } = fpNew(3600, true); B.frame();
-    B.rolls([350, 465, 580], 300); B.poly([[195, 520], [300, 520], [300, 820], [195, 820]], { kind: 'tower' }).poly([[630, 520], [735, 520], [735, 820], [630, 820]], { kind: 'tower' }); B.saucer(465, 700);
+    B.rolls([350, 465, 580], 300); B.poly([[195, 560], [247, 495], [300, 560], [300, 820], [195, 820]], { kind: 'tower' }).poly([[630, 560], [682, 495], [735, 560], [735, 820], [630, 820]], { kind: 'tower' }); /* toits pointus */ B.saucer(465, 700);
     B.bump(465, 520, 44); B.toy({ e: '👻', path: '8', cx: 465, cy: 1000, ax: 190, ay: 40, sp: 1, w: 80, h: 70 }); B.rotor(465, 1290, 150, 2.4);
     B.wall([[125, 1250], [125, 2300]], { acc: 0 }).wall([[800, 1250], [800, 2300]], { acc: 1 }); B.post(125, 1248).post(800, 1248);
     B.upperBottom(1640);
@@ -452,7 +452,7 @@ const FP_TABLES = {
   /* TEMPLE PERDU : 2 écrans. En haut, couloirs en zigzag, rocher qui roule et l'idole d'or ; en bas, la rampe du serpent et une trappe */
   temple() { const { L, B } = fpNew(3600, true); B.frame();
     B.saucer(465, 330); B.post(395, 300, 12).post(535, 300, 12); B.wall([[395, 300], [395, 380]], { acc: 0 }).wall([[535, 300], [535, 380]], { acc: 1 });
-    B.wall([[150, 560], [360, 640]], { acc: 0 }).wall([[780, 560], [570, 640]], { acc: 1 }).wall([[250, 800], [440, 870]], { acc: 0 }).wall([[680, 800], [490, 870]], { acc: 1 });
+    B.wall([[150, 560], [360, 640]], { acc: 0 }).wall([[780, 560], [570, 640]], { acc: 1 }).wall([[250, 800], [415, 860]], { acc: 0 }).wall([[680, 800], [515, 860]], { acc: 1 }); /* passage central assez large */
     B.bump(300, 470, 42).bump(630, 470, 42).bump(465, 690, 42);
     B.toy({ e: '🪨', path: 'h', cx: 465, cy: 1000, ax: 230, ay: 0, sp: 0.9, w: 80, h: 80 }); B.rotor(300, 1230, 110, 1.6).rotor(630, 1230, 110, -1.6);
     B.wall([[125, 1250], [125, 2300]], { acc: 0 }).wall([[800, 1250], [800, 2300]], { acc: 1 }); B.post(125, 1248).post(800, 1248);
@@ -519,7 +519,7 @@ function fpScene(c, th, T) { /* décor peint propre à chaque plateau */
     for (let i = 0; i < 3; i++) { const x = 200 + ((T * 40 + i * 260) % 600), y = 560 + Math.sin(T * 3 + i) * 30; c.fillStyle = 'rgba(0,0,0,.35)'; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x - 14, y - 12, x - 26, y - 2); c.quadraticCurveTo(x - 14, y - 4, x, y + 4); c.quadraticCurveTo(x + 14, y - 4, x + 26, y - 2); c.quadraticCurveTo(x + 14, y - 12, x, y); c.fill(); } }
 }
 
-const FP_POLY_E = { house: '🐕', town: '🏦', pyramid: '👁️', tower: '🦇', grave: '🪦' };
+const FP_POLY_E = { house: '🐕', town: '🏦', pyramid: '👁️', tower: '🦇', grave: '🪦', dune: '🌵' };
 defGame({
   id: 'flipper', name: 'Flipper', icon: '🕹️', cat: 'physique', min: 1, max: 4, target: 1, input: 'raw', layout: 'full', fixedView: true, noCorners: true, music: 'none',
   grad: ['#8e2de2', '#4a00e0'],
@@ -536,11 +536,12 @@ defGame({
     st.drop = L.drops.map(() => 0); st.stand = L.stands.map(() => 0); st.bf = L.bump.map(() => 0); st.sf = L.slings.map(() => 0); st.spin = L.spins.map(() => 0); st.rspin = L.ramps.map(() => 0); st.toy = L.toys.map((t) => [t.cx, t.cy, 0, 1]); st.rot = L.rotors.map(() => 0); st.sh = L.saucers.map(() => null); st.lane = -1; st.comp = 0;
     const e = mtWorld(0.75); st._w = e; const W = [];
     const seg = (x1, y1, x2, y2, opt) => { const d = Math.hypot(x2 - x1, y2 - y1); const b = MT.Bodies.rectangle((x1 + x2) / 2, (y1 + y2) / 2, d + 6, 22, Object.assign({ isStatic: true, angle: Math.atan2(y2 - y1, x2 - x1), restitution: 0.35, friction: 0.01 }, opt || {})); W.push(b); return b; };
-    for (const w of L.walls) for (let i = 0; i < w.pts.length - 1; i++) seg(w.pts[i][0], w.pts[i][1], w.pts[i + 1][0], w.pts[i + 1][1]);
-    for (const p of L.polys) for (let i = 0; i < p.pts.length; i++) { const a = p.pts[i], b = p.pts[(i + 1) % p.pts.length]; seg(a[0], a[1], b[0], b[1], { restitution: 0.45 }); }
+    for (const w of L.walls) { for (let i = 0; i < w.pts.length - 1; i++) seg(w.pts[i][0], w.pts[i][1], w.pts[i + 1][0], w.pts[i + 1][1]); if (!w.frame) for (const q of [w.pts[0], w.pts[w.pts.length - 1]]) W.push(MT.Bodies.circle(q[0], q[1], 12, { isStatic: true, restitution: 0.5 })); } /* bouts arrondis : la bille ne tient pas en équilibre dessus */
+    const solid = (pts) => { /* intérieur plein (légèrement rétréci) : la bille ne peut jamais se glisser dedans */ const cx = pts.reduce((a, q) => a + q[0], 0) / pts.length, cy = pts.reduce((a, q) => a + q[1], 0) / pts.length, sh = pts.map(([x, y]) => { const d = Math.hypot(x - cx, y - cy) || 1, k = Math.max(0, d - 8) / d; return { x: cx + (x - cx) * k, y: cy + (y - cy) * k }; }); const b = MT.Bodies.fromVertices(cx, cy, [sh], { isStatic: true, restitution: 0.4 }); if (b) { MT.Body.setPosition(b, { x: cx + (b.position.x - MT.Vertices.centre(sh).x), y: cy + (b.position.y - MT.Vertices.centre(sh).y) }); W.push(b); } };
+    for (const p of L.polys) { for (let i = 0; i < p.pts.length; i++) { const a = p.pts[i], b = p.pts[(i + 1) % p.pts.length]; seg(a[0], a[1], b[0], b[1], { restitution: 0.45 }); } for (const part of p.parts || [p.pts]) solid(part); }
     for (const [x, y, r] of L.posts) W.push(MT.Bodies.circle(x, y, r, { isStatic: true, restitution: 0.6 }));
     L.bump.forEach(([x, y, r], i) => { const b = MT.Bodies.circle(x, y, r, { isStatic: true, restitution: 1.45 }); b.plugin = { ev: 'bump', i }; W.push(b); });
-    L.slings.forEach((s, i) => { const h = seg(s.a[0], s.a[1], s.b[0], s.b[1], { restitution: 1.35 }); h.plugin = { ev: 'sling', i }; seg(s.a[0], s.a[1], s.d[0], s.d[1]); seg(s.d[0], s.d[1], s.b[0], s.b[1]); });
+    L.slings.forEach((s, i) => { const h = seg(s.a[0], s.a[1], s.b[0], s.b[1], { restitution: 1.35 }); h.plugin = { ev: 'sling', i }; seg(s.a[0], s.a[1], s.d[0], s.d[1]); seg(s.d[0], s.d[1], s.b[0], s.b[1]); solid([s.a, s.b, s.d]); });
     st._drop = L.drops.map(([x, y, a], i) => { const b = MT.Bodies.rectangle(x, y, 22, 64, { isStatic: true, angle: a, restitution: 0.5 }); b.plugin = { ev: 'drop', i }; W.push(b); return b; });
     L.stands.forEach(([x, y, a], i) => { const b = MT.Bodies.rectangle(x, y, 22, 64, { isStatic: true, angle: a, restitution: 0.7 }); b.plugin = { ev: 'stand', i }; W.push(b); });
     L.rolls.forEach(([x, y], i) => { const b = MT.Bodies.rectangle(x, y, 40, 30, { isStatic: true, isSensor: true }); b.plugin = { ev: 'roll', i }; W.push(b); });
@@ -625,7 +626,7 @@ defGame({
     const cap = L.two ? 41 : 32;
     for (const p of st.players) { const B = st._b[p.seat]; if (!B || p.q !== 'play') continue;
       if (B.frictionAir === 0 && B.position.x < 850) B.frictionAir = 0.0015; /* pas de freinage de l'air dans le couloir du lanceur */
-      { const q = B.position, a0 = p._anc; if (p.ramp || p.tp || st.sh.some((h) => h && h.s === p.seat) || p.L || p.R || !a0 || dist(q.x, q.y, a0.x, a0.y) > 6) p._anc = { x: q.x, y: q.y, t: 0 }; else if ((a0.t += dt) > 1) { MT.Body.setVelocity(B, { x: Math.sign(465 - q.x) * 4, y: -3 }); p._anc = null; } }
+      { const q = B.position, a0 = p._anc; if (p.ramp || p.tp || st.sh.some((h) => h && h.s === p.seat) || p.L || p.R || !a0 || dist(q.x, q.y, a0.x, a0.y) > 6) p._anc = { x: q.x, y: q.y, t: 0 }; else if ((a0.t += dt) > 1) { if (window._nudge) window._nudge.push([Math.round(q.x), Math.round(q.y)]); const again = p._nk && dist(p._nk[0], p._nk[1], q.x, q.y) < 40 && T - p._nk[2] < 6; MT.Body.setVelocity(B, again ? { x: Math.sign(465 - q.x) * 9, y: -14 } : { x: Math.sign(465 - q.x) * 4, y: -3 }); p._nk = [q.x, q.y, T]; p._anc = null; } } /* coincée deux fois au même endroit : pichenette plus forte */
       if (B.speed > cap) MT.Body.setVelocity(B, { x: (B.velocity.x * cap) / B.speed, y: (B.velocity.y * cap) / B.speed }); }
     /* événements */
     for (const ev of st._evs.splice(0)) {
