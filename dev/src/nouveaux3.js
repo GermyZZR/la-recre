@@ -235,30 +235,40 @@ function jsCard(c, x, y, s, cd, rot) {
   c.restore();
 }
 defGame({
-  id: 'jungle', name: 'Jungle Speed', icon: '🌴', cat: 'reflexes', min: 2, max: 4, target: 2,
+  id: 'jungle', name: 'Jungle Speed', icon: '🌴', cat: 'reflexes', min: 2, max: 4, target: 2, input: 'raw', noCorners: true,
   grad: ['#27ae60', '#0b3d20'],
   tag: 'Attrape le totem le premier !',
-  how: 'Chacun retourne à son tour la carte du dessus de son paquet. Dès que TA carte visible a le même symbole que celle d’un autre joueur (la couleur ne compte pas !), c’est un duel : appuie sur ton bouton pour attraper le totem. Le gagnant donne sa pile visible au perdant, qui reprend aussi la sienne. Attraper pour rien = tu ramasses toutes les piles visibles ! Carte ➡️⬅️ : tout le monde attrape, le plus rapide pose sa pile au centre. Carte 4 couleurs : jusqu’à la prochaine, on compare les COULEURS. Le premier sans carte gagne.',
+  how: 'À ton tour, TOUCHE ton paquet pour retourner ta carte. Dès que TA carte visible a le même symbole que celle d’un autre joueur (la couleur ne compte pas !), c’est un duel : TOUCHE le totem au centre (du côté qui est face à toi) pour l’attraper. Il file alors vers le gagnant. Le gagnant donne sa pile visible au perdant, qui reprend aussi la sienne. Attraper pour rien = tu ramasses toutes les piles visibles ! Carte ➡️⬅️ : tout le monde attrape, le plus rapide pose sa pile au centre. Carte 4 couleurs : jusqu’à la prochaine, on compare les COULEURS. Le premier sans carte gagne.',
   init(st) { st.H = stretchH(); },
   round(st) {
     const deck = []; for (let h = 0; h < 8; h++) for (let c = 0; c < 4; c++) deck.push({ h, c }, { h, c }); for (let i = 0; i < 3; i++) deck.push({ sp: 'in' }, { sp: 'col' }); shuffle(deck);
     st.order = plOrder(st); st.players.forEach((p) => { p.h = []; p.rv = []; p.fb = null; }); deck.forEach((cd, i) => st.players[st.order[i % st.order.length]].h.push(cd));
-    st.pot = []; st.turn = st.order[0]; st.tick = 1.2; st.mode = 'shape'; st.allin = false; st.t = 0; st.lock = 0;
+    st.pot = []; st.turn = st.order[0]; st.tick = 1.2; st.mode = 'shape'; st.allin = false; st.t = 0; st.lock = 0; st.idle = 0; st.tot = [500, (st.H || 1000) / 2]; st.totS = -1;
   },
   top(p) { return p.rv[p.rv.length - 1]; },
   match(st, a, b) { if (!a || !b || a.sp || b.sp) return false; return st.mode === 'col' ? a.c === b.c : a.h === b.h; },
   duels(st) { const o = st.order, out = []; for (let i = 0; i < o.length; i++) for (let j = i + 1; j < o.length; j++) if (this.match(st, this.top(st.players[o[i]]), this.top(st.players[o[j]]))) out.push([o[i], o[j]]); return out; },
   grab(st, s) {
     const p = st.players[s];
-    if (st.allin) { st.pot.push(...p.rv); p.rv = []; st.allin = false; p.fb = { txt: 'Pile au centre !', t: 1.3 }; fx('good'); st.lock = 0.8; return this.checkWin(st); }
+    if (st.allin) { st.pot.push(...p.rv); p.rv = []; st.allin = false; p.fb = { txt: 'Pile au centre !', t: 1.3 }; fx('good'); st.lock = 0.8; st.totS = s; return this.checkWin(st); }
     const ds = this.duels(st).filter((d) => d.includes(s));
-    if (ds.length) { for (const d of ds) { const L = st.players[d[0] === s ? d[1] : d[0]]; L.h.push(...shuffle(p.rv.concat(L.rv, st.pot))); p.rv = []; L.rv = []; st.pot = []; L.fb = { txt: 'Perdu le duel', t: 1.3 }; } p.fb = { txt: 'Totem ! 🗿', t: 1.3 }; fx('big'); st.turn = s; st.lock = 0.9; return this.checkWin(st); }
+    if (ds.length) { for (const d of ds) { const L = st.players[d[0] === s ? d[1] : d[0]]; L.h.push(...shuffle(p.rv.concat(L.rv, st.pot))); p.rv = []; L.rv = []; st.pot = []; L.fb = { txt: 'Perdu le duel', t: 1.3 }; } p.fb = { txt: 'Totem ! 🗿', t: 1.3 }; fx('big'); st.turn = s; st.lock = 0.9; st.totS = s; return this.checkWin(st); }
     // erreur : il ramasse toutes les piles visibles
-    for (const q of st.players) { if (q !== p) { p.h.push(...q.rv); q.rv = []; } } p.h.push(...p.rv, ...st.pot); p.rv = []; st.pot = []; shuffle(p.h); p.fb = { txt: 'Raté ! Il ramasse tout', t: 1.5 }; fx('bad'); st.lock = 0.9; return false;
+    for (const q of st.players) { if (q !== p) { p.h.push(...q.rv); q.rv = []; } } p.h.push(...p.rv, ...st.pot); p.rv = []; st.pot = []; shuffle(p.h); p.fb = { txt: 'Raté ! Il ramasse tout', t: 1.5 }; fx('bad'); st.lock = 0.9; st.totS = s; return false;
   },
   checkWin(st) { const w = st.players.find((q) => !q.h.length && !q.rv.length); if (w) { win(st, [w.seat], pname(st, w.seat) + ' n’a plus de cartes !', 2.8); return true; } return false; },
-  update(st, dt, pr) {
+  deckPos(st, p) { return anchorH(st, p.seat, 0.13); },
+  cardPos(st, p) { return anchorH(st, p.seat, 0.32); },
+  update(st, dt, prIn, held, taps, sticks, flicks, touch, raw) {
     if (!st.order || st.phase !== 'play') return;
+    const H = st.H || 1000, pr = []; let flipReq = false;
+    /* touchers : le totem (on l'attrape du côté qui nous fait face), ou son propre paquet pour retourner sa carte */
+    for (const ev of raw || []) {
+      if (ev.ty !== 'd') continue; const tp = st.tot || [500, H / 2];
+      if (dist(ev.x, ev.y, tp[0], tp[1]) < 150) { let s = ev.seat; if (!(s >= 0)) { let best = 1e9; for (const q of st.players) { if (q.bot) continue; const [x, y] = this.cardPos(st, q), d = dist(ev.x, ev.y, x, y); if (d < best) { best = d; s = q.seat; } } } if (s >= 0 && st.players[s] && !st.players[s].bot) pr.push(s); continue; }
+      for (const q of st.players) { if (q.bot || (ev.seat >= 0 && ev.seat !== q.seat)) continue; const [dx, dy] = this.deckPos(st, q), [cx, cy] = this.cardPos(st, q); if (dist(ev.x, ev.y, dx, dy) < 90 || dist(ev.x, ev.y, cx, cy) < 110) { if (q.seat === st.turn) flipReq = true; break; } }
+    }
+    { /* le totem file vers celui qui l'a attrapé, puis revient au centre */ const tg = st.totS >= 0 && st.lock > 0 ? this.cardPos(st, st.players[st.totS]) : [500, H / 2]; if (st.lock <= 0) st.totS = -1; st.tot = st.tot || [500, H / 2]; const k = Math.min(1, dt * 9); st.tot = [st.tot[0] + (tg[0] - st.tot[0]) * k, st.tot[1] + (tg[1] - st.tot[1]) * k]; }
     st.t += dt; st.lock = Math.max(0, st.lock - dt);
     for (const p of st.players) if (p.fb) { p.fb.t -= dt; if (p.fb.t <= 0) p.fb = null; }
     const ds = this.duels(st), hot = new Set(ds.flat());
@@ -268,8 +278,15 @@ defGame({
     }
     if (st.lock <= 0) for (const s of pr) { if (!st.players[s]) continue; if (this.grab(st, s)) return; for (const q of st.players) q._rt = undefined; break; }
     if (st.lock > 0) return;
+    const curP = st.players[st.turn];
+    if (curP && !curP.bot && curP.h.length) { /* humain : il retourne sa carte en touchant son paquet (ou tout seul au bout de 8 s) */
+      st.idle += dt; if (!flipReq && st.idle < 8) return;
+      if ((ds.length || st.allin) && (st.wait = (st.wait || 0) + dt) < 4 && !flipReq) return;
+      st.idle = 0;
+    } else {
     st.tick -= dt; if (st.tick > 0) return; st.tick = Math.max(0.75, 1.3 - st.t * 0.004);
     if ((ds.length || st.allin) && (st.wait = (st.wait || 0) + 0.4) < 4) { st.tick = 0.4; return; } // on laisse le temps de régler le duel
+    }
     st.wait = 0; st.allin = false;
     let cur = st.players[st.turn], k = 0; while (!cur.h.length && k++ < 5) { st.turn = st.order[(st.order.indexOf(st.turn) + 1) % st.order.length]; cur = st.players[st.turn]; }
     if (!cur.h.length) { if (this.checkWin(st)) return; return; }
@@ -284,14 +301,14 @@ defGame({
     for (let i = 0; i < 14; i++) { const x = i % 2 ? 1000 : 0, y = (i * 173) % H, a = (x ? Math.PI : 0) + Math.sin(i * 1.3) * 0.6 + Math.sin((st.time || 0) * 0.8 + i) * 0.04; c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = i % 3 ? 'rgba(20,90,30,.75)' : 'rgba(40,130,50,.65)'; c.beginPath(); c.ellipse(110, 0, 140, 46, 0, 0, TAU); c.fill(); c.strokeStyle = 'rgba(0,40,0,.4)'; c.lineWidth = 3; c.beginPath(); c.moveTo(-20, 0); c.lineTo(240, 0); c.stroke(); c.restore(); } // feuillage
     { const l = c.createRadialGradient(500, H / 2, 40, 500, H / 2, 380); l.addColorStop(0, 'rgba(255,240,160,.22)'); l.addColorStop(1, 'rgba(255,240,160,0)'); c.fillStyle = l; c.fillRect(0, 0, 1000, H); }
     if (!st.order) return;
-    c.fillStyle = '#8d6e63'; c.beginPath(); c.ellipse(500, H / 2 + 40, 70, 22, 0, 0, TAU); c.fill(); emoji(c, '🗿', 500, H / 2, 110, 0);
+    c.fillStyle = '#8d6e63'; c.beginPath(); c.ellipse(500, H / 2 + 40, 70, 22, 0, 0, TAU); c.fill(); { const [tx0, ty0] = st.tot || [500, H / 2], hotT = this.duels(st).length || st.allin; if (hotT) { c.fillStyle = `rgba(255,230,120,${0.25 + 0.2 * Math.sin((st.time || 0) * 12)})`; c.beginPath(); c.arc(tx0, ty0, 120, 0, TAU); c.fill(); } c.fillStyle = 'rgba(0,0,0,.3)'; c.beginPath(); c.ellipse(tx0 + 8, ty0 + 52, 56, 16, 0, 0, TAU); c.fill(); emoji(c, '🗿', tx0, ty0, 120, 0); }
     if (st.pot.length) { c.fillStyle = '#fff'; c.font = `800 24px ${FONT}`; c.textAlign = 'center'; c.fillText('Centre : ' + st.pot.length, 500, H / 2 + 90); }
     if (st.mode === 'col') say(c, '🎨 On compare les COULEURS', -180, 30, '#ffe08a', { single: true });
     if (st.allin) say(c, '➡️⬅️ TOUT LE MONDE ATTRAPE !', 180, 34, '#fff', { single: true, box: 'rgba(200,0,0,.6)' });
     for (const p of st.players) {
       const [x, y] = anchorH(st, p.seat, 0.32), [tx, ty] = anchorH(st, p.seat, 0.13), cd = this.top(p);
       if (cd) jsCard(c, x, y, 95, cd, viewRot(p.seat)); else { c.strokeStyle = 'rgba(255,255,255,.3)'; c.lineWidth = 4; c.setLineDash([10, 8]); c.beginPath(); c.arc(x, y, 95, 0, TAU); c.stroke(); c.setLineDash([]); }
-      c.fillStyle = p.seat === st.turn ? SEATS[p.seat].c : 'rgba(0,0,0,.4)'; c.beginPath(); c.arc(tx, ty, 52, 0, TAU); c.fill();
+      const myTurn = p.seat === st.turn && !p.bot && p.h.length; c.fillStyle = p.seat === st.turn ? SEATS[p.seat].c : 'rgba(0,0,0,.4)'; c.beginPath(); c.arc(tx, ty, myTurn ? 58 + 5 * Math.sin((st.time || 0) * 8) : 52, 0, TAU); c.fill(); if (myTurn) { c.strokeStyle = '#fff'; c.lineWidth = 5; c.stroke(); seatText(c, p, 0.21, 'Touche ton paquet !', 26, '#fff'); }
       c.save(); c.translate(tx, ty); c.rotate(viewRot(p.seat)); c.fillStyle = '#fff'; c.font = `900 26px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('🂠' + p.h.length, 0, -8); c.font = `800 20px ${FONT}`; c.fillText('vis. ' + p.rv.length, 0, 20); c.restore();
       if (p.fb) seatText(c, p, 0.52, p.fb.txt, 30, '#ffe08a');
     }
