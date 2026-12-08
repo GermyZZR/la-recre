@@ -145,7 +145,7 @@ function lockOrient(g) {
     E.ownFs = true; document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(go, go);
   } else go();
 }
-function stopEngine() { if (window._recreReload) { setTimeout(() => location.reload(), 50); } try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {} try { if (E.ownFs && document.fullscreenElement) document.exitFullscreen(); } catch (e) {} E.ownFs = false; E.running = false; document.body.classList.remove('playing'); try { AU.duck = 1; musicPlay('menu'); auVolumes(); } catch (e) {} }
+function stopEngine() { PERF.t = 0; PERF.acc = 0; PERF.n = 0; if (window._recreReload) { setTimeout(() => location.reload(), 50); } try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {} try { if (E.ownFs && document.fullscreenElement) document.exitFullscreen(); } catch (e) {} E.ownFs = false; E.running = false; document.body.classList.remove('playing'); try { AU.duck = 1; musicPlay('menu'); auVolumes(); } catch (e) {} }
 
 function tick(dt) {
   const st = E.st, g = E.g;
@@ -179,7 +179,26 @@ function ranking(st) {
   return arr;
 }
 
+/* ===== Performances : qualité graphique adaptée à l'appareil =====
+   niveau 0 : pleine qualité ; 1 : résolution réduite, sans halos lumineux (shadowBlur, très coûteux) ; 2 : résolution minimale */
+const PERF = { lvl: 0, acc: 0, n: 0, t: 0, good: 0 };
+function perfMode() { return (typeof DB !== 'undefined' && DB.perf) || 'auto'; }
+function perfApply() {
+  const m = perfMode(); PERF.lvl = m === 'high' ? 0 : m === 'eco' ? 2 : clamp((typeof DB !== 'undefined' && DB.perfLvl) || 0, 0, 2);
+  if (E.ctx) { if (PERF.lvl >= 1) Object.defineProperty(E.ctx, 'shadowBlur', { configurable: true, get() { return 0; }, set() {} }); else delete E.ctx.shadowBlur; }
+  if (document.body) document.body.classList.toggle('eco', PERF.lvl >= 1);
+  resize();
+}
+function perfSample(raw) { /* en mode auto : si le jeu tourne sous ~40 images/s, on baisse la qualité ; s'il file à 60 longtemps, on la remonte */
+  if (perfMode() !== 'auto' || !E.running || E.paused || document.hidden) return;
+  PERF.t += raw; if (PERF.t < 1.5 || raw > 0.5) return; PERF.acc += raw; PERF.n++;
+  if (PERF.acc < 2) return; const avg = PERF.acc / PERF.n; PERF.acc = 0; PERF.n = 0;
+  if (avg > 1 / 40 && PERF.lvl < 2) { DB.perfLvl = PERF.lvl + 1; saveDB(); perfApply(); PERF.t = 0; PERF.good = 0; }
+  else if (avg < 1 / 57 && PERF.lvl > 0) { if ((PERF.good += 2) >= 30) { DB.perfLvl = PERF.lvl - 1; saveDB(); perfApply(); PERF.t = 0; PERF.good = 0; } }
+  else PERF.good = 0;
+}
 function loop(now) {
+  perfSample((now - E.lastT) / 1000);
   let dt = (now - E.lastT) / 1000; E.lastT = now;
   if (dt > 0.05) dt = 0.05;
   if (dt <= 0) { render(); return; }
@@ -214,7 +233,7 @@ function stretchH(reserve, maxR) {
 }
 function resize() {
   const cv = E.cv; if (!cv) return;
-  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const dpr = Math.min(window.devicePixelRatio || 1, [2.5, 1.5, 1][PERF.lvl] || 2.5);
   const rw = window.innerWidth, rh = window.innerHeight, g = E.running ? E.g : null;
   const land = g && g.orient === 'landscape';
   E.rot90 = !!(land && rh > rw * 1.05);
@@ -13435,6 +13454,9 @@ function openSettings() {
     <div class="seg" id="sd"><button data-v="1" class="${SOUND ? 'on' : ''}">🔊 Activés</button><button data-v="0" class="${SOUND ? '' : 'on'}">🔇 Coupés</button></div>
     <label class="vol"><span>🎵 Musique</span><input type="range" id="mv" min="0" max="100" value="${Math.round((DB.mvol ?? 0.55) * 100)}"></label>
     <label class="vol"><span>💥 Bruitages</span><input type="range" id="sv" min="0" max="100" value="${Math.round((DB.svol ?? 0.9) * 100)}"></label>
+    <h4>Graphismes</h4>
+    <div class="seg" id="pf"><button data-p="auto" class="${perfMode() === 'auto' ? 'on' : ''}">⚙️ Auto</button><button data-p="high" class="${perfMode() === 'high' ? 'on' : ''}">✨ Beaux</button><button data-p="eco" class="${perfMode() === 'eco' ? 'on' : ''}">⚡ Rapides</button></div>
+    <p class="hint">${perfMode() === 'auto' ? 'Auto : la qualité baisse toute seule si l’appareil rame (actuellement ' + ['pleine', 'réduite', 'minimale'][PERF.lvl] + ').' : perfMode() === 'eco' ? 'Rapides : résolution réduite et sans effets lumineux, pour les appareils lents.' : 'Beaux : pleine qualité, pour les appareils puissants.'}</p>
     <h4>Partager La Récré</h4>
     ${url ? shareBlock(url) : `<p class="how">Le partage fonctionne depuis la version installée de La Récré (sur GitHub Pages). Si tu l’as déjà mise en ligne, colle son adresse ci-dessous.</p>`}
     <h4>Adresse du jeu</h4>
@@ -13448,6 +13470,7 @@ function openSettings() {
     <p class="hint center">La Récré · ${GAMES.length} jeux</p>`);
   if (url) bindShare(s, url);
   s.querySelectorAll('[data-v]').forEach((b) => (b.onclick = () => { SOUND = b.dataset.v === '1'; DB.sound = SOUND; saveDB(); auVolumes(); if (SOUND) musicPlay('menu'); s.querySelectorAll('[data-v]').forEach((x) => x.classList.toggle('on', x === b)); const ic = $('#snd'); if (ic) ic.textContent = SOUND ? '🔊' : '🔇'; if (SOUND) speak('Le son est activé'); }));
+  s.querySelectorAll('[data-p]').forEach((b) => (b.onclick = () => { DB.perf = b.dataset.p; if (DB.perf === 'auto') DB.perfLvl = 0; saveDB(); perfApply(); s.querySelector('[data-close]') && s.querySelector('[data-close]').click(); openSettings(); }));
   $('#mv', s).oninput = (e) => { DB.mvol = e.target.value / 100; saveDB(); auVolumes(); };
   $('#sv', s).oninput = (e) => { DB.svol = e.target.value / 100; saveDB(); auVolumes(); };
   $('#sv', s).onchange = () => playSfx('win');
@@ -13469,10 +13492,15 @@ function confetti(host, n) {
 }
 
 /* ---------- Démarrage ---------- */
+function perfProbe() { /* premier lancement en mode auto : on mesure la fluidité du menu pendant 1,5 s */
+  if (perfMode() !== 'auto' || DB.perfLvl !== undefined) return; let n = 0, t0 = 0;
+  const f = (now) => { if (!t0) t0 = now; n++; if (now - t0 < 1500) requestAnimationFrame(f); else { const avg = (now - t0) / n / 1000; DB.perfLvl = avg > 1 / 40 ? 1 : 0; saveDB(); if (DB.perfLvl) perfApply(); } };
+  requestAnimationFrame(f);
+}
 function boot() {
   try { loadDB(); } catch (e) { console.error(e); }
   E.cv = $('#cv'); E.ctx = E.cv.getContext('2d');
-  try { initInput(); resize(); renderHub(); window._recreOK = true; } catch (e) { if (window._recreShow) window._recreShow((e && e.message) + ' [démarrage]'); throw e; }
+  try { initInput(); perfApply(); renderHub(); window._recreOK = true; perfProbe(); } catch (e) { if (window._recreShow) window._recreShow((e && e.message) + ' [démarrage]'); throw e; }
   const startMusic = () => { if (!E.running) musicPlay('menu'); else musicPlay(musicFor(E.g)); auVolumes(); };
   document.addEventListener('pointerdown', startMusic, { once: true });
   document.addEventListener('visibilitychange', () => { if (!AU.ctx) return; if (document.hidden) AU.ctx.suspend(); else AU.ctx.resume(); });

@@ -135,7 +135,7 @@ function lockOrient(g) {
     E.ownFs = true; document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(go, go);
   } else go();
 }
-function stopEngine() { if (window._recreReload) { setTimeout(() => location.reload(), 50); } try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {} try { if (E.ownFs && document.fullscreenElement) document.exitFullscreen(); } catch (e) {} E.ownFs = false; E.running = false; document.body.classList.remove('playing'); try { AU.duck = 1; musicPlay('menu'); auVolumes(); } catch (e) {} }
+function stopEngine() { PERF.t = 0; PERF.acc = 0; PERF.n = 0; if (window._recreReload) { setTimeout(() => location.reload(), 50); } try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {} try { if (E.ownFs && document.fullscreenElement) document.exitFullscreen(); } catch (e) {} E.ownFs = false; E.running = false; document.body.classList.remove('playing'); try { AU.duck = 1; musicPlay('menu'); auVolumes(); } catch (e) {} }
 
 function tick(dt) {
   const st = E.st, g = E.g;
@@ -169,7 +169,26 @@ function ranking(st) {
   return arr;
 }
 
+/* ===== Performances : qualité graphique adaptée à l'appareil =====
+   niveau 0 : pleine qualité ; 1 : résolution réduite, sans halos lumineux (shadowBlur, très coûteux) ; 2 : résolution minimale */
+const PERF = { lvl: 0, acc: 0, n: 0, t: 0, good: 0 };
+function perfMode() { return (typeof DB !== 'undefined' && DB.perf) || 'auto'; }
+function perfApply() {
+  const m = perfMode(); PERF.lvl = m === 'high' ? 0 : m === 'eco' ? 2 : clamp((typeof DB !== 'undefined' && DB.perfLvl) || 0, 0, 2);
+  if (E.ctx) { if (PERF.lvl >= 1) Object.defineProperty(E.ctx, 'shadowBlur', { configurable: true, get() { return 0; }, set() {} }); else delete E.ctx.shadowBlur; }
+  if (document.body) document.body.classList.toggle('eco', PERF.lvl >= 1);
+  resize();
+}
+function perfSample(raw) { /* en mode auto : si le jeu tourne sous ~40 images/s, on baisse la qualité ; s'il file à 60 longtemps, on la remonte */
+  if (perfMode() !== 'auto' || !E.running || E.paused || document.hidden) return;
+  PERF.t += raw; if (PERF.t < 1.5 || raw > 0.5) return; PERF.acc += raw; PERF.n++;
+  if (PERF.acc < 2) return; const avg = PERF.acc / PERF.n; PERF.acc = 0; PERF.n = 0;
+  if (avg > 1 / 40 && PERF.lvl < 2) { DB.perfLvl = PERF.lvl + 1; saveDB(); perfApply(); PERF.t = 0; PERF.good = 0; }
+  else if (avg < 1 / 57 && PERF.lvl > 0) { if ((PERF.good += 2) >= 30) { DB.perfLvl = PERF.lvl - 1; saveDB(); perfApply(); PERF.t = 0; PERF.good = 0; } }
+  else PERF.good = 0;
+}
 function loop(now) {
+  perfSample((now - E.lastT) / 1000);
   let dt = (now - E.lastT) / 1000; E.lastT = now;
   if (dt > 0.05) dt = 0.05;
   if (dt <= 0) { render(); return; }
@@ -204,7 +223,7 @@ function stretchH(reserve, maxR) {
 }
 function resize() {
   const cv = E.cv; if (!cv) return;
-  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const dpr = Math.min(window.devicePixelRatio || 1, [2.5, 1.5, 1][PERF.lvl] || 2.5);
   const rw = window.innerWidth, rh = window.innerHeight, g = E.running ? E.g : null;
   const land = g && g.orient === 'landscape';
   E.rot90 = !!(land && rh > rw * 1.05);

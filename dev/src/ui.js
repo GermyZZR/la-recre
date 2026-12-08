@@ -421,6 +421,9 @@ function openSettings() {
     <div class="seg" id="sd"><button data-v="1" class="${SOUND ? 'on' : ''}">🔊 Activés</button><button data-v="0" class="${SOUND ? '' : 'on'}">🔇 Coupés</button></div>
     <label class="vol"><span>🎵 Musique</span><input type="range" id="mv" min="0" max="100" value="${Math.round((DB.mvol ?? 0.55) * 100)}"></label>
     <label class="vol"><span>💥 Bruitages</span><input type="range" id="sv" min="0" max="100" value="${Math.round((DB.svol ?? 0.9) * 100)}"></label>
+    <h4>Graphismes</h4>
+    <div class="seg" id="pf"><button data-p="auto" class="${perfMode() === 'auto' ? 'on' : ''}">⚙️ Auto</button><button data-p="high" class="${perfMode() === 'high' ? 'on' : ''}">✨ Beaux</button><button data-p="eco" class="${perfMode() === 'eco' ? 'on' : ''}">⚡ Rapides</button></div>
+    <p class="hint">${perfMode() === 'auto' ? 'Auto : la qualité baisse toute seule si l’appareil rame (actuellement ' + ['pleine', 'réduite', 'minimale'][PERF.lvl] + ').' : perfMode() === 'eco' ? 'Rapides : résolution réduite et sans effets lumineux, pour les appareils lents.' : 'Beaux : pleine qualité, pour les appareils puissants.'}</p>
     <h4>Partager La Récré</h4>
     ${url ? shareBlock(url) : `<p class="how">Le partage fonctionne depuis la version installée de La Récré (sur GitHub Pages). Si tu l’as déjà mise en ligne, colle son adresse ci-dessous.</p>`}
     <h4>Adresse du jeu</h4>
@@ -434,6 +437,7 @@ function openSettings() {
     <p class="hint center">La Récré · ${GAMES.length} jeux</p>`);
   if (url) bindShare(s, url);
   s.querySelectorAll('[data-v]').forEach((b) => (b.onclick = () => { SOUND = b.dataset.v === '1'; DB.sound = SOUND; saveDB(); auVolumes(); if (SOUND) musicPlay('menu'); s.querySelectorAll('[data-v]').forEach((x) => x.classList.toggle('on', x === b)); const ic = $('#snd'); if (ic) ic.textContent = SOUND ? '🔊' : '🔇'; if (SOUND) speak('Le son est activé'); }));
+  s.querySelectorAll('[data-p]').forEach((b) => (b.onclick = () => { DB.perf = b.dataset.p; if (DB.perf === 'auto') DB.perfLvl = 0; saveDB(); perfApply(); s.querySelector('[data-close]') && s.querySelector('[data-close]').click(); openSettings(); }));
   $('#mv', s).oninput = (e) => { DB.mvol = e.target.value / 100; saveDB(); auVolumes(); };
   $('#sv', s).oninput = (e) => { DB.svol = e.target.value / 100; saveDB(); auVolumes(); };
   $('#sv', s).onchange = () => playSfx('win');
@@ -455,10 +459,15 @@ function confetti(host, n) {
 }
 
 /* ---------- Démarrage ---------- */
+function perfProbe() { /* premier lancement en mode auto : on mesure la fluidité du menu pendant 1,5 s */
+  if (perfMode() !== 'auto' || DB.perfLvl !== undefined) return; let n = 0, t0 = 0;
+  const f = (now) => { if (!t0) t0 = now; n++; if (now - t0 < 1500) requestAnimationFrame(f); else { const avg = (now - t0) / n / 1000; DB.perfLvl = avg > 1 / 40 ? 1 : 0; saveDB(); if (DB.perfLvl) perfApply(); } };
+  requestAnimationFrame(f);
+}
 function boot() {
   try { loadDB(); } catch (e) { console.error(e); }
   E.cv = $('#cv'); E.ctx = E.cv.getContext('2d');
-  try { initInput(); resize(); renderHub(); window._recreOK = true; } catch (e) { if (window._recreShow) window._recreShow((e && e.message) + ' [démarrage]'); throw e; }
+  try { initInput(); perfApply(); renderHub(); window._recreOK = true; perfProbe(); } catch (e) { if (window._recreShow) window._recreShow((e && e.message) + ' [démarrage]'); throw e; }
   const startMusic = () => { if (!E.running) musicPlay('menu'); else musicPlay(musicFor(E.g)); auVolumes(); };
   document.addEventListener('pointerdown', startMusic, { once: true });
   document.addEventListener('visibilitychange', () => { if (!AU.ctx) return; if (document.hidden) AU.ctx.suspend(); else AU.ctx.resume(); });
