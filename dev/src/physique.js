@@ -131,14 +131,14 @@ defGame({
   id: 'crashcars', name: 'Crash cars', icon: '🏎️', cat: 'physique', min: 2, max: 2, target: 3, orient: 'landscape', board: [1600, 900], input: 'raw', noCorners: true, fixedView: true,
   grad: ['#ff512f', '#dd2476'],
   tag: 'Écrase la tête de l’autre pilote',
-  how: 'Voitures, motos ou monster trucks dans une arène en cuvette. Chacun a deux boutons dans son coin : AVANT pour foncer, ARRIÈRE pour reculer (aucun bouton : tu roules en roue libre). Le but : toucher la TÊTE de l’autre pilote avec ton véhicule (roues, carrosserie…), sans te faire toucher la tienne ! On peut se retourner, faire des sauts et des loopings. 3 points pour gagner.',
+  how: 'À chaque manche, les deux pilotes ont le même véhicule : voitures, motos ou monster trucks, dans une arène en cuvette. Chacun a deux boutons dans son coin : AVANT pour foncer, ARRIÈRE pour reculer (aucun bouton : tu roules en roue libre). Le but : toucher la TÊTE de l’autre pilote avec ton véhicule (roues, carrosserie…), sans te faire toucher la tienne ! On peut se retourner, faire des sauts et des loopings ; un véhicule retourné et immobile se remet tout seul sur ses roues. 3 points pour gagner.',
   round(st) {
     const e = mtWorld(1.1); st._w = e; const G = ccGround(); st.ground = G;
     const parts = []; for (let i = 0; i < G.length - 1; i++) { const [x1, y1] = G[i], [x2, y2] = G[i + 1], L = Math.hypot(x2 - x1, y2 - y1); parts.push(MT.Bodies.rectangle((x1 + x2) / 2, (y1 + y2) / 2 + 30, L + 4, 60, { isStatic: true, angle: Math.atan2(y2 - y1, x2 - x1), friction: 1 })); }
     const slick = { isStatic: true, friction: 0, restitution: 0.4 }; // murs glissants : on ne grimpe pas aux murs
     parts.push(MT.Bodies.rectangle(-30, 300, 60, 1400, slick), MT.Bodies.rectangle(1630, 300, 60, 1400, slick), MT.Bodies.rectangle(800, -40, 1700, 60, slick));
     MT.Composite.add(e.world, parts);
-    st._v = st.players.map((p, i) => this.vehicle(e, i, ri(0, 2))); st.v = []; st.t = 0; st.hit = null;
+    const kind = ri(0, 2); st._v = st.players.map((p, i) => this.vehicle(e, i, kind)); /* même véhicule pour les deux : duel équilibré */ st.flip = []; st.v = []; st.t = 0; st.hit = null;
     MT.Events.on(e, 'collisionStart', (ev) => { for (const pr2 of ev.pairs) for (const [a, b] of [[pr2.bodyA, pr2.bodyB], [pr2.bodyB, pr2.bodyA]]) { if (a.plugin && a.plugin.head !== undefined && b.plugin && b.plugin.car !== undefined && b.plugin.car !== a.plugin.head) st._hits = (st._hits || []).concat(a.plugin.head); } });
   },
   btns(i) { // boutons de chaque pilote : [x, y, w, h, sens]
@@ -174,9 +174,13 @@ defGame({
         const sp = (m > 0 ? 0.42 : m < 0 ? -0.3 : 0) * (v.kind === 1 ? 1.15 : 1);
         for (const w of [v.w1, v.w2]) MT.Body.setAngularVelocity(w, lerp(w.angularVelocity, sp * v.dir, m ? 0.2 : 0.03));
         if (m <= 0) MT.Body.setAngularVelocity(v.body, v.body.angularVelocity * 0.98);
+        /* retourné et immobile : le véhicule se remet sur ses roues tout seul (plus de blocage) */
+        const a = ((v.body.angle % TAU) + TAU) % TAU, upside = a > 1.9 && a < TAU - 1.9;
+        if (upside && v.body.speed < 4) { p._up = (p._up || 0) + dt; if (p._up > 1.2) { p._up = 0; const sgn = a < Math.PI ? -1 : 1; MT.Body.setVelocity(v.body, { x: v.body.velocity.x, y: -15 }); MT.Body.setAngularVelocity(v.body, sgn * 0.22); st.flip.push({ x: v.body.position.x, y: v.body.position.y - 60, t: 0 }); fx('swish'); } } else p._up = 0;
       });
     }
     mtStep(st._w, Math.min(dt, 1 / 30));
+    if (st.flip) { for (const f of st.flip) f.t += dt; st.flip = st.flip.filter((f) => f.t < 1); }
     st.v = st._v.map((v) => ({ k: v.kind, d: v.dir, b: mtSnap(v.body), h: mtSnap(v.head), w1: mtSnap(v.w1), w2: mtSnap(v.w2), W: v.W, H: v.H, R: v.R }));
     if (st.phase !== 'play') return;
     if (st._hits && st._hits.length) {
@@ -201,6 +205,7 @@ defGame({
       c.save(); c.translate(v.h[0], v.h[1]); c.rotate(v.h[2]); c.fillStyle = col.d; c.beginPath(); c.arc(0, 0, 18, 0, TAU); c.fill(); c.fillStyle = 'rgba(200,240,255,.9)'; rr(c, v.d > 0 ? 0 : -14, -7, 14, 10, 4); c.fill(); c.restore();
       emoji(c, st.players[i].bot ? '🤖' : st.players[i].emo, v.h[0], v.h[1] - 44, 30, 0);
     });
+    for (const f of st.flip || []) { c.save(); c.globalAlpha = Math.max(0, 1 - f.t); c.font = `900 44px ${FONT}`; c.textAlign = 'center'; c.fillStyle = '#fff'; c.strokeStyle = 'rgba(0,0,0,.5)'; c.lineWidth = 6; c.strokeText('Hop !', f.x, f.y - f.t * 40); c.fillText('Hop !', f.x, f.y - f.t * 40); c.restore(); }
     if (st.phase === 'play' && st.t !== undefined) say(c, '⏱ ' + Math.max(0, Math.ceil(45 - st.t)), -400, 34, '#fff', { box: 'rgba(0,0,0,.3)' });
     st.players.forEach((p, i) => { if (p.bot || (E.mode !== 'local' && E.mySeat !== p.seat)) return; const m = this.ctl(st, i); for (const [x, y, w, h, d] of this.btns(i)) { const on = m === d; c.fillStyle = on ? SEATS[p.seat].c : 'rgba(0,0,0,.35)'; rr(c, x, y, w, h, 28); c.fill(); c.strokeStyle = SEATS[p.seat].c; c.lineWidth = 6; c.stroke(); c.fillStyle = '#fff'; c.font = `900 34px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; const fwd = d > 0; c.fillText(fwd ? 'AVANT' : 'ARRIÈRE', x + w / 2, y + h / 2 + 22); c.font = `900 50px ${FONT}`; c.fillText((i === 0) === fwd ? '▶' : '◀', x + w / 2, y + h / 2 - 22); } });
   },
