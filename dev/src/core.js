@@ -89,6 +89,7 @@ function pname(st, s) { const p = st.players[s]; return p.emo + ' ' + p.name; }
 function alivePlayers(st) { return st.players.filter((p) => p.alive); }
 function win(st, seats, label, dur, give) {
   if (give !== false) for (const s of seats) st.players[s].score++;
+  try { if (E.g && typeof chalWin === 'function' && seats.some((s) => st.players[s] && !st.players[s].bot && (E.mode === 'local' || s === E.mySeat))) chalWin(E.g.id); } catch (e) {}
   st.phase = 'end'; st.pt = 0; st.banner = label || ''; st.endDur = dur || 1.9;
   st.bseat = seats.length === 1 ? seats[0] : -1;
   fx(seats.length ? 'win' : 'bad');

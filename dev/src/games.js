@@ -7,12 +7,32 @@ function bgGrad(c, a, b) {
   const l = c.createRadialGradient(W / 2, -o + H * 0.15, 20, W / 2, -o + H * 0.15, W * 0.8); l.addColorStop(0, 'rgba(255,255,255,.10)'); l.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = l; c.fillRect(0, -o, W, H);
   const v = c.createRadialGradient(W / 2, -o + H / 2, Math.min(W, H) * 0.45, W / 2, -o + H / 2, Math.max(W, H) * 0.8); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.28)'); c.fillStyle = v; c.fillRect(0, -o, W, H);
 }
+/* ===== Habillage de saison dans les jeux (purement visuel : aucun effet sur la physique ni les règles) ===== */
+function seaKey() { return E.running && typeof AU !== 'undefined' && AU.sea ? AU.sea : null; }
+const SEA_HAT = { noel: 'santa', nouvelan: 'party', hiver: 'beanie', carnaval: 'party', valentin: 'heart', paques: 'bunny', printemps: 'flower', musique: 'party', ete: 'straw', quatorze: 'party', automne: 'beanie2', halloween: 'witch' };
+const SEA_FACES = new Set([...'🐶🐱🐭🐹🐰🦊🐻🐼🐨🐯🦁🐮🐷🐸🐵🐔🐧🐦🐤🦉🐺🐗🐴🦄🐲🤖👽🗿👻😀😃😄😁😆😅😂🙂😊😇😉😍🤩😎🤓🥳😺😸🙀😼🐻‍❄️🐒🦝🦔🐿️🦦🐙🐳🐬🦖🐊🐢🐌🦀🐝🐞🐥🐣🙃😏😜🤪🤗🤠'.match(/\p{Extended_Pictographic}(‍\p{Extended_Pictographic}|️)*/gu)]);
+SEA_FACES.delete('🤠'); /* il a déjà un chapeau */
+function seaHat(c, e, size, force) {
+  const k = seaKey(); if (!k || size < 26 || (!force && !SEA_FACES.has(e))) return; const h = SEA_HAT[k]; if (!h) return;
+  const s = size, y0 = -s * 0.36; c.save(); c.shadowBlur = 0; c.shadowColor = 'transparent';
+  if (h === 'santa') { c.fillStyle = '#e8283c'; c.beginPath(); c.moveTo(-s * 0.32, y0); c.quadraticCurveTo(-s * 0.05, y0 - s * 0.55, s * 0.42, y0 - s * 0.34); c.quadraticCurveTo(s * 0.12, y0 - s * 0.3, s * 0.3, y0); c.closePath(); c.fill(); c.fillStyle = '#fff'; rr(c, -s * 0.36, y0 - s * 0.06, s * 0.72, s * 0.14, s * 0.07); c.fill(); c.beginPath(); c.arc(s * 0.43, y0 - s * 0.33, s * 0.08, 0, TAU); c.fill(); }
+  else if (h === 'beanie' || h === 'beanie2') { const col = h === 'beanie' ? '#3d8bff' : '#e07a2e'; c.fillStyle = col; c.beginPath(); c.arc(0, y0 + s * 0.02, s * 0.3, Math.PI, 0); c.fill(); c.fillStyle = '#fff'; for (let i = -2; i <= 2; i++) c.fillRect(i * s * 0.11 - s * 0.02, y0 - s * 0.22, s * 0.04, s * 0.18); rr(c, -s * 0.33, y0 - s * 0.02, s * 0.66, s * 0.12, s * 0.05); c.fill(); c.beginPath(); c.arc(0, y0 - s * 0.32, s * 0.08, 0, TAU); c.fill(); }
+  else if (h === 'party') { c.fillStyle = '#b06bff'; c.beginPath(); c.moveTo(-s * 0.2, y0 + s * 0.02); c.lineTo(s * 0.05, y0 - s * 0.5); c.lineTo(s * 0.24, y0); c.closePath(); c.fill(); c.strokeStyle = '#ffd84a'; c.lineWidth = s * 0.05; for (const f of [0.3, 0.6]) { c.beginPath(); c.moveTo(-s * 0.2 + s * 0.25 * f, y0 + s * 0.02 - s * 0.52 * f); c.lineTo(s * 0.24 - s * 0.19 * f, y0 - s * 0.5 * f); c.stroke(); } c.fillStyle = '#ff4d5e'; c.beginPath(); c.arc(s * 0.05, y0 - s * 0.52, s * 0.07, 0, TAU); c.fill(); }
+  else if (h === 'witch') { c.fillStyle = '#2a1640'; c.beginPath(); c.ellipse(0, y0 + s * 0.02, s * 0.42, s * 0.08, -0.08, 0, TAU); c.fill(); c.beginPath(); c.moveTo(-s * 0.2, y0); c.lineTo(s * 0.12, y0 - s * 0.58); c.lineTo(s * 0.06, y0 - s * 0.3); c.lineTo(s * 0.22, y0); c.closePath(); c.fill(); c.fillStyle = '#ff8a1c'; c.fillRect(-s * 0.19, y0 - s * 0.08, s * 0.4, s * 0.07); }
+  else if (h === 'straw') { c.fillStyle = '#e8c56b'; c.beginPath(); c.ellipse(0, y0 + s * 0.02, s * 0.46, s * 0.1, 0, 0, TAU); c.fill(); c.beginPath(); c.ellipse(0, y0 - s * 0.08, s * 0.24, s * 0.16, 0, Math.PI, 0); c.fill(); c.fillStyle = '#ff4d5e'; c.fillRect(-s * 0.24, y0 - s * 0.06, s * 0.48, s * 0.06); }
+  else if (h === 'bunny') { for (const sx of [-1, 1]) { c.save(); c.translate(sx * s * 0.14, y0 - s * 0.1); c.rotate(sx * 0.25); c.fillStyle = '#fff'; c.beginPath(); c.ellipse(0, -s * 0.2, s * 0.08, s * 0.24, 0, 0, TAU); c.fill(); c.fillStyle = '#ffb3cf'; c.beginPath(); c.ellipse(0, -s * 0.2, s * 0.04, s * 0.17, 0, 0, TAU); c.fill(); c.restore(); } }
+  else if (h === 'flower') { const cols = ['#ff9ccf', '#ffd84a', '#ffffff', '#b06bff', '#7ed957']; for (let i = 0; i < 5; i++) { const a = Math.PI + 0.35 + i * 0.6, x = Math.cos(a) * s * 0.36, y = y0 + s * 0.1 + Math.sin(a) * s * 0.2; c.fillStyle = cols[i]; c.beginPath(); c.arc(x, y, s * 0.075, 0, TAU); c.fill(); c.fillStyle = '#ffcc33'; c.beginPath(); c.arc(x, y, s * 0.03, 0, TAU); c.fill(); } }
+  else if (h === 'heart') { c.font = `${s * 0.34}px ${FONT}`; c.fillText('💕', s * 0.34, y0); }
+  c.restore();
+}
+const SEA_MAP = { noel: { '🍉': '🎁', '🍎': '🍭', '🍍': '🍬', '🥝': '🧁', '🍋': '⭐', '🍑': '🍪', '🥭': '🔔', '🍐': '🎄' }, halloween: { '🍉': '🎃', '🍎': '🍬', '🍑': '🍭', '🍋': '🦴' }, paques: { '🍉': '🥚', '🍋': '🐣' }, valentin: { '🍎': '💝', '🍑': '🍫' } };
+function seaE(e) { const k = seaKey(), m = k && SEA_MAP[k]; return (m && m[e]) || e; }
 function emoji(c, e, x, y, size, rot) {
   c.save(); c.translate(x, y); c.rotate(rot === undefined ? -E.V.rot : rot);
   c.font = `${size}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle';
   { const fs = c.fillStyle; if (typeof fs === 'string' && fs.startsWith('rgba(')) { const m = fs.match(/rgba\(([^,]+),([^,]+),([^,]+),/); if (m) c.fillStyle = `rgb(${m[1]},${m[2]},${m[3]})`; } } // un emoji ne doit pas hériter d'une couleur transparente
   if (size >= 34 && !E.noEmoShadow) { c.shadowColor = 'rgba(0,0,0,.28)'; c.shadowBlur = size * 0.08; c.shadowOffsetY = size * 0.04; } // légère ombre portée : les sprites « posent » sur la scène
-  c.fillText(e, 0, size * 0.04); c.restore();
+  c.fillText(e, 0, size * 0.04); if (E.running && typeof AU !== 'undefined' && AU.sea) seaHat(c, e, size); c.restore();
 }
 function token3d(c, x, y, r, col, dark, o) { // pion brillant : ombre, biseau, reflet, stries
   o = o || {};
@@ -418,7 +438,7 @@ defGame({
     if (st.bx !== undefined) {
       const tr = (this._tr = this._tr || []); tr.push([st.bx, st.by]); if (tr.length > 10) tr.shift();
       tr.forEach(([x, y], k) => { c.fillStyle = `rgba(160,220,255,${(k / tr.length) * 0.35})`; c.beginPath(); c.arc(x, y, 16 * (k / tr.length), 0, TAU); c.fill(); });
-      const g = c.createRadialGradient(st.bx - 5, st.by - 5, 2, st.bx, st.by, 16); g.addColorStop(0, '#fff'); g.addColorStop(1, '#bfe6ff'); c.fillStyle = g; c.shadowColor = '#9fdcff'; c.shadowBlur = 28; c.beginPath(); c.arc(st.bx, st.by, 16, 0, TAU); c.fill(); c.shadowBlur = 0;
+      const g = c.createRadialGradient(st.bx - 5, st.by - 5, 2, st.bx, st.by, 16); g.addColorStop(0, '#fff'); g.addColorStop(1, '#bfe6ff'); c.fillStyle = g; c.shadowColor = '#9fdcff'; c.shadowBlur = 28; c.beginPath(); c.arc(st.bx, st.by, 16, 0, TAU); c.fill(); c.shadowBlur = 0; { const k = seaKey(); if (k === 'halloween') emoji(c, '🎃', st.bx, st.by, 34, (st.time || 0) * 4); else if (k === 'noel' || k === 'hiver' || k === 'nouvelan') { c.fillStyle = 'rgba(140,190,230,.7)'; for (let i = 0; i < 5; i++) { const a2 = i * 1.3 + (st.time || 0) * 3; c.beginPath(); c.arc(st.bx + Math.cos(a2) * 8, st.by + Math.sin(a2) * 8, 2.2, 0, TAU); c.fill(); } } }
     }
   },
 });

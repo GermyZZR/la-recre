@@ -227,6 +227,30 @@ STYLES.m_noel = function (a, s, t, P, B, ch, bar) { const k = P.key, bus = AU.mu
   if (s % 8 === 4) INS.block(a, t, 0.18, bus, 900);
   if (s === 0 && bar % 4 === 0) ch.forEach((n) => INS.pad(a, mtof(k + n), t, B * 30, 0.025, bus));
 };
+/* ---------- Chants de Noël traditionnels (domaine public) pour la musique des jeux en décembre ---------- */
+function carolMap(mel) { const m = {}; let pos = 0; for (const [n, d] of mel) { m[pos] = [n, d]; pos += d; } m.len = pos; return m; }
+const CAROLS = {
+  /* « Douce nuit » (Gruber, 1818), en 6/8 : 12 doubles-croches par mesure */
+  nuit: { key: 60, bpm: 88, bar: 12, mel: carolMap([[7, 3], [9, 1], [7, 2], [4, 6], [7, 3], [9, 1], [7, 2], [4, 6], [14, 4], [14, 2], [11, 6], [12, 4], [12, 2], [7, 6], [9, 4], [9, 2], [12, 3], [11, 1], [9, 2], [7, 3], [9, 1], [7, 2], [4, 6], [9, 4], [9, 2], [12, 3], [11, 1], [9, 2], [7, 3], [9, 1], [7, 2], [4, 6], [14, 4], [14, 2], [17, 3], [14, 1], [11, 2], [12, 6], [16, 6], [12, 3], [7, 1], [4, 2], [7, 3], [5, 1], [2, 2], [0, 12]]),
+    ch: [[0, 4, 7], [0, 4, 7], [7, 11, 14], [0, 4, 7], [5, 9, 12], [0, 4, 7], [5, 9, 12], [0, 4, 7], [7, 11, 14], [0, 4, 7], [0, 4, 7], [0, 4, 7]] },
+  /* « Deck the Halls » (air gallois traditionnel) */
+  halls: { key: 60, bpm: 132, bar: 16, mel: carolMap([[7, 6], [5, 2], [4, 4], [2, 4], [0, 4], [2, 4], [4, 4], [0, 4], [2, 2], [4, 2], [5, 2], [2, 2], [4, 6], [2, 2], [0, 4], [-1, 4], [0, 8], [7, 6], [5, 2], [4, 4], [2, 4], [0, 4], [2, 4], [4, 4], [0, 4], [2, 2], [4, 2], [5, 2], [2, 2], [4, 6], [2, 2], [0, 4], [-1, 4], [0, 8]]),
+    ch: [[0, 4, 7], [0, 4, 7], [7, 11, 14], [0, 4, 7], [0, 4, 7], [0, 4, 7], [7, 11, 14], [0, 4, 7]] },
+  jingle: { key: 60, bpm: 118, bar: 16, mel: JB_MEL, ch: PROG.m_noel.ch },
+};
+/* même chant, habillé différemment selon la catégorie du jeu */
+const CAROL_FOR = { sports: ['halls', 'brass'], modernes: ['jingle', 'marimba'], duel: ['halls', 'pluck'], billes: ['nuit', 'bell'], reflexes: ['jingle', 'chip'], agilite: ['jingle', 'marimba'], arcade: ['jingle', 'chip'], retro: ['jingle', 'chip'], sport: ['halls', 'brass'], physique: ['halls', 'marimba'], adresse: ['halls', 'pluck'], cartes: ['nuit', 'epiano'], strategie: ['nuit', 'bell'], plateau: ['nuit', 'epiano'], fete: ['jingle', 'bell'] };
+for (const [id, C] of Object.entries(CAROLS)) for (const lead of ['chip', 'marimba', 'brass', 'pluck', 'epiano', 'bell']) {
+  const name = 'c_' + id + '_' + lead; PROG[name] = { key: C.key, bpm: C.bpm, ch: [[0]], swing: id === 'nuit' ? 0 : 0.1 };
+  STYLES[name] = function (a, s, t, P, B, ch0, bar) { const k = C.key, bus = AU.mus, g = bar * 16 + s, pos = g % C.mel.len, nt = C.mel[pos], cb = Math.floor(pos / C.bar), ch = C.ch[cb % C.ch.length], inBar = pos % C.bar;
+    if (nt) { const d = B * nt[1]; if (lead === 'chip') INS.chip(a, mtof(k + 12 + nt[0]), t, d * 0.9, 0.07, bus); else if (lead === 'marimba') INS.marimba(a, mtof(k + 12 + nt[0]), t, Math.min(0.6, d), 0.14, bus); else if (lead === 'brass') INS.brass(a, mtof(k + nt[0]), t, d * 0.9, 0.06, bus); else if (lead === 'pluck') INS.pluck(a, mtof(k + nt[0]), t, Math.min(1, d * 1.2), 0.18, bus); else if (lead === 'epiano') INS.epiano(a, mtof(k + nt[0]), t, d, 0.08, bus); else INS.bell(a, mtof(k + 12 + nt[0]), t, Math.min(1.8, d * 1.3), 0.07, bus); }
+    if (inBar === 0) INS.bass(a, mtof(k - 24 + ch[0]), t, B * (C.bar - 1), 0.18, bus); else if (id !== 'nuit' && inBar === C.bar / 2) INS.bass(a, mtof(k - 24 + ch[0] + 7), t, B * (C.bar / 2 - 1), 0.14, bus);
+    if (id === 'nuit') { if (inBar % 2 === 0) INS.pluck(a, mtof(k + ch[(inBar / 2) % ch.length]), t, 0.5, 0.06, bus); if (inBar === 0 && cb % 2 === 0) ch.forEach((n) => INS.pad(a, mtof(k + n), t, B * 24, 0.02, bus)); }
+    else { if (inBar % 4 === 2) ch.forEach((n, i) => INS.pluck(a, mtof(k + n), t + i * 0.01, 0.35, 0.06, bus)); if (inBar % 8 === 0) INS.kick(a, t, 0.4, bus); if (inBar % 8 === 4) INS.snare(a, t, 0.25, bus); if (inBar % 2 === 0) INS.shaker(a, t, 0.5, bus); }
+  };
+}
+/* musique d'un jeu selon la saison (chants de Noël en décembre, ambiance lugubre à Halloween) */
+function seaMusic(style, g) { const k = typeof AU !== 'undefined' && AU.sea; if (!k || !g || style === 'none') return style; if (k === 'noel') { const [c, l] = CAROL_FOR[g.cat] || ['jingle', 'bell']; return 'c_' + c + '_' + l; } if (k === 'halloween') return 'fp_halloween'; return style; }
 /* musique du menu selon le thème de saison */
 function menuStyle() { const id = typeof seasonId === 'function' ? seasonId() : null; return id === 'noel' || id === 'nouvelan' ? 'm_noel' : id === 'halloween' ? 'fp_halloween' : 'menu'; }
 function musicPlay(style) {
@@ -243,7 +267,7 @@ function musicPlay(style) {
       const sw = AU.step % 2 ? B * P.swing : 0;
       AU.inMus = true; try { gen(a, AU.step, AU.next + sw, P, B, P.ch[AU.bar % P.ch.length], AU.bar); } catch (e) {}
       /* ambiance de saison dans la musique des jeux : grelots discrets en hiver et à Noël */
-      try { if (style !== 'm_noel' && AU.sea && (AU.sea === 'noel' || AU.sea === 'nouvelan' || AU.sea === 'hiver')) { if (AU.step % 4 === 2) INS.shaker(a, AU.next + sw, 0.35, AU.mus); if (AU.step === 0 && AU.bar % 2 === 0) INS.bell(a, mtof(91 + [0, 4, 7, 12][AU.bar % 4]), AU.next, 0.8, 0.025, AU.mus); } } catch (e) {}
+      try { if (style !== 'm_noel' && style.slice(0, 2) !== 'c_' && AU.sea && (AU.sea === 'noel' || AU.sea === 'nouvelan' || AU.sea === 'hiver')) { if (AU.step % 4 === 2) INS.shaker(a, AU.next + sw, 0.35, AU.mus); if (AU.step === 0 && AU.bar % 2 === 0) INS.bell(a, mtof(91 + [0, 4, 7, 12][AU.bar % 4]), AU.next, 0.8, 0.025, AU.mus); } } catch (e) {}
       AU.inMus = false;
       AU.next += B; AU.step++; if (AU.step >= 16) { AU.step = 0; AU.bar++; }
     }
@@ -251,7 +275,7 @@ function musicPlay(style) {
 }
 function musicStop() { if (AU.timer) clearInterval(AU.timer); AU.timer = null; AU.style = null; }
 const CAT_MUSIC = { plateau: 'calm', adresse: 'western', physique: 'arcade', reflexes: 'tension', agilite: 'arcade', sports: 'sport', strategie: 'calm', cartes: 'calm', modernes: 'arcade', duel: 'quirky', billes: 'dreamy' };
-function musicFor(g) { return g.music || CAT_MUSIC[g.cat] || 'arcade'; }
+function musicFor(g) { return seaMusic(g.music || CAT_MUSIC[g.cat] || 'arcade', g); }
 
 /* ---------- Bruitages ---------- */
 function S(fn) { return () => { const a = auInit(); if (!a || !SOUND) return; try { fn(a, a.currentTime + 0.005); } catch (e) {} }; }

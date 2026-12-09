@@ -370,7 +370,9 @@ const BS_W = 11, BS_COL = [['#ff4d5e', '#a3122a'], ['#ffd23f', '#b98a00'], ['#3d
 function bsBubble(c, x, y, r, t, a) {
   if (t < 0) return; const [lt, dk] = BS_COL[t]; c.save(); if (a !== undefined) c.globalAlpha = a;
   const g = c.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r); g.addColorStop(0, '#fff'); g.addColorStop(0.3, lt); g.addColorStop(1, dk); c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
-  c.strokeStyle = 'rgba(0,0,0,.2)'; c.lineWidth = 2; c.stroke(); c.fillStyle = 'rgba(255,255,255,.65)'; c.beginPath(); c.ellipse(x - r * 0.35, y - r * 0.45, r * 0.3, r * 0.15, -0.6, 0, TAU); c.fill(); c.restore();
+  c.strokeStyle = 'rgba(0,0,0,.2)'; c.lineWidth = 2; c.stroke(); c.fillStyle = 'rgba(255,255,255,.65)'; c.beginPath(); c.ellipse(x - r * 0.35, y - r * 0.45, r * 0.3, r * 0.15, -0.6, 0, TAU); c.fill();
+  { const k = typeof seaKey === 'function' && seaKey(); if (k === 'noel' || k === 'nouvelan' || k === 'hiver') { /* boule de sapin : attache dorée */ c.fillStyle = '#e8c04a'; rr(c, x - r * 0.22, y - r * 1.08, r * 0.44, r * 0.2, r * 0.05); c.fill(); c.strokeStyle = '#e8c04a'; c.lineWidth = Math.max(1.5, r * 0.07); c.beginPath(); c.arc(x, y - r * 1.16, r * 0.1, 0, TAU); c.stroke(); c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = r * 0.08; c.beginPath(); c.arc(x, y, r * 0.62, 0.3, 1.2); c.stroke(); } else if (k === 'halloween') { c.fillStyle = '#2a1640'; c.beginPath(); c.ellipse(x - r * 0.3, y, r * 0.12, r * 0.18, 0, 0, TAU); c.ellipse(x + r * 0.3, y, r * 0.12, r * 0.18, 0, 0, TAU); c.fill(); } }
+  c.restore();
 }
 defGame({
   id: 'bulles', name: 'Bubble Shooter', icon: '🔵', cat: 'adresse', min: 1, max: 4, target: 1, input: 'raw', layout: 'full', noCorners: true, fixedView: true,

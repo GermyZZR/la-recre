@@ -471,6 +471,25 @@ const FP_TABLES = {
 const FP_LCACHE = {};
 function fpLayout(id) { return FP_LCACHE[id] || (FP_LCACHE[id] = FP_TABLES[id]()); }
 
+/* ===== Habillage de saison des flippers : le plateau et sa physique ne changent pas, seulement le décor ===== */
+const FP_SEA = { noel: { bump: ['🎁', '⛄', '🎄', '🔔', '🦌', '⭐'], sub: '🎄 Édition de Noël', glow: 'rgba(255,90,90,.35)' }, nouvelan: { bump: ['🎆', '🥂', '🎉', '⭐'], sub: '🎆 Spécial Nouvel An' }, hiver: { bump: ['❄️', '⛄', '🧊', '🌨️'], sub: '❄️ Édition d’hiver' }, halloween: { bump: ['🎃', '👻', '🦇', '💀'], sub: '🎃 Édition Halloween', glow: 'rgba(255,140,30,.35)' }, paques: { bump: ['🥚', '🐣', '🐰', '🌷'], sub: '🐣 Spécial Pâques' }, valentin: { bump: ['💖', '💝', '🌹', '💘'], sub: '💖 Saint-Valentin' } };
+const _fpSeaC = new Map();
+function fpSea(th) { const k = typeof AU !== 'undefined' && AU.sea, S = k && FP_SEA[k]; if (!S) return th; const key = th.id + k; if (!_fpSeaC.has(key)) _fpSeaC.set(key, Object.assign({}, th, { bump: S.bump, sub: S.sub || th.sub, glow: S.glow || th.glow, sea: k })); return _fpSeaC.get(key); }
+function fpSeaDeco(c, th, T, HT, L) {
+  const k = th.sea, cold = k === 'noel' || k === 'hiver' || k === 'nouvelan';
+  c.save();
+  if (cold) { /* neige accumulée en haut et le long des bords */ c.fillStyle = 'rgba(255,255,255,.92)'; c.beginPath(); c.moveTo(0, 0); for (let x = 0; x <= 1000; x += 25) c.lineTo(x, 26 + Math.sin(x * 0.05) * 9 + Math.sin(x * 0.013) * 7); c.lineTo(1000, 0); c.closePath(); c.fill();
+    c.fillStyle = 'rgba(220,240,255,.5)'; for (let y = 60; y < HT; y += 140) { c.beginPath(); c.ellipse(FPW.L - 4, y, 10, 30, 0, 0, TAU); c.ellipse(FPW.R + 4, y + 70, 10, 30, 0, 0, TAU); c.fill(); } }
+  /* guirlande lumineuse le long du haut */
+  const cols = k === 'halloween' ? ['#ff8a1c', '#b06bff', '#7ed957'] : k === 'valentin' ? ['#ff5c8a', '#ffd0e0', '#ff2d55'] : ['#ff3b4a', '#ffd84a', '#4cd964', '#4aa8ff'];
+  c.strokeStyle = 'rgba(30,60,30,.9)'; c.lineWidth = 4; c.beginPath(); for (let x = 70; x <= 930; x += 10) { const y = 70 + Math.abs(Math.sin((x - 70) / 860 * Math.PI * 4)) * -26 + 30; x === 70 ? c.moveTo(x, y) : c.lineTo(x, y); } c.stroke();
+  for (let i = 0; i <= 24; i++) { const x = 70 + i * 860 / 24, y = 70 + Math.abs(Math.sin((x - 70) / 860 * Math.PI * 4)) * -26 + 34, on = (Math.floor(T * 3) + i) % 3 !== 0; c.fillStyle = cols[i % cols.length]; c.globalAlpha = on ? 1 : 0.35; c.beginPath(); c.ellipse(x, y + 6, 6, 9, 0, 0, TAU); c.fill(); if (on) { c.globalAlpha = 0.25; c.beginPath(); c.arc(x, y + 6, 16, 0, TAU); c.fill(); } }
+  c.globalAlpha = 1;
+  /* flocons, feuilles ou étincelles qui tombent derrière les éléments (aucune collision) */
+  const e = k === 'halloween' ? '🦇' : k === 'paques' ? '🌸' : k === 'valentin' ? '💗' : k === 'nouvelan' ? '✨' : '❄️';
+  for (let i = 0; i < 14; i++) { const x = (i * 137 + Math.sin(T * 0.7 + i) * 40 + 1000) % 900 + 60, y = ((i * 263 + T * (40 + (i % 4) * 12)) % HT); c.globalAlpha = 0.45; emoji(c, e, x, y, 18 + (i % 3) * 6, T + i); }
+  c.restore();
+}
 const FP_TH = [
   { id: 'espace', n: 'La Récré', e: '🚀', mus: 'fp_space', bg: ['#1a0f4d', '#311a8a', '#120a38'], wood: ['#3b1d0c', '#7a4420'], ray: ['rgba(255,120,220,.07)', 'rgba(120,200,255,.05)'], glow: 'rgba(255,220,120,.35)', title: 'LA RÉCRÉ', sub: '★ ESPACE ★', tc: ['#ffe680', '#ff7a2e'], acc: ['#ff4fa3', '#4dd2ff', '#ffd23f', '#7CFFB2'], bump: ['⭐', '🪐', '🌙', '☄️'], let: 'RÉC', toy: '🛸', path: 'h', lay: 0, scene: 'space', rail: ['#9fe6ff', '#ffb27a'] },
   { id: 'compagnie', n: 'Copains à poils', e: '🐶', mus: 'fp_pets', bg: ['#ff9ac1', '#ffc3a0', '#8fd3f4'], wood: ['#6b3a1e', '#b0743d'], ray: ['rgba(255,255,255,.12)', 'rgba(255,240,200,.1)'], glow: 'rgba(255,255,255,.4)', title: 'COPAINS', sub: '🐾 À POILS 🐾', tc: ['#ffffff', '#ffd1e8'], acc: ['#ff6fa8', '#5ab8ff', '#ffb347', '#7ed957'], bump: ['🐶', '🐱', '🐰', '🐹'], let: 'MIA', toy: '🐭', path: 'h', lay: 1, scene: 'paws', rail: ['#ffffff', '#ffe0f0'] },
@@ -533,7 +552,7 @@ defGame({
   how: 'Choisis ton plateau : chacun a son parcours, sa musique et ses pièges. La Récré, Cauchemar et Temple perdu font deux écrans de haut, avec une deuxième paire de flippers en haut : l’écran suit ta bille. On trouve selon les plateaux : rampes qui montent d’un écran à l’autre, téléporteurs, hélices qui tournent, picots façon pachinko, troisième flipper, maisons et pyramides à contourner, trous qui gardent la bille. Pour lancer : tire le ressort vers le bas en glissant le doigt, puis lâche (plus tu tires, plus ça part fort). Moitié gauche de l’écran = flippers gauches, moitié droite = flippers droits. À plusieurs, tout le monde joue en même temps : tu vois les billes des autres et elles se cognent, mais tes flippers ne touchent que ta bille. 3 billes chacun, le meilleur score gagne.',
   init(st) { st.H = stretchH(16, 2.25); },
   round(st) { st.pk = 'pick'; st._pt = st.players.every((p) => p.bot) ? 1.5 : 40; st.theme = null; st.pops = []; st.players.forEach((p) => (p.pts = 0)); },
-  th(st) { return FP_TH.find((t) => t.id === st.theme) || FP_TH[0]; },
+  th(st) { return fpSea(FP_TH.find((t) => t.id === st.theme) || FP_TH[0]); },
   lay(st) { return fpLayout(st.theme || 'espace'); },
   view(st) { const H = st.H || 1000, top = 165, L = this.lay(st), k = Math.min(1, (H - top - 6) / Math.min(L.HT, FPW.VH)), vh = (H - top - 6) / k, shown = Math.min(L.HT, vh); return { k, ox: (1000 - 1000 * k) / 2, oy: H - 6 - shown * k, vh: shown, top }; },
   pickRect(st, i) { const H = st.H || 1000, h = Math.min(240, (H - 400) / 3 - 16); return [40 + (i % 3) * 315, 330 + Math.floor(i / 3) * (h + 16), 290, h]; },
@@ -685,7 +704,7 @@ defGame({
     c.save(); c.beginPath(); c.moveTo(59, HT - 5); c.lineTo(59, 470); c.arc(500, 470, 441, Math.PI, 0); c.lineTo(941, HT - 5); c.closePath(); c.clip();
     { const g = c.createLinearGradient(0, 0, 0, HT); g.addColorStop(0, th.bg[0]); g.addColorStop(0.45, th.bg[1]); g.addColorStop(1, th.bg[2]); c.fillStyle = g; c.fillRect(0, 0, 1000, HT); }
     for (const cy of L.two ? [640, HT - 1270] : [640]) { c.save(); c.translate(465, cy); c.rotate(T * 0.03); for (let k = 0; k < 24; k++) { c.rotate(TAU / 24); c.fillStyle = th.ray[k % 2]; c.beginPath(); c.moveTo(0, 0); c.lineTo(1100, -130); c.lineTo(1100, 130); c.closePath(); c.fill(); } c.restore(); const g = c.createRadialGradient(465, cy, 10, 465, cy, 330); g.addColorStop(0, th.glow); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(0, cy - 350, 1000, 700); }
-    c.save(); c.translate(0, HT - 1750); fpScene(c, th, T); c.restore(); if (L.two) { c.save(); c.globalAlpha = 0.7; c.translate(0, -150); fpScene(c, th, T); c.restore(); }
+    c.save(); c.translate(0, HT - 1750); fpScene(c, th, T); c.restore(); if (th.sea) fpSeaDeco(c, th, T, HT, L); if (L.two) { c.save(); c.globalAlpha = 0.7; c.translate(0, -150); fpScene(c, th, T); c.restore(); }
     c.save(); c.translate(465, FY - 440); c.rotate(-0.06); c.textAlign = 'center'; c.textBaseline = 'middle'; const fs = th.title.length > 9 ? 64 : 84; c.font = `900 ${fs}px ${FONT}`; c.lineWidth = 14; c.strokeStyle = 'rgba(0,0,0,.55)'; c.strokeText(th.title, 0, 0); { const g = c.createLinearGradient(0, -40, 0, 40); g.addColorStop(0, th.tc[0]); g.addColorStop(1, th.tc[1]); c.fillStyle = g; } c.fillText(th.title, 0, 0); c.font = `800 26px ${FONT}`; c.fillStyle = 'rgba(255,255,255,.8)'; c.fillText(th.sub, 0, 58); c.restore();
     if (L.two) { c.save(); c.translate(465, L.upFY - 330); c.textAlign = 'center'; c.font = `900 40px ${FONT}`; c.fillStyle = 'rgba(255,255,255,.18)'; c.fillText('▲ ÉTAGE ▲', 0, 0); c.restore(); }
     const mult = vp ? vp.mult : Math.max(...st.players.map((p) => p.mult || 1)), roll = vp ? vp.roll : L.rolls.map(() => 0);
@@ -725,7 +744,7 @@ defGame({
     L.rotors.forEach((r, i) => { c.save(); c.translate(r.x, r.y); c.fillStyle = 'rgba(0,0,0,.35)'; c.save(); c.translate(6, 10); c.rotate(st.rot[i]); rr(c, -r.len, -9, r.len * 2, 18, 9); c.fill(); c.restore(); c.rotate(st.rot[i]); const g = c.createLinearGradient(0, -9, 0, 9); g.addColorStop(0, '#fff'); g.addColorStop(0.4, A[(i + 1) % 4]); g.addColorStop(1, 'rgba(0,0,0,.5)'); c.fillStyle = A[(i + 1) % 4]; rr(c, -r.len, -9, r.len * 2, 18, 9); c.fill(); c.fillStyle = g; c.fill(); c.rotate(-st.rot[i]); fpPost(c, 0, 0, 11); c.restore(); });
     L.toys.forEach((t, i) => { const [x, y, f, d] = st.toy[i]; if (t.path === 'pend') { c.strokeStyle = 'rgba(80,50,20,.85)'; c.lineWidth = 6; c.beginPath(); c.moveTo(t.cx, t.cy); c.lineTo(x, y); c.stroke(); fpPost(c, t.cx, t.cy, 8); }
       c.fillStyle = 'rgba(0,0,0,.35)'; c.beginPath(); c.ellipse(x + 8, y + t.h / 2 + 4, t.w * 0.55, 12, 0, 0, TAU); c.fill(); c.save(); c.shadowColor = f ? '#fff' : A[3]; c.shadowBlur = f ? 34 : 14; c.fillStyle = f ? 'rgba(255,255,255,.9)' : 'rgba(255,255,255,.16)'; rr(c, x - t.w / 2, y - t.h / 2, t.w, t.h, Math.min(t.w, t.h) * 0.45); c.fill(); c.restore();
-      c.save(); c.translate(x, y - 4 + Math.sin(T * 8) * 3); c.scale(-d, 1); emoji(c, t.e, 0, 0, Math.max(t.w, t.h) * 0.62, 0); c.restore(); c.font = `900 15px ${FONT}`; c.fillStyle = '#fff'; c.fillText('500', x, y + t.h / 2 + 14); });
+      c.save(); c.translate(x, y - 4 + Math.sin(T * 8) * 3); c.scale(-d, 1); emoji(c, t.e, 0, 0, Math.max(t.w, t.h) * 0.62, 0); if (th.sea && typeof seaHat === 'function' && !SEA_FACES.has(t.e)) { c.translate(0, -Math.max(t.w, t.h) * 0.06); seaHat(c, '', Math.max(t.w, t.h) * 0.62, true); } c.restore(); c.font = `900 15px ${FONT}`; c.fillStyle = '#fff'; c.fillText('500', x, y + t.h / 2 + 14); });
     L.ramps.forEach((r, i) => { const [x, y] = r.e; c.fillStyle = 'rgba(0,0,0,.45)'; c.beginPath(); c.moveTo(x - 46, y + 22); c.lineTo(x - 34, y - 26); c.lineTo(x + 34, y - 26); c.lineTo(x + 46, y + 22); c.closePath(); c.fill(); fpLamp(c, x, y + 52, 14, A[i % 4], st.players.some((p) => p.ramp && p.ramp.i === i) || Math.floor(T * 3 + i) % 2, 'arrow');
       const sa = (st._ra = st._ra || {}); sa[i] = (sa[i] || 0) + st.rspin[i] * 0.016; const h = Math.abs(Math.cos(sa[i])) * 14; c.fillStyle = '#c8ced8'; rr(c, x - 30, y - 6 - h / 2, 60, Math.max(3, h), 2); c.fill(); fpPost(c, x - 38, y - 6, 5); fpPost(c, x + 38, y - 6, 5); });
     { const pl = st.lane >= 0 ? st.comp * 36 : 0, x = 900, yb = HT - 78 + pl; c.strokeStyle = '#c8ced8'; c.lineWidth = 4; c.beginPath(); for (let k = 0; k <= 14; k++) c.lineTo(x + (k % 2 ? 14 : -14), yb + (k / 14) * (HT - 5 - yb)); c.stroke(); c.fillStyle = '#ff3b3b'; rr(c, x - 22, yb - 10, 44, 18, 8); c.fill();
@@ -757,7 +776,7 @@ defGame({
     pv.time = T; pv.toy = L.toys.map((t) => { const [x, y] = this.toyPos(t, T); return [x, y, 0, Math.cos(T * t.sp) >= 0 ? 1 : -1]; }); pv.rot = L.rotors.map((r) => T * r.w); return pv;
   },
   drawPick(c, st) {
-    const H = st.H || 1000, T = st.time || 0, n = FP_TH.length, pi = st.pi || 0, th = FP_TH[pi];
+    const H = st.H || 1000, T = st.time || 0, n = FP_TH.length, pi = st.pi || 0, th = fpSea(FP_TH[pi]);
     if (SOUND && typeof musicPlay === 'function' && AU.style !== th.mus) musicPlay(th.mus);
     if (this._lpi !== pi) { if (this._lpi !== undefined) this._off = (st.pdir || 1) * 1000; this._lpi = pi; }
     const now = performance.now(), dtc = Math.min(0.1, (now - (this._pt2 || now)) / 1000); this._pt2 = now; this._off = (this._off || 0) * Math.exp(-dtc * 12);

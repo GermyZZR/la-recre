@@ -125,6 +125,34 @@ function seasonTick(now) {
   SEAFX.p = SEAFX.p.filter((q) => q.y > -60 && q.y < H + 60 && q.x > -60 && q.x < W + 60);
 }
 
+/* ===== Défi du jour / Calendrier de l'Avent ===== */
+function dKey(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function chalGame(key) { /* jeu du défi, tiré au hasard mais toujours le même pour une date donnée (jouable seul contre des robots) */
+  let h = 7; for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) >>> 0; const ok = GAMES.filter((g) => !g.link && humanRange(g)[0] <= 1).sort((a, b) => (a.id < b.id ? -1 : 1)); return ok.length ? ok[h % ok.length] : GAMES[0];
+}
+function adventOn(d) { d = d || new Date(); return d.getMonth() === 11 && d.getDate() <= 24 && seasonId() === 'noel'; }
+function chalDone(key) { return !!(DB.chal && DB.chal[key]); }
+function chalStrip() {
+  const now = new Date(), today = dKey(now);
+  if (adventOn(now)) { const y = now.getFullYear(), done = [...Array(24)].filter((_, i) => chalDone(y + '-12-' + String(i + 1).padStart(2, '0'))).length;
+    const doors = [...Array(24)].map((_, i) => { const d = i + 1, key = y + '-12-' + String(d).padStart(2, '0'), g = chalGame(key), st = d > now.getDate() ? 'lock' : chalDone(key) ? 'done' : d === now.getDate() ? 'today' : 'open';
+      return `<button class="door ${st}" data-door="${key}" ${st === 'lock' ? 'disabled' : ''}><b>${d}</b><span>${st === 'lock' ? '🎁' : st === 'done' ? '⭐' : g.icon}</span></button>`; }).join('');
+    return `<section class="advent"><h2>🗓️ Calendrier de l’Avent <small>⭐ ${done}/24${done === 24 ? ' · 🎄 Lutin d’or !' : ''}</small></h2><div class="doors">${doors}</div></section>`; }
+  const g = chalGame(today), ok = chalDone(today);
+  return `<section class="advent"><h2>🎯 Défi du jour <small>${DB.chalStreak ? '🔥 ' + DB.chalStreak + ' jour' + (DB.chalStreak > 1 ? 's' : '') + ' de suite' : ''}</small></h2><button class="daily ${ok ? 'done' : ''}" data-door="${today}"><span>${g.icon}</span><div><b>${ok ? 'Défi réussi ! ⭐' : 'Gagne une manche à ' + g.name}</b><small>${ok ? 'Reviens demain pour un nouveau défi' : 'Un nouveau jeu chaque jour'}</small></div></button></section>`;
+}
+function openChal(key) {
+  const g = chalGame(key), ok = chalDone(key), d = +key.slice(8), adv = key.slice(5, 7) === '12' && d <= 24;
+  const s = sheet(`<div class="res"><div class="trophy">${ok ? '⭐' : g.icon}</div><h2>${adv ? 'Jour ' + d + ' de l’Avent' : 'Défi du jour'}</h2><p class="how">${ok ? 'Bravo, ce défi est déjà réussi !' : 'Gagne une manche à <b>' + g.name + '</b> (contre des robots ou entre amis) pour gagner une étoile.'}</p><div class="btns"><button class="go" id="go">${ok ? 'Rejouer' : 'Relever le défi'} ${g.icon}</button><button class="ghost" id="no">Plus tard</button></div></div>`);
+  $('#go', s).onclick = () => { closeSheet(); DB.chalCur = key; saveDB(); openGame(g.id); }; $('#no', s).onclick = closeSheet;
+}
+function chalWin(gid) { /* appelé quand un joueur humain gagne une manche */
+  const keys = [DB.chalCur, dKey(new Date())].filter(Boolean); for (const key of keys) { if (chalDone(key) || chalGame(key).id !== gid) continue;
+    DB.chal = DB.chal || {}; DB.chal[key] = 1; const today = dKey(new Date()); if (key === today) { const y = new Date(); y.setDate(y.getDate() - 1); DB.chalStreak = chalDone(dKey(y)) ? (DB.chalStreak || 0) + 1 : 1; } saveDB();
+    const adv = key.slice(5, 7) === '12' && +key.slice(8) <= 24, n = adv ? Object.keys(DB.chal).filter((k) => k.slice(0, 8) === key.slice(0, 8) && +k.slice(8) <= 24).length : 0;
+    chalToast(adv ? '🎄 Défi de l’Avent réussi ! ⭐ ' + n + '/24' : '🎯 Défi du jour réussi ! ⭐'); fx('big'); break; }
+}
+function chalToast(txt) { let t = document.getElementById('ctoast'); if (!t) { t = document.createElement('div'); t.id = 'ctoast'; document.body.appendChild(t); } t.textContent = txt; t.className = 'on'; clearTimeout(t._h); t._h = setTimeout(() => (t.className = ''), 3200); }
 let HUB_FOCUS = null; /* jeu à recentrer quand on revient au menu */
 function hubFocus() { const id = HUB_FOCUS; if (!id || E.running) return; const el = document.querySelector('#hub .card[data-g="' + id + '"]'); if (!el) return; HUB_FOCUS = null;
   const go = () => { try { el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }); } catch (e) { el.scrollIntoView(); } };
@@ -158,11 +186,13 @@ function renderHub() {
       <button class="qb" data-q="players" style="--a:#ffc53d;--b:#d07a12"><span>👤</span><b>Joueurs</b><small>Profils & étoiles</small></button>
     </div>
     <div class="nbrow"><span>Ici, nous sommes</span>${[1, 2, 3, 4].map((n) => `<button data-nb="${n}" class="${nb === n ? 'on' : ''}">${n}</button>`).join('')}</div>
+    ${chalStrip()}
     ${podiumStrip()}
     ${rows}
     <footer>${SEA ? SEA.foot + '<br>' : ''}Astuce : posez la tablette à plat, chacun prend un coin 🙂</footer>`;
   seasonApply();
   setTimeout(hubFocus, 0);
+  hub.querySelectorAll('[data-door]').forEach((b) => (b.onclick = () => openChal(b.dataset.door)));
   hub.querySelectorAll('.card[data-g]').forEach((b) => (b.onclick = () => {
     const g = GMAP[b.dataset.g];
     if (b.classList.contains('off')) {

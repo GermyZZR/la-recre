@@ -99,6 +99,7 @@ function pname(st, s) { const p = st.players[s]; return p.emo + ' ' + p.name; }
 function alivePlayers(st) { return st.players.filter((p) => p.alive); }
 function win(st, seats, label, dur, give) {
   if (give !== false) for (const s of seats) st.players[s].score++;
+  try { if (E.g && typeof chalWin === 'function' && seats.some((s) => st.players[s] && !st.players[s].bot && (E.mode === 'local' || s === E.mySeat))) chalWin(E.g.id); } catch (e) {}
   st.phase = 'end'; st.pt = 0; st.banner = label || ''; st.endDur = dur || 1.9;
   st.bseat = seats.length === 1 ? seats[0] : -1;
   fx(seats.length ? 'win' : 'bad');
@@ -635,12 +636,32 @@ function bgGrad(c, a, b) {
   const l = c.createRadialGradient(W / 2, -o + H * 0.15, 20, W / 2, -o + H * 0.15, W * 0.8); l.addColorStop(0, 'rgba(255,255,255,.10)'); l.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = l; c.fillRect(0, -o, W, H);
   const v = c.createRadialGradient(W / 2, -o + H / 2, Math.min(W, H) * 0.45, W / 2, -o + H / 2, Math.max(W, H) * 0.8); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.28)'); c.fillStyle = v; c.fillRect(0, -o, W, H);
 }
+/* ===== Habillage de saison dans les jeux (purement visuel : aucun effet sur la physique ni les règles) ===== */
+function seaKey() { return E.running && typeof AU !== 'undefined' && AU.sea ? AU.sea : null; }
+const SEA_HAT = { noel: 'santa', nouvelan: 'party', hiver: 'beanie', carnaval: 'party', valentin: 'heart', paques: 'bunny', printemps: 'flower', musique: 'party', ete: 'straw', quatorze: 'party', automne: 'beanie2', halloween: 'witch' };
+const SEA_FACES = new Set([...'🐶🐱🐭🐹🐰🦊🐻🐼🐨🐯🦁🐮🐷🐸🐵🐔🐧🐦🐤🦉🐺🐗🐴🦄🐲🤖👽🗿👻😀😃😄😁😆😅😂🙂😊😇😉😍🤩😎🤓🥳😺😸🙀😼🐻‍❄️🐒🦝🦔🐿️🦦🐙🐳🐬🦖🐊🐢🐌🦀🐝🐞🐥🐣🙃😏😜🤪🤗🤠'.match(/\p{Extended_Pictographic}(‍\p{Extended_Pictographic}|️)*/gu)]);
+SEA_FACES.delete('🤠'); /* il a déjà un chapeau */
+function seaHat(c, e, size, force) {
+  const k = seaKey(); if (!k || size < 26 || (!force && !SEA_FACES.has(e))) return; const h = SEA_HAT[k]; if (!h) return;
+  const s = size, y0 = -s * 0.36; c.save(); c.shadowBlur = 0; c.shadowColor = 'transparent';
+  if (h === 'santa') { c.fillStyle = '#e8283c'; c.beginPath(); c.moveTo(-s * 0.32, y0); c.quadraticCurveTo(-s * 0.05, y0 - s * 0.55, s * 0.42, y0 - s * 0.34); c.quadraticCurveTo(s * 0.12, y0 - s * 0.3, s * 0.3, y0); c.closePath(); c.fill(); c.fillStyle = '#fff'; rr(c, -s * 0.36, y0 - s * 0.06, s * 0.72, s * 0.14, s * 0.07); c.fill(); c.beginPath(); c.arc(s * 0.43, y0 - s * 0.33, s * 0.08, 0, TAU); c.fill(); }
+  else if (h === 'beanie' || h === 'beanie2') { const col = h === 'beanie' ? '#3d8bff' : '#e07a2e'; c.fillStyle = col; c.beginPath(); c.arc(0, y0 + s * 0.02, s * 0.3, Math.PI, 0); c.fill(); c.fillStyle = '#fff'; for (let i = -2; i <= 2; i++) c.fillRect(i * s * 0.11 - s * 0.02, y0 - s * 0.22, s * 0.04, s * 0.18); rr(c, -s * 0.33, y0 - s * 0.02, s * 0.66, s * 0.12, s * 0.05); c.fill(); c.beginPath(); c.arc(0, y0 - s * 0.32, s * 0.08, 0, TAU); c.fill(); }
+  else if (h === 'party') { c.fillStyle = '#b06bff'; c.beginPath(); c.moveTo(-s * 0.2, y0 + s * 0.02); c.lineTo(s * 0.05, y0 - s * 0.5); c.lineTo(s * 0.24, y0); c.closePath(); c.fill(); c.strokeStyle = '#ffd84a'; c.lineWidth = s * 0.05; for (const f of [0.3, 0.6]) { c.beginPath(); c.moveTo(-s * 0.2 + s * 0.25 * f, y0 + s * 0.02 - s * 0.52 * f); c.lineTo(s * 0.24 - s * 0.19 * f, y0 - s * 0.5 * f); c.stroke(); } c.fillStyle = '#ff4d5e'; c.beginPath(); c.arc(s * 0.05, y0 - s * 0.52, s * 0.07, 0, TAU); c.fill(); }
+  else if (h === 'witch') { c.fillStyle = '#2a1640'; c.beginPath(); c.ellipse(0, y0 + s * 0.02, s * 0.42, s * 0.08, -0.08, 0, TAU); c.fill(); c.beginPath(); c.moveTo(-s * 0.2, y0); c.lineTo(s * 0.12, y0 - s * 0.58); c.lineTo(s * 0.06, y0 - s * 0.3); c.lineTo(s * 0.22, y0); c.closePath(); c.fill(); c.fillStyle = '#ff8a1c'; c.fillRect(-s * 0.19, y0 - s * 0.08, s * 0.4, s * 0.07); }
+  else if (h === 'straw') { c.fillStyle = '#e8c56b'; c.beginPath(); c.ellipse(0, y0 + s * 0.02, s * 0.46, s * 0.1, 0, 0, TAU); c.fill(); c.beginPath(); c.ellipse(0, y0 - s * 0.08, s * 0.24, s * 0.16, 0, Math.PI, 0); c.fill(); c.fillStyle = '#ff4d5e'; c.fillRect(-s * 0.24, y0 - s * 0.06, s * 0.48, s * 0.06); }
+  else if (h === 'bunny') { for (const sx of [-1, 1]) { c.save(); c.translate(sx * s * 0.14, y0 - s * 0.1); c.rotate(sx * 0.25); c.fillStyle = '#fff'; c.beginPath(); c.ellipse(0, -s * 0.2, s * 0.08, s * 0.24, 0, 0, TAU); c.fill(); c.fillStyle = '#ffb3cf'; c.beginPath(); c.ellipse(0, -s * 0.2, s * 0.04, s * 0.17, 0, 0, TAU); c.fill(); c.restore(); } }
+  else if (h === 'flower') { const cols = ['#ff9ccf', '#ffd84a', '#ffffff', '#b06bff', '#7ed957']; for (let i = 0; i < 5; i++) { const a = Math.PI + 0.35 + i * 0.6, x = Math.cos(a) * s * 0.36, y = y0 + s * 0.1 + Math.sin(a) * s * 0.2; c.fillStyle = cols[i]; c.beginPath(); c.arc(x, y, s * 0.075, 0, TAU); c.fill(); c.fillStyle = '#ffcc33'; c.beginPath(); c.arc(x, y, s * 0.03, 0, TAU); c.fill(); } }
+  else if (h === 'heart') { c.font = `${s * 0.34}px ${FONT}`; c.fillText('💕', s * 0.34, y0); }
+  c.restore();
+}
+const SEA_MAP = { noel: { '🍉': '🎁', '🍎': '🍭', '🍍': '🍬', '🥝': '🧁', '🍋': '⭐', '🍑': '🍪', '🥭': '🔔', '🍐': '🎄' }, halloween: { '🍉': '🎃', '🍎': '🍬', '🍑': '🍭', '🍋': '🦴' }, paques: { '🍉': '🥚', '🍋': '🐣' }, valentin: { '🍎': '💝', '🍑': '🍫' } };
+function seaE(e) { const k = seaKey(), m = k && SEA_MAP[k]; return (m && m[e]) || e; }
 function emoji(c, e, x, y, size, rot) {
   c.save(); c.translate(x, y); c.rotate(rot === undefined ? -E.V.rot : rot);
   c.font = `${size}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle';
   { const fs = c.fillStyle; if (typeof fs === 'string' && fs.startsWith('rgba(')) { const m = fs.match(/rgba\(([^,]+),([^,]+),([^,]+),/); if (m) c.fillStyle = `rgb(${m[1]},${m[2]},${m[3]})`; } } // un emoji ne doit pas hériter d'une couleur transparente
   if (size >= 34 && !E.noEmoShadow) { c.shadowColor = 'rgba(0,0,0,.28)'; c.shadowBlur = size * 0.08; c.shadowOffsetY = size * 0.04; } // légère ombre portée : les sprites « posent » sur la scène
-  c.fillText(e, 0, size * 0.04); c.restore();
+  c.fillText(e, 0, size * 0.04); if (E.running && typeof AU !== 'undefined' && AU.sea) seaHat(c, e, size); c.restore();
 }
 function token3d(c, x, y, r, col, dark, o) { // pion brillant : ombre, biseau, reflet, stries
   o = o || {};
@@ -1046,7 +1067,7 @@ defGame({
     if (st.bx !== undefined) {
       const tr = (this._tr = this._tr || []); tr.push([st.bx, st.by]); if (tr.length > 10) tr.shift();
       tr.forEach(([x, y], k) => { c.fillStyle = `rgba(160,220,255,${(k / tr.length) * 0.35})`; c.beginPath(); c.arc(x, y, 16 * (k / tr.length), 0, TAU); c.fill(); });
-      const g = c.createRadialGradient(st.bx - 5, st.by - 5, 2, st.bx, st.by, 16); g.addColorStop(0, '#fff'); g.addColorStop(1, '#bfe6ff'); c.fillStyle = g; c.shadowColor = '#9fdcff'; c.shadowBlur = 28; c.beginPath(); c.arc(st.bx, st.by, 16, 0, TAU); c.fill(); c.shadowBlur = 0;
+      const g = c.createRadialGradient(st.bx - 5, st.by - 5, 2, st.bx, st.by, 16); g.addColorStop(0, '#fff'); g.addColorStop(1, '#bfe6ff'); c.fillStyle = g; c.shadowColor = '#9fdcff'; c.shadowBlur = 28; c.beginPath(); c.arc(st.bx, st.by, 16, 0, TAU); c.fill(); c.shadowBlur = 0; { const k = seaKey(); if (k === 'halloween') emoji(c, '🎃', st.bx, st.by, 34, (st.time || 0) * 4); else if (k === 'noel' || k === 'hiver' || k === 'nouvelan') { c.fillStyle = 'rgba(140,190,230,.7)'; for (let i = 0; i < 5; i++) { const a2 = i * 1.3 + (st.time || 0) * 3; c.beginPath(); c.arc(st.bx + Math.cos(a2) * 8, st.by + Math.sin(a2) * 8, 2.2, 0, TAU); c.fill(); } } }
     }
   },
 });
@@ -7271,6 +7292,25 @@ const FP_TABLES = {
 const FP_LCACHE = {};
 function fpLayout(id) { return FP_LCACHE[id] || (FP_LCACHE[id] = FP_TABLES[id]()); }
 
+/* ===== Habillage de saison des flippers : le plateau et sa physique ne changent pas, seulement le décor ===== */
+const FP_SEA = { noel: { bump: ['🎁', '⛄', '🎄', '🔔', '🦌', '⭐'], sub: '🎄 Édition de Noël', glow: 'rgba(255,90,90,.35)' }, nouvelan: { bump: ['🎆', '🥂', '🎉', '⭐'], sub: '🎆 Spécial Nouvel An' }, hiver: { bump: ['❄️', '⛄', '🧊', '🌨️'], sub: '❄️ Édition d’hiver' }, halloween: { bump: ['🎃', '👻', '🦇', '💀'], sub: '🎃 Édition Halloween', glow: 'rgba(255,140,30,.35)' }, paques: { bump: ['🥚', '🐣', '🐰', '🌷'], sub: '🐣 Spécial Pâques' }, valentin: { bump: ['💖', '💝', '🌹', '💘'], sub: '💖 Saint-Valentin' } };
+const _fpSeaC = new Map();
+function fpSea(th) { const k = typeof AU !== 'undefined' && AU.sea, S = k && FP_SEA[k]; if (!S) return th; const key = th.id + k; if (!_fpSeaC.has(key)) _fpSeaC.set(key, Object.assign({}, th, { bump: S.bump, sub: S.sub || th.sub, glow: S.glow || th.glow, sea: k })); return _fpSeaC.get(key); }
+function fpSeaDeco(c, th, T, HT, L) {
+  const k = th.sea, cold = k === 'noel' || k === 'hiver' || k === 'nouvelan';
+  c.save();
+  if (cold) { /* neige accumulée en haut et le long des bords */ c.fillStyle = 'rgba(255,255,255,.92)'; c.beginPath(); c.moveTo(0, 0); for (let x = 0; x <= 1000; x += 25) c.lineTo(x, 26 + Math.sin(x * 0.05) * 9 + Math.sin(x * 0.013) * 7); c.lineTo(1000, 0); c.closePath(); c.fill();
+    c.fillStyle = 'rgba(220,240,255,.5)'; for (let y = 60; y < HT; y += 140) { c.beginPath(); c.ellipse(FPW.L - 4, y, 10, 30, 0, 0, TAU); c.ellipse(FPW.R + 4, y + 70, 10, 30, 0, 0, TAU); c.fill(); } }
+  /* guirlande lumineuse le long du haut */
+  const cols = k === 'halloween' ? ['#ff8a1c', '#b06bff', '#7ed957'] : k === 'valentin' ? ['#ff5c8a', '#ffd0e0', '#ff2d55'] : ['#ff3b4a', '#ffd84a', '#4cd964', '#4aa8ff'];
+  c.strokeStyle = 'rgba(30,60,30,.9)'; c.lineWidth = 4; c.beginPath(); for (let x = 70; x <= 930; x += 10) { const y = 70 + Math.abs(Math.sin((x - 70) / 860 * Math.PI * 4)) * -26 + 30; x === 70 ? c.moveTo(x, y) : c.lineTo(x, y); } c.stroke();
+  for (let i = 0; i <= 24; i++) { const x = 70 + i * 860 / 24, y = 70 + Math.abs(Math.sin((x - 70) / 860 * Math.PI * 4)) * -26 + 34, on = (Math.floor(T * 3) + i) % 3 !== 0; c.fillStyle = cols[i % cols.length]; c.globalAlpha = on ? 1 : 0.35; c.beginPath(); c.ellipse(x, y + 6, 6, 9, 0, 0, TAU); c.fill(); if (on) { c.globalAlpha = 0.25; c.beginPath(); c.arc(x, y + 6, 16, 0, TAU); c.fill(); } }
+  c.globalAlpha = 1;
+  /* flocons, feuilles ou étincelles qui tombent derrière les éléments (aucune collision) */
+  const e = k === 'halloween' ? '🦇' : k === 'paques' ? '🌸' : k === 'valentin' ? '💗' : k === 'nouvelan' ? '✨' : '❄️';
+  for (let i = 0; i < 14; i++) { const x = (i * 137 + Math.sin(T * 0.7 + i) * 40 + 1000) % 900 + 60, y = ((i * 263 + T * (40 + (i % 4) * 12)) % HT); c.globalAlpha = 0.45; emoji(c, e, x, y, 18 + (i % 3) * 6, T + i); }
+  c.restore();
+}
 const FP_TH = [
   { id: 'espace', n: 'La Récré', e: '🚀', mus: 'fp_space', bg: ['#1a0f4d', '#311a8a', '#120a38'], wood: ['#3b1d0c', '#7a4420'], ray: ['rgba(255,120,220,.07)', 'rgba(120,200,255,.05)'], glow: 'rgba(255,220,120,.35)', title: 'LA RÉCRÉ', sub: '★ ESPACE ★', tc: ['#ffe680', '#ff7a2e'], acc: ['#ff4fa3', '#4dd2ff', '#ffd23f', '#7CFFB2'], bump: ['⭐', '🪐', '🌙', '☄️'], let: 'RÉC', toy: '🛸', path: 'h', lay: 0, scene: 'space', rail: ['#9fe6ff', '#ffb27a'] },
   { id: 'compagnie', n: 'Copains à poils', e: '🐶', mus: 'fp_pets', bg: ['#ff9ac1', '#ffc3a0', '#8fd3f4'], wood: ['#6b3a1e', '#b0743d'], ray: ['rgba(255,255,255,.12)', 'rgba(255,240,200,.1)'], glow: 'rgba(255,255,255,.4)', title: 'COPAINS', sub: '🐾 À POILS 🐾', tc: ['#ffffff', '#ffd1e8'], acc: ['#ff6fa8', '#5ab8ff', '#ffb347', '#7ed957'], bump: ['🐶', '🐱', '🐰', '🐹'], let: 'MIA', toy: '🐭', path: 'h', lay: 1, scene: 'paws', rail: ['#ffffff', '#ffe0f0'] },
@@ -7333,7 +7373,7 @@ defGame({
   how: 'Choisis ton plateau : chacun a son parcours, sa musique et ses pièges. La Récré, Cauchemar et Temple perdu font deux écrans de haut, avec une deuxième paire de flippers en haut : l’écran suit ta bille. On trouve selon les plateaux : rampes qui montent d’un écran à l’autre, téléporteurs, hélices qui tournent, picots façon pachinko, troisième flipper, maisons et pyramides à contourner, trous qui gardent la bille. Pour lancer : tire le ressort vers le bas en glissant le doigt, puis lâche (plus tu tires, plus ça part fort). Moitié gauche de l’écran = flippers gauches, moitié droite = flippers droits. À plusieurs, tout le monde joue en même temps : tu vois les billes des autres et elles se cognent, mais tes flippers ne touchent que ta bille. 3 billes chacun, le meilleur score gagne.',
   init(st) { st.H = stretchH(16, 2.25); },
   round(st) { st.pk = 'pick'; st._pt = st.players.every((p) => p.bot) ? 1.5 : 40; st.theme = null; st.pops = []; st.players.forEach((p) => (p.pts = 0)); },
-  th(st) { return FP_TH.find((t) => t.id === st.theme) || FP_TH[0]; },
+  th(st) { return fpSea(FP_TH.find((t) => t.id === st.theme) || FP_TH[0]); },
   lay(st) { return fpLayout(st.theme || 'espace'); },
   view(st) { const H = st.H || 1000, top = 165, L = this.lay(st), k = Math.min(1, (H - top - 6) / Math.min(L.HT, FPW.VH)), vh = (H - top - 6) / k, shown = Math.min(L.HT, vh); return { k, ox: (1000 - 1000 * k) / 2, oy: H - 6 - shown * k, vh: shown, top }; },
   pickRect(st, i) { const H = st.H || 1000, h = Math.min(240, (H - 400) / 3 - 16); return [40 + (i % 3) * 315, 330 + Math.floor(i / 3) * (h + 16), 290, h]; },
@@ -7485,7 +7525,7 @@ defGame({
     c.save(); c.beginPath(); c.moveTo(59, HT - 5); c.lineTo(59, 470); c.arc(500, 470, 441, Math.PI, 0); c.lineTo(941, HT - 5); c.closePath(); c.clip();
     { const g = c.createLinearGradient(0, 0, 0, HT); g.addColorStop(0, th.bg[0]); g.addColorStop(0.45, th.bg[1]); g.addColorStop(1, th.bg[2]); c.fillStyle = g; c.fillRect(0, 0, 1000, HT); }
     for (const cy of L.two ? [640, HT - 1270] : [640]) { c.save(); c.translate(465, cy); c.rotate(T * 0.03); for (let k = 0; k < 24; k++) { c.rotate(TAU / 24); c.fillStyle = th.ray[k % 2]; c.beginPath(); c.moveTo(0, 0); c.lineTo(1100, -130); c.lineTo(1100, 130); c.closePath(); c.fill(); } c.restore(); const g = c.createRadialGradient(465, cy, 10, 465, cy, 330); g.addColorStop(0, th.glow); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(0, cy - 350, 1000, 700); }
-    c.save(); c.translate(0, HT - 1750); fpScene(c, th, T); c.restore(); if (L.two) { c.save(); c.globalAlpha = 0.7; c.translate(0, -150); fpScene(c, th, T); c.restore(); }
+    c.save(); c.translate(0, HT - 1750); fpScene(c, th, T); c.restore(); if (th.sea) fpSeaDeco(c, th, T, HT, L); if (L.two) { c.save(); c.globalAlpha = 0.7; c.translate(0, -150); fpScene(c, th, T); c.restore(); }
     c.save(); c.translate(465, FY - 440); c.rotate(-0.06); c.textAlign = 'center'; c.textBaseline = 'middle'; const fs = th.title.length > 9 ? 64 : 84; c.font = `900 ${fs}px ${FONT}`; c.lineWidth = 14; c.strokeStyle = 'rgba(0,0,0,.55)'; c.strokeText(th.title, 0, 0); { const g = c.createLinearGradient(0, -40, 0, 40); g.addColorStop(0, th.tc[0]); g.addColorStop(1, th.tc[1]); c.fillStyle = g; } c.fillText(th.title, 0, 0); c.font = `800 26px ${FONT}`; c.fillStyle = 'rgba(255,255,255,.8)'; c.fillText(th.sub, 0, 58); c.restore();
     if (L.two) { c.save(); c.translate(465, L.upFY - 330); c.textAlign = 'center'; c.font = `900 40px ${FONT}`; c.fillStyle = 'rgba(255,255,255,.18)'; c.fillText('▲ ÉTAGE ▲', 0, 0); c.restore(); }
     const mult = vp ? vp.mult : Math.max(...st.players.map((p) => p.mult || 1)), roll = vp ? vp.roll : L.rolls.map(() => 0);
@@ -7525,7 +7565,7 @@ defGame({
     L.rotors.forEach((r, i) => { c.save(); c.translate(r.x, r.y); c.fillStyle = 'rgba(0,0,0,.35)'; c.save(); c.translate(6, 10); c.rotate(st.rot[i]); rr(c, -r.len, -9, r.len * 2, 18, 9); c.fill(); c.restore(); c.rotate(st.rot[i]); const g = c.createLinearGradient(0, -9, 0, 9); g.addColorStop(0, '#fff'); g.addColorStop(0.4, A[(i + 1) % 4]); g.addColorStop(1, 'rgba(0,0,0,.5)'); c.fillStyle = A[(i + 1) % 4]; rr(c, -r.len, -9, r.len * 2, 18, 9); c.fill(); c.fillStyle = g; c.fill(); c.rotate(-st.rot[i]); fpPost(c, 0, 0, 11); c.restore(); });
     L.toys.forEach((t, i) => { const [x, y, f, d] = st.toy[i]; if (t.path === 'pend') { c.strokeStyle = 'rgba(80,50,20,.85)'; c.lineWidth = 6; c.beginPath(); c.moveTo(t.cx, t.cy); c.lineTo(x, y); c.stroke(); fpPost(c, t.cx, t.cy, 8); }
       c.fillStyle = 'rgba(0,0,0,.35)'; c.beginPath(); c.ellipse(x + 8, y + t.h / 2 + 4, t.w * 0.55, 12, 0, 0, TAU); c.fill(); c.save(); c.shadowColor = f ? '#fff' : A[3]; c.shadowBlur = f ? 34 : 14; c.fillStyle = f ? 'rgba(255,255,255,.9)' : 'rgba(255,255,255,.16)'; rr(c, x - t.w / 2, y - t.h / 2, t.w, t.h, Math.min(t.w, t.h) * 0.45); c.fill(); c.restore();
-      c.save(); c.translate(x, y - 4 + Math.sin(T * 8) * 3); c.scale(-d, 1); emoji(c, t.e, 0, 0, Math.max(t.w, t.h) * 0.62, 0); c.restore(); c.font = `900 15px ${FONT}`; c.fillStyle = '#fff'; c.fillText('500', x, y + t.h / 2 + 14); });
+      c.save(); c.translate(x, y - 4 + Math.sin(T * 8) * 3); c.scale(-d, 1); emoji(c, t.e, 0, 0, Math.max(t.w, t.h) * 0.62, 0); if (th.sea && typeof seaHat === 'function' && !SEA_FACES.has(t.e)) { c.translate(0, -Math.max(t.w, t.h) * 0.06); seaHat(c, '', Math.max(t.w, t.h) * 0.62, true); } c.restore(); c.font = `900 15px ${FONT}`; c.fillStyle = '#fff'; c.fillText('500', x, y + t.h / 2 + 14); });
     L.ramps.forEach((r, i) => { const [x, y] = r.e; c.fillStyle = 'rgba(0,0,0,.45)'; c.beginPath(); c.moveTo(x - 46, y + 22); c.lineTo(x - 34, y - 26); c.lineTo(x + 34, y - 26); c.lineTo(x + 46, y + 22); c.closePath(); c.fill(); fpLamp(c, x, y + 52, 14, A[i % 4], st.players.some((p) => p.ramp && p.ramp.i === i) || Math.floor(T * 3 + i) % 2, 'arrow');
       const sa = (st._ra = st._ra || {}); sa[i] = (sa[i] || 0) + st.rspin[i] * 0.016; const h = Math.abs(Math.cos(sa[i])) * 14; c.fillStyle = '#c8ced8'; rr(c, x - 30, y - 6 - h / 2, 60, Math.max(3, h), 2); c.fill(); fpPost(c, x - 38, y - 6, 5); fpPost(c, x + 38, y - 6, 5); });
     { const pl = st.lane >= 0 ? st.comp * 36 : 0, x = 900, yb = HT - 78 + pl; c.strokeStyle = '#c8ced8'; c.lineWidth = 4; c.beginPath(); for (let k = 0; k <= 14; k++) c.lineTo(x + (k % 2 ? 14 : -14), yb + (k / 14) * (HT - 5 - yb)); c.stroke(); c.fillStyle = '#ff3b3b'; rr(c, x - 22, yb - 10, 44, 18, 8); c.fill();
@@ -7557,7 +7597,7 @@ defGame({
     pv.time = T; pv.toy = L.toys.map((t) => { const [x, y] = this.toyPos(t, T); return [x, y, 0, Math.cos(T * t.sp) >= 0 ? 1 : -1]; }); pv.rot = L.rotors.map((r) => T * r.w); return pv;
   },
   drawPick(c, st) {
-    const H = st.H || 1000, T = st.time || 0, n = FP_TH.length, pi = st.pi || 0, th = FP_TH[pi];
+    const H = st.H || 1000, T = st.time || 0, n = FP_TH.length, pi = st.pi || 0, th = fpSea(FP_TH[pi]);
     if (SOUND && typeof musicPlay === 'function' && AU.style !== th.mus) musicPlay(th.mus);
     if (this._lpi !== pi) { if (this._lpi !== undefined) this._off = (st.pdir || 1) * 1000; this._lpi = pi; }
     const now = performance.now(), dtc = Math.min(0.1, (now - (this._pt2 || now)) / 1000); this._pt2 = now; this._off = (this._off || 0) * Math.exp(-dtc * 12);
@@ -11323,6 +11363,7 @@ function siAlien(c, k, x, y, col, fr, T, seed) { /* envahisseurs modernisés (ve
   /* yeux */
   for (const sx of [-1, 1]) { c.fillStyle = '#fff'; c.beginPath(); c.ellipse(sx * 8, -4, 6, 7, 0, 0, TAU); c.fill(); c.fillStyle = '#120a24'; c.beginPath(); c.arc(sx * 8 + Math.sin(T + seed) * 1.5, -3, 3.2, 0, TAU); c.fill(); }
   c.fillStyle = 'rgba(255,255,255,.55)'; c.beginPath(); c.ellipse(-8, -14, 7, 3, -0.4, 0, TAU); c.fill();
+  if (typeof seaHat === 'function') { c.translate(0, k === 'b' ? -6 : 4); seaHat(c, '', 50, true); }
   c.restore();
 }
 function siShip(c, x, y, col, dk, T, fire) { /* canon : petit chasseur */
@@ -11499,8 +11540,8 @@ defGame({
     { const v = c.createRadialGradient(500, H / 2, 200, 500, H / 2, H * 0.75); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.55)'); c.fillStyle = v; c.fillRect(0, 0, 1000, H); }
     if (!st.fr) return;
     for (const s2 of st.spl) { c.save(); c.globalAlpha = Math.max(0, 0.75 - s2.t * 0.3); c.fillStyle = s2.c; for (let k = 0; k < 7; k++) { const a = k * 0.9 + s2.x, r = (s2.b ? 60 : 34) + (k % 3) * 14; c.beginPath(); c.ellipse(s2.x + Math.cos(a) * r * 0.8, s2.y + Math.sin(a) * r * 0.8, r * 0.5, r * 0.35, a, 0, TAU); c.fill(); } c.beginPath(); c.arc(s2.x, s2.y, s2.b ? 70 : 44, 0, TAU); c.fill(); c.restore(); }
-    for (const h of st.half) { c.save(); c.translate(h.x, h.y); c.rotate(h.rot); c.beginPath(); c.rect(h.sd < 0 ? -h.r * 1.2 : 0, -h.r * 1.2, h.r * 1.2, h.r * 2.4); c.clip(); emoji(c, h.e, 0, 0, h.r * 1.9, 0); c.restore(); }
-    for (const f of st.fr) { c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.ellipse(f.x + 18, f.y + 30, f.r * 0.7, f.r * 0.3, 0, 0, TAU); c.fill(); emoji(c, f.e, f.x, f.y, f.r * 1.9, f.rot); if (f.bomb) { c.fillStyle = `rgba(255,${120 + 100 * Math.abs(Math.sin((st.time || 0) * 20))},40,.9)`; c.beginPath(); c.arc(f.x + f.r * 0.45, f.y - f.r * 0.75, 9, 0, TAU); c.fill(); } }
+    for (const h of st.half) { c.save(); c.translate(h.x, h.y); c.rotate(h.rot); c.beginPath(); c.rect(h.sd < 0 ? -h.r * 1.2 : 0, -h.r * 1.2, h.r * 1.2, h.r * 2.4); c.clip(); emoji(c, seaE(h.e), 0, 0, h.r * 1.9, 0); c.restore(); }
+    for (const f of st.fr) { c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.ellipse(f.x + 18, f.y + 30, f.r * 0.7, f.r * 0.3, 0, 0, TAU); c.fill(); emoji(c, seaE(f.e), f.x, f.y, f.r * 1.9, f.rot); if (f.bomb) { c.fillStyle = `rgba(255,${120 + 100 * Math.abs(Math.sin((st.time || 0) * 20))},40,.9)`; c.beginPath(); c.arc(f.x + f.r * 0.45, f.y - f.r * 0.75, 9, 0, TAU); c.fill(); } }
     for (const k in st.tr) { // lames
       const tr = st.tr[k], P = tr.pts; if (P.length < 2) continue; const col = SEATS[st.players[tr.s].seat].c;
       for (let i = 1; i < P.length; i++) { const w = (i / P.length) * 22; c.strokeStyle = col; c.lineWidth = w + 8; c.lineCap = 'round'; c.globalAlpha = 0.5; c.beginPath(); c.moveTo(P[i - 1][0], P[i - 1][1]); c.lineTo(P[i][0], P[i][1]); c.stroke(); c.globalAlpha = 1; c.strokeStyle = '#fff'; c.lineWidth = w; c.beginPath(); c.moveTo(P[i - 1][0], P[i - 1][1]); c.lineTo(P[i][0], P[i][1]); c.stroke(); }
@@ -12182,7 +12223,9 @@ const BS_W = 11, BS_COL = [['#ff4d5e', '#a3122a'], ['#ffd23f', '#b98a00'], ['#3d
 function bsBubble(c, x, y, r, t, a) {
   if (t < 0) return; const [lt, dk] = BS_COL[t]; c.save(); if (a !== undefined) c.globalAlpha = a;
   const g = c.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r); g.addColorStop(0, '#fff'); g.addColorStop(0.3, lt); g.addColorStop(1, dk); c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
-  c.strokeStyle = 'rgba(0,0,0,.2)'; c.lineWidth = 2; c.stroke(); c.fillStyle = 'rgba(255,255,255,.65)'; c.beginPath(); c.ellipse(x - r * 0.35, y - r * 0.45, r * 0.3, r * 0.15, -0.6, 0, TAU); c.fill(); c.restore();
+  c.strokeStyle = 'rgba(0,0,0,.2)'; c.lineWidth = 2; c.stroke(); c.fillStyle = 'rgba(255,255,255,.65)'; c.beginPath(); c.ellipse(x - r * 0.35, y - r * 0.45, r * 0.3, r * 0.15, -0.6, 0, TAU); c.fill();
+  { const k = typeof seaKey === 'function' && seaKey(); if (k === 'noel' || k === 'nouvelan' || k === 'hiver') { /* boule de sapin : attache dorée */ c.fillStyle = '#e8c04a'; rr(c, x - r * 0.22, y - r * 1.08, r * 0.44, r * 0.2, r * 0.05); c.fill(); c.strokeStyle = '#e8c04a'; c.lineWidth = Math.max(1.5, r * 0.07); c.beginPath(); c.arc(x, y - r * 1.16, r * 0.1, 0, TAU); c.stroke(); c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = r * 0.08; c.beginPath(); c.arc(x, y, r * 0.62, 0.3, 1.2); c.stroke(); } else if (k === 'halloween') { c.fillStyle = '#2a1640'; c.beginPath(); c.ellipse(x - r * 0.3, y, r * 0.12, r * 0.18, 0, 0, TAU); c.ellipse(x + r * 0.3, y, r * 0.12, r * 0.18, 0, 0, TAU); c.fill(); } }
+  c.restore();
 }
 defGame({
   id: 'bulles', name: 'Bubble Shooter', icon: '🔵', cat: 'adresse', min: 1, max: 4, target: 1, input: 'raw', layout: 'full', noCorners: true, fixedView: true,
@@ -12784,6 +12827,30 @@ STYLES.m_noel = function (a, s, t, P, B, ch, bar) { const k = P.key, bus = AU.mu
   if (s % 8 === 4) INS.block(a, t, 0.18, bus, 900);
   if (s === 0 && bar % 4 === 0) ch.forEach((n) => INS.pad(a, mtof(k + n), t, B * 30, 0.025, bus));
 };
+/* ---------- Chants de Noël traditionnels (domaine public) pour la musique des jeux en décembre ---------- */
+function carolMap(mel) { const m = {}; let pos = 0; for (const [n, d] of mel) { m[pos] = [n, d]; pos += d; } m.len = pos; return m; }
+const CAROLS = {
+  /* « Douce nuit » (Gruber, 1818), en 6/8 : 12 doubles-croches par mesure */
+  nuit: { key: 60, bpm: 88, bar: 12, mel: carolMap([[7, 3], [9, 1], [7, 2], [4, 6], [7, 3], [9, 1], [7, 2], [4, 6], [14, 4], [14, 2], [11, 6], [12, 4], [12, 2], [7, 6], [9, 4], [9, 2], [12, 3], [11, 1], [9, 2], [7, 3], [9, 1], [7, 2], [4, 6], [9, 4], [9, 2], [12, 3], [11, 1], [9, 2], [7, 3], [9, 1], [7, 2], [4, 6], [14, 4], [14, 2], [17, 3], [14, 1], [11, 2], [12, 6], [16, 6], [12, 3], [7, 1], [4, 2], [7, 3], [5, 1], [2, 2], [0, 12]]),
+    ch: [[0, 4, 7], [0, 4, 7], [7, 11, 14], [0, 4, 7], [5, 9, 12], [0, 4, 7], [5, 9, 12], [0, 4, 7], [7, 11, 14], [0, 4, 7], [0, 4, 7], [0, 4, 7]] },
+  /* « Deck the Halls » (air gallois traditionnel) */
+  halls: { key: 60, bpm: 132, bar: 16, mel: carolMap([[7, 6], [5, 2], [4, 4], [2, 4], [0, 4], [2, 4], [4, 4], [0, 4], [2, 2], [4, 2], [5, 2], [2, 2], [4, 6], [2, 2], [0, 4], [-1, 4], [0, 8], [7, 6], [5, 2], [4, 4], [2, 4], [0, 4], [2, 4], [4, 4], [0, 4], [2, 2], [4, 2], [5, 2], [2, 2], [4, 6], [2, 2], [0, 4], [-1, 4], [0, 8]]),
+    ch: [[0, 4, 7], [0, 4, 7], [7, 11, 14], [0, 4, 7], [0, 4, 7], [0, 4, 7], [7, 11, 14], [0, 4, 7]] },
+  jingle: { key: 60, bpm: 118, bar: 16, mel: JB_MEL, ch: PROG.m_noel.ch },
+};
+/* même chant, habillé différemment selon la catégorie du jeu */
+const CAROL_FOR = { sports: ['halls', 'brass'], modernes: ['jingle', 'marimba'], duel: ['halls', 'pluck'], billes: ['nuit', 'bell'], reflexes: ['jingle', 'chip'], agilite: ['jingle', 'marimba'], arcade: ['jingle', 'chip'], retro: ['jingle', 'chip'], sport: ['halls', 'brass'], physique: ['halls', 'marimba'], adresse: ['halls', 'pluck'], cartes: ['nuit', 'epiano'], strategie: ['nuit', 'bell'], plateau: ['nuit', 'epiano'], fete: ['jingle', 'bell'] };
+for (const [id, C] of Object.entries(CAROLS)) for (const lead of ['chip', 'marimba', 'brass', 'pluck', 'epiano', 'bell']) {
+  const name = 'c_' + id + '_' + lead; PROG[name] = { key: C.key, bpm: C.bpm, ch: [[0]], swing: id === 'nuit' ? 0 : 0.1 };
+  STYLES[name] = function (a, s, t, P, B, ch0, bar) { const k = C.key, bus = AU.mus, g = bar * 16 + s, pos = g % C.mel.len, nt = C.mel[pos], cb = Math.floor(pos / C.bar), ch = C.ch[cb % C.ch.length], inBar = pos % C.bar;
+    if (nt) { const d = B * nt[1]; if (lead === 'chip') INS.chip(a, mtof(k + 12 + nt[0]), t, d * 0.9, 0.07, bus); else if (lead === 'marimba') INS.marimba(a, mtof(k + 12 + nt[0]), t, Math.min(0.6, d), 0.14, bus); else if (lead === 'brass') INS.brass(a, mtof(k + nt[0]), t, d * 0.9, 0.06, bus); else if (lead === 'pluck') INS.pluck(a, mtof(k + nt[0]), t, Math.min(1, d * 1.2), 0.18, bus); else if (lead === 'epiano') INS.epiano(a, mtof(k + nt[0]), t, d, 0.08, bus); else INS.bell(a, mtof(k + 12 + nt[0]), t, Math.min(1.8, d * 1.3), 0.07, bus); }
+    if (inBar === 0) INS.bass(a, mtof(k - 24 + ch[0]), t, B * (C.bar - 1), 0.18, bus); else if (id !== 'nuit' && inBar === C.bar / 2) INS.bass(a, mtof(k - 24 + ch[0] + 7), t, B * (C.bar / 2 - 1), 0.14, bus);
+    if (id === 'nuit') { if (inBar % 2 === 0) INS.pluck(a, mtof(k + ch[(inBar / 2) % ch.length]), t, 0.5, 0.06, bus); if (inBar === 0 && cb % 2 === 0) ch.forEach((n) => INS.pad(a, mtof(k + n), t, B * 24, 0.02, bus)); }
+    else { if (inBar % 4 === 2) ch.forEach((n, i) => INS.pluck(a, mtof(k + n), t + i * 0.01, 0.35, 0.06, bus)); if (inBar % 8 === 0) INS.kick(a, t, 0.4, bus); if (inBar % 8 === 4) INS.snare(a, t, 0.25, bus); if (inBar % 2 === 0) INS.shaker(a, t, 0.5, bus); }
+  };
+}
+/* musique d'un jeu selon la saison (chants de Noël en décembre, ambiance lugubre à Halloween) */
+function seaMusic(style, g) { const k = typeof AU !== 'undefined' && AU.sea; if (!k || !g || style === 'none') return style; if (k === 'noel') { const [c, l] = CAROL_FOR[g.cat] || ['jingle', 'bell']; return 'c_' + c + '_' + l; } if (k === 'halloween') return 'fp_halloween'; return style; }
 /* musique du menu selon le thème de saison */
 function menuStyle() { const id = typeof seasonId === 'function' ? seasonId() : null; return id === 'noel' || id === 'nouvelan' ? 'm_noel' : id === 'halloween' ? 'fp_halloween' : 'menu'; }
 function musicPlay(style) {
@@ -12800,7 +12867,7 @@ function musicPlay(style) {
       const sw = AU.step % 2 ? B * P.swing : 0;
       AU.inMus = true; try { gen(a, AU.step, AU.next + sw, P, B, P.ch[AU.bar % P.ch.length], AU.bar); } catch (e) {}
       /* ambiance de saison dans la musique des jeux : grelots discrets en hiver et à Noël */
-      try { if (style !== 'm_noel' && AU.sea && (AU.sea === 'noel' || AU.sea === 'nouvelan' || AU.sea === 'hiver')) { if (AU.step % 4 === 2) INS.shaker(a, AU.next + sw, 0.35, AU.mus); if (AU.step === 0 && AU.bar % 2 === 0) INS.bell(a, mtof(91 + [0, 4, 7, 12][AU.bar % 4]), AU.next, 0.8, 0.025, AU.mus); } } catch (e) {}
+      try { if (style !== 'm_noel' && style.slice(0, 2) !== 'c_' && AU.sea && (AU.sea === 'noel' || AU.sea === 'nouvelan' || AU.sea === 'hiver')) { if (AU.step % 4 === 2) INS.shaker(a, AU.next + sw, 0.35, AU.mus); if (AU.step === 0 && AU.bar % 2 === 0) INS.bell(a, mtof(91 + [0, 4, 7, 12][AU.bar % 4]), AU.next, 0.8, 0.025, AU.mus); } } catch (e) {}
       AU.inMus = false;
       AU.next += B; AU.step++; if (AU.step >= 16) { AU.step = 0; AU.bar++; }
     }
@@ -12808,7 +12875,7 @@ function musicPlay(style) {
 }
 function musicStop() { if (AU.timer) clearInterval(AU.timer); AU.timer = null; AU.style = null; }
 const CAT_MUSIC = { plateau: 'calm', adresse: 'western', physique: 'arcade', reflexes: 'tension', agilite: 'arcade', sports: 'sport', strategie: 'calm', cartes: 'calm', modernes: 'arcade', duel: 'quirky', billes: 'dreamy' };
-function musicFor(g) { return g.music || CAT_MUSIC[g.cat] || 'arcade'; }
+function musicFor(g) { return seaMusic(g.music || CAT_MUSIC[g.cat] || 'arcade', g); }
 
 /* ---------- Bruitages ---------- */
 function S(fn) { return () => { const a = auInit(); if (!a || !SOUND) return; try { fn(a, a.currentTime + 0.005); } catch (e) {} }; }
@@ -13211,6 +13278,34 @@ function seasonTick(now) {
   SEAFX.p = SEAFX.p.filter((q) => q.y > -60 && q.y < H + 60 && q.x > -60 && q.x < W + 60);
 }
 
+/* ===== Défi du jour / Calendrier de l'Avent ===== */
+function dKey(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function chalGame(key) { /* jeu du défi, tiré au hasard mais toujours le même pour une date donnée (jouable seul contre des robots) */
+  let h = 7; for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) >>> 0; const ok = GAMES.filter((g) => !g.link && humanRange(g)[0] <= 1).sort((a, b) => (a.id < b.id ? -1 : 1)); return ok.length ? ok[h % ok.length] : GAMES[0];
+}
+function adventOn(d) { d = d || new Date(); return d.getMonth() === 11 && d.getDate() <= 24 && seasonId() === 'noel'; }
+function chalDone(key) { return !!(DB.chal && DB.chal[key]); }
+function chalStrip() {
+  const now = new Date(), today = dKey(now);
+  if (adventOn(now)) { const y = now.getFullYear(), done = [...Array(24)].filter((_, i) => chalDone(y + '-12-' + String(i + 1).padStart(2, '0'))).length;
+    const doors = [...Array(24)].map((_, i) => { const d = i + 1, key = y + '-12-' + String(d).padStart(2, '0'), g = chalGame(key), st = d > now.getDate() ? 'lock' : chalDone(key) ? 'done' : d === now.getDate() ? 'today' : 'open';
+      return `<button class="door ${st}" data-door="${key}" ${st === 'lock' ? 'disabled' : ''}><b>${d}</b><span>${st === 'lock' ? '🎁' : st === 'done' ? '⭐' : g.icon}</span></button>`; }).join('');
+    return `<section class="advent"><h2>🗓️ Calendrier de l’Avent <small>⭐ ${done}/24${done === 24 ? ' · 🎄 Lutin d’or !' : ''}</small></h2><div class="doors">${doors}</div></section>`; }
+  const g = chalGame(today), ok = chalDone(today);
+  return `<section class="advent"><h2>🎯 Défi du jour <small>${DB.chalStreak ? '🔥 ' + DB.chalStreak + ' jour' + (DB.chalStreak > 1 ? 's' : '') + ' de suite' : ''}</small></h2><button class="daily ${ok ? 'done' : ''}" data-door="${today}"><span>${g.icon}</span><div><b>${ok ? 'Défi réussi ! ⭐' : 'Gagne une manche à ' + g.name}</b><small>${ok ? 'Reviens demain pour un nouveau défi' : 'Un nouveau jeu chaque jour'}</small></div></button></section>`;
+}
+function openChal(key) {
+  const g = chalGame(key), ok = chalDone(key), d = +key.slice(8), adv = key.slice(5, 7) === '12' && d <= 24;
+  const s = sheet(`<div class="res"><div class="trophy">${ok ? '⭐' : g.icon}</div><h2>${adv ? 'Jour ' + d + ' de l’Avent' : 'Défi du jour'}</h2><p class="how">${ok ? 'Bravo, ce défi est déjà réussi !' : 'Gagne une manche à <b>' + g.name + '</b> (contre des robots ou entre amis) pour gagner une étoile.'}</p><div class="btns"><button class="go" id="go">${ok ? 'Rejouer' : 'Relever le défi'} ${g.icon}</button><button class="ghost" id="no">Plus tard</button></div></div>`);
+  $('#go', s).onclick = () => { closeSheet(); DB.chalCur = key; saveDB(); openGame(g.id); }; $('#no', s).onclick = closeSheet;
+}
+function chalWin(gid) { /* appelé quand un joueur humain gagne une manche */
+  const keys = [DB.chalCur, dKey(new Date())].filter(Boolean); for (const key of keys) { if (chalDone(key) || chalGame(key).id !== gid) continue;
+    DB.chal = DB.chal || {}; DB.chal[key] = 1; const today = dKey(new Date()); if (key === today) { const y = new Date(); y.setDate(y.getDate() - 1); DB.chalStreak = chalDone(dKey(y)) ? (DB.chalStreak || 0) + 1 : 1; } saveDB();
+    const adv = key.slice(5, 7) === '12' && +key.slice(8) <= 24, n = adv ? Object.keys(DB.chal).filter((k) => k.slice(0, 8) === key.slice(0, 8) && +k.slice(8) <= 24).length : 0;
+    chalToast(adv ? '🎄 Défi de l’Avent réussi ! ⭐ ' + n + '/24' : '🎯 Défi du jour réussi ! ⭐'); fx('big'); break; }
+}
+function chalToast(txt) { let t = document.getElementById('ctoast'); if (!t) { t = document.createElement('div'); t.id = 'ctoast'; document.body.appendChild(t); } t.textContent = txt; t.className = 'on'; clearTimeout(t._h); t._h = setTimeout(() => (t.className = ''), 3200); }
 let HUB_FOCUS = null; /* jeu à recentrer quand on revient au menu */
 function hubFocus() { const id = HUB_FOCUS; if (!id || E.running) return; const el = document.querySelector('#hub .card[data-g="' + id + '"]'); if (!el) return; HUB_FOCUS = null;
   const go = () => { try { el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }); } catch (e) { el.scrollIntoView(); } };
@@ -13244,11 +13339,13 @@ function renderHub() {
       <button class="qb" data-q="players" style="--a:#ffc53d;--b:#d07a12"><span>👤</span><b>Joueurs</b><small>Profils & étoiles</small></button>
     </div>
     <div class="nbrow"><span>Ici, nous sommes</span>${[1, 2, 3, 4].map((n) => `<button data-nb="${n}" class="${nb === n ? 'on' : ''}">${n}</button>`).join('')}</div>
+    ${chalStrip()}
     ${podiumStrip()}
     ${rows}
     <footer>${SEA ? SEA.foot + '<br>' : ''}Astuce : posez la tablette à plat, chacun prend un coin 🙂</footer>`;
   seasonApply();
   setTimeout(hubFocus, 0);
+  hub.querySelectorAll('[data-door]').forEach((b) => (b.onclick = () => openChal(b.dataset.door)));
   hub.querySelectorAll('.card[data-g]').forEach((b) => (b.onclick = () => {
     const g = GMAP[b.dataset.g];
     if (b.classList.contains('off')) {
