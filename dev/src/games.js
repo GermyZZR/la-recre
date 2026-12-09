@@ -27,6 +27,27 @@ function seaHat(c, e, size, force) {
 }
 const SEA_MAP = { noel: { '🍉': '🎁', '🍎': '🍭', '🍍': '🍬', '🥝': '🧁', '🍋': '⭐', '🍑': '🍪', '🥭': '🔔', '🍐': '🎄' }, halloween: { '🍉': '🎃', '🍎': '🍬', '🍑': '🍭', '🍋': '🦴' }, paques: { '🍉': '🥚', '🍋': '🐣' }, valentin: { '🍎': '💝', '🍑': '🍫' } };
 function seaE(e) { const k = seaKey(), m = k && SEA_MAP[k]; return (m && m[e]) || e; }
+/* Thème de saison générique pour les nouveaux jeux : fond, bouchons, décor, neige, guirlande (purement visuel) */
+const SEA_GAME = {
+  noel: { bg: ['#8a1a2e', '#10261a'], cork: '🎀', deco: '🎄', snow: 1, garland: ['#ff3b4a', '#ffd84a', '#4cd964', '#4aa8ff'] },
+  nouvelan: { bg: ['#241a5a', '#06040f'], cork: '✨', deco: '🎆', garland: ['#ffd84a', '#ffffff', '#b06bff'] },
+  hiver: { bg: ['#2e5784', '#0d1b30'], cork: '❄️', deco: '⛄', snow: 1 },
+  valentin: { bg: ['#8a1a52', '#2a0618'], cork: '💖', deco: '💘', garland: ['#ff5c8a', '#ffd0e0', '#ff2d55'] },
+  carnaval: { bg: ['#6a1a8a', '#150a2a'], cork: '🎭', deco: '🎊', garland: ['#ffd84a', '#4cd964', '#ff3b4a', '#4aa8ff'] },
+  paques: { bg: ['#5fb08f', '#1f4f40'], cork: '🐣', deco: '🥚' },
+  printemps: { bg: ['#4f9e62', '#173d22'], cork: '🌸', deco: '🌷' },
+  musique: { bg: ['#3a1a7a', '#0c0620'], cork: '🎵', deco: '🎸', garland: ['#ff3b4a', '#ffd84a', '#4aa8ff'] },
+  ete: { bg: ['#ff9a5a', '#1f5f9e'], cork: '☀️', deco: '🏖️' },
+  quatorze: { bg: ['#1a2a6a', '#080d26'], cork: '🎆', deco: '🇫🇷', garland: ['#2a5bff', '#ffffff', '#ff3b4a'] },
+  automne: { bg: ['#8a4a1c', '#24120a'], cork: '🍂', deco: '🍁' },
+  halloween: { bg: ['#3a1452', '#0b0510'], cork: '🎃', deco: '🦇', garland: ['#ff8a1c', '#b06bff', '#7ed957'] },
+};
+function seaTheme() { const k = seaKey(); return k && SEA_GAME[k] ? Object.assign({ k }, SEA_GAME[k]) : null; }
+function seaGarland(c, x0, x1, y, T, cols, sag) { sag = sag || 26; const n = Math.max(6, Math.round((x1 - x0) / 38)), seg = 4, Y = (x) => y + Math.abs(Math.sin(((x - x0) / (x1 - x0)) * Math.PI * seg)) * sag;
+  c.save(); c.strokeStyle = 'rgba(20,50,25,.9)'; c.lineWidth = 4; c.beginPath(); for (let x = x0; x <= x1; x += 8) x === x0 ? c.moveTo(x, Y(x)) : c.lineTo(x, Y(x)); c.stroke();
+  for (let i = 0; i <= n; i++) { const x = x0 + (i * (x1 - x0)) / n, yy = Y(x) + 8, on = (Math.floor(T * 3) + i) % 3 !== 0; c.fillStyle = cols[i % cols.length]; c.globalAlpha = on ? 1 : 0.35; c.beginPath(); c.ellipse(x, yy, 6, 9, 0, 0, TAU); c.fill(); if (on) { c.globalAlpha = 0.25; c.beginPath(); c.arc(x, yy, 16, 0, TAU); c.fill(); } }
+  c.restore(); }
+function seaSnowCap(c, x, y, w, h) { h = h || 14; c.save(); c.fillStyle = 'rgba(255,255,255,.95)'; c.beginPath(); c.moveTo(x - w / 2 - 4, y + 2); for (let i = 0; i <= 8; i++) { const xx = x - w / 2 + (i * w) / 8; c.lineTo(xx, y - h * (0.6 + 0.4 * Math.sin(i * 2.3 + x))); } c.lineTo(x + w / 2 + 4, y + 2); c.quadraticCurveTo(x, y + h * 0.6, x - w / 2 - 4, y + 2); c.fill(); c.restore(); }
 function emoji(c, e, x, y, size, rot) {
   c.save(); c.translate(x, y); c.rotate(rot === undefined ? -E.V.rot : rot);
   c.font = `${size}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle';
