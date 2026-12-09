@@ -135,7 +135,7 @@ function lockOrient(g) {
     E.ownFs = true; document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(go, go);
   } else go();
 }
-function stopEngine() { PERF.t = 0; PERF.acc = 0; PERF.n = 0; if (window._recreReload) { setTimeout(() => location.reload(), 50); } try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {} try { if (E.ownFs && document.fullscreenElement) document.exitFullscreen(); } catch (e) {} E.ownFs = false; E.running = false; document.body.classList.remove('playing'); try { AU.duck = 1; musicPlay('menu'); auVolumes(); } catch (e) {} }
+function stopEngine() { PERF.t = 0; PERF.acc = 0; PERF.n = 0; if (window._recreReload) { setTimeout(() => location.reload(), 50); } try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {} try { if (E.ownFs && document.fullscreenElement) document.exitFullscreen(); } catch (e) {} E.ownFs = false; E.running = false; document.body.classList.remove('playing'); try { AU.duck = 1; musicPlay(menuStyle()); auVolumes(); } catch (e) {} }
 
 function tick(dt) {
   const st = E.st, g = E.g;
@@ -297,6 +297,7 @@ function render() {
   c.save(); if (E.OY) c.translate(0, E.OY); E.inDraw = true;
   try { g.draw(c, st, E.view); } catch (e) { console.error(e); }
   E.inDraw = false; c.restore();
+  if (typeof seasonGameFx === 'function') try { seasonGameFx(c, BW, BH); } catch (e) {}
   // surcouches
   if (st.phase === 'count') {
     const n = 3 - Math.floor(st.pt / 0.7);

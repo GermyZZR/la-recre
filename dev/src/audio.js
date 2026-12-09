@@ -215,6 +215,20 @@ Object.assign(STYLES, {
     if (s % 4 === 0) INS.bell(a, mtof(fpMel(P, bar, s, 24)), t, 1.6, 0.05, bus);
     if (s === 10 && bar % 4 === 3) INS.whistle(a, mtof(k + 36), t, 1, 0.06, bus); },
 });
+/* ---------- Musique de Noël du menu : « Jingle Bells » (mélodie du domaine public, 1857) ---------- */
+const JB_MEL = (() => { const A = [[4, 4], [4, 4], [4, 8], [4, 4], [4, 4], [4, 8], [4, 4], [7, 4], [0, 6], [2, 2], [4, 16], [5, 4], [5, 4], [5, 6], [5, 2], [5, 4], [4, 4], [4, 4], [4, 2], [4, 2]],
+  B1 = [[4, 4], [2, 4], [2, 4], [4, 4], [2, 8], [7, 8]], B2 = [[7, 4], [7, 4], [5, 4], [2, 4], [0, 16]], m = {}; let pos = 0; for (const [n, d] of A.concat(B1, A, B2)) { m[pos] = [n, d]; pos += d; } m.len = pos; return m; })();
+PROG.m_noel = { key: 60, bpm: 112, ch: [[0, 4, 7], [0, 4, 7], [0, 4, 7], [0, 4, 7], [5, 9, 12], [0, 4, 7], [2, 6, 9, 12], [7, 11, 14], [0, 4, 7], [0, 4, 7], [0, 4, 7], [0, 4, 7], [5, 9, 12], [0, 4, 7], [7, 11, 14, 17], [0, 4, 7]], swing: 0.12 };
+STYLES.m_noel = function (a, s, t, P, B, ch, bar) { const k = P.key, bus = AU.mus, pos = ((bar % 16) * 16 + s) % JB_MEL.len, nt = JB_MEL[pos];
+  if (nt) { INS.bell(a, mtof(k + 12 + nt[0]), t, Math.min(1.6, B * nt[1] * 1.2), 0.09, bus); INS.epiano(a, mtof(k + nt[0]), t, B * nt[1] * 0.9, 0.06, bus); }
+  if (s % 4 === 0) INS.bass(a, mtof(k - 24 + ch[0] + (s % 8 ? 7 : 0)), t, B * 3, 0.2, bus);
+  if (s % 4 === 2) ch.forEach((n, i) => INS.pluck(a, mtof(k + n), t + i * 0.012, 0.4, 0.08, bus));
+  if (s % 2 === 0) INS.shaker(a, t, s % 4 ? 0.45 : 0.8, bus); /* grelots */
+  if (s % 8 === 4) INS.block(a, t, 0.18, bus, 900);
+  if (s === 0 && bar % 4 === 0) ch.forEach((n) => INS.pad(a, mtof(k + n), t, B * 30, 0.025, bus));
+};
+/* musique du menu selon le thème de saison */
+function menuStyle() { const id = typeof seasonId === 'function' ? seasonId() : null; return id === 'noel' || id === 'nouvelan' ? 'm_noel' : id === 'halloween' ? 'fp_halloween' : 'menu'; }
 function musicPlay(style) {
   if (style === 'none') { musicStop(); AU.style = 'none'; return; } // le jeu joue sa propre musique
   if (!auInit()) { AU.want = style; return; }
@@ -227,7 +241,10 @@ function musicPlay(style) {
     if (AU.next < a.currentTime) AU.next = a.currentTime + 0.05; /* après un gros ralentissement : on repart sans rattraper (sinon une rafale de notes) */
     while (AU.next < a.currentTime + (AU.lite ? 0.7 : 0.3)) {
       const sw = AU.step % 2 ? B * P.swing : 0;
-      AU.inMus = true; try { gen(a, AU.step, AU.next + sw, P, B, P.ch[AU.bar % P.ch.length], AU.bar); } catch (e) {} AU.inMus = false;
+      AU.inMus = true; try { gen(a, AU.step, AU.next + sw, P, B, P.ch[AU.bar % P.ch.length], AU.bar); } catch (e) {}
+      /* ambiance de saison dans la musique des jeux : grelots discrets en hiver et à Noël */
+      try { if (style !== 'm_noel' && AU.sea && (AU.sea === 'noel' || AU.sea === 'nouvelan' || AU.sea === 'hiver')) { if (AU.step % 4 === 2) INS.shaker(a, AU.next + sw, 0.35, AU.mus); if (AU.step === 0 && AU.bar % 2 === 0) INS.bell(a, mtof(91 + [0, 4, 7, 12][AU.bar % 4]), AU.next, 0.8, 0.025, AU.mus); } } catch (e) {}
+      AU.inMus = false;
       AU.next += B; AU.step++; if (AU.step >= 16) { AU.step = 0; AU.bar++; }
     }
   }, AU.lite ? 120 : 60);

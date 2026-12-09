@@ -33,12 +33,104 @@ let CUR = null; // match courant {gid, players, party}
 let PARTY = null;
 
 /* ---------- Accueil ---------- */
+/* ===== Thèmes du menu selon la saison et les fêtes ===== */
+function easterDate(y) { const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), mo = Math.floor((h + l - 7 * m + 114) / 31), da = ((h + l - 7 * m + 114) % 31) + 1; return new Date(y, mo - 1, da); }
+const SEASONS = {
+  noel: { n: 'Noël', e: '🎄', bg: 'radial-gradient(900px 520px at 15% -8%,#6b1020 0,transparent 60%),radial-gradient(800px 500px at 105% 8%,#0f4a2e 0,transparent 55%),#0a1024', acc: '#ff4d5e', t: ['#ffffff', '#ffb3b3'], h2: '#ffe3e3', fx: 'snow', deco: '🎅', garland: 1, foot: 'Joyeux Noël de toute l’équipe de La Récré ! 🎅🎁' },
+  nouvelan: { n: 'Nouvel an', e: '🎆', bg: 'radial-gradient(900px 520px at 20% -10%,#3a1a6b 0,transparent 60%),radial-gradient(800px 500px at 100% 10%,#5a4310 0,transparent 55%),#0a0a1e', acc: '#ffd84a', t: ['#fff6cc', '#ffcc33'], h2: '#fff1c2', fx: 'fireworks', deco: '🥂', foot: 'Bonne année à tous les joueurs ! 🥳' },
+  hiver: { n: 'Hiver', e: '⛄', bg: 'radial-gradient(900px 520px at 10% -10%,#1d3f6e 0,transparent 60%),radial-gradient(800px 500px at 110% 10%,#2a5a7a 0,transparent 55%),#0b1526', acc: '#8fd8ff', t: ['#ffffff', '#bfe9ff'], h2: '#dff4ff', fx: 'snow', deco: '⛄', foot: 'Bien au chaud, on joue ! ☕' },
+  valentin: { n: 'Saint-Valentin', e: '💘', bg: 'radial-gradient(900px 520px at 10% -10%,#6b1040 0,transparent 60%),radial-gradient(800px 500px at 110% 10%,#4a1a5a 0,transparent 55%),#1a0a1a', acc: '#ff6fa8', t: ['#ffffff', '#ffb3d1'], h2: '#ffe0ee', fx: 'hearts', deco: '💝', foot: 'On joue en amoureux ? 💕' },
+  carnaval: { n: 'Carnaval', e: '🎭', bg: 'radial-gradient(900px 520px at 10% -10%,#5a1a6b 0,transparent 60%),radial-gradient(800px 500px at 110% 10%,#1a5a5a 0,transparent 55%),#12102a', acc: '#ffcf33', t: ['#fff', '#ffd84a'], h2: '#fff3c4', fx: 'confetti', deco: '🎉', foot: 'Déguisements et crêpes de rigueur ! 🥞' },
+  paques: { n: 'Pâques', e: '🐣', bg: 'radial-gradient(900px 520px at 10% -10%,#3f6b2a 0,transparent 60%),radial-gradient(800px 500px at 110% 10%,#6b5a1a 0,transparent 55%),#13201a', acc: '#ffe066', t: ['#fff', '#ffe9a8'], h2: '#fff6d8', fx: 'eggs', deco: '🐰', foot: 'La chasse aux œufs est ouverte ! 🥚' },
+  printemps: { n: 'Printemps', e: '🌸', bg: 'radial-gradient(900px 520px at 10% -10%,#2a6b4a 0,transparent 60%),radial-gradient(800px 500px at 110% 10%,#6b2a5a 0,transparent 55%),#101e1c', acc: '#ff9ccf', t: ['#ffffff', '#ffc9e4'], h2: '#ffe8f4', fx: 'petals', deco: '🌷', foot: 'Le printemps est là, on sort jouer ! 🐝' },
+  musique: { n: 'Fête de la musique', e: '🎵', bg: 'radial-gradient(900px 520px at 10% -10%,#1a3a6b 0,transparent 60%),radial-gradient(800px 500px at 110% 10%,#6b1a5a 0,transparent 55%),#0e0e22', acc: '#7df9ff', t: ['#ffffff', '#a8f7ff'], h2: '#e0fdff', fx: 'notes', deco: '🎸', foot: 'Monte le son ! 🎶' },
+  ete: { n: 'Été', e: '☀️', bg: 'radial-gradient(900px 520px at 10% -10%,#a3561a 0,transparent 60%),radial-gradient(800px 500px at 110% 10%,#1a6b8a 0,transparent 55%),#0e1a2a', acc: '#ffcf33', t: ['#fff8d6', '#ffb347'], h2: '#fff0c8', fx: 'sun', deco: '🏖️', foot: 'Vive les vacances ! 🍉' },
+  quatorze: { n: '14 juillet', e: '🎇', bg: 'radial-gradient(900px 520px at 10% -10%,#16307a 0,transparent 60%),radial-gradient(800px 500px at 110% 10%,#7a1622 0,transparent 55%),#0b0f22', acc: '#ff4d5e', t: ['#ffffff', '#9ec5ff'], h2: '#ffffff', fx: 'fireworks', deco: '🇫🇷', foot: 'Bonne fête nationale ! 🎆' },
+  automne: { n: 'Automne', e: '🍂', bg: 'radial-gradient(900px 520px at 10% -10%,#6b3a12 0,transparent 60%),radial-gradient(800px 500px at 110% 10%,#5a1a12 0,transparent 55%),#1a120c', acc: '#ff9a3c', t: ['#fff1dd', '#ffb366'], h2: '#ffe6cc', fx: 'leaves', deco: '🍄', foot: 'Un chocolat chaud et une partie ? ☕' },
+  halloween: { n: 'Halloween', e: '🎃', bg: 'radial-gradient(900px 520px at 10% -10%,#5a2a0a 0,transparent 60%),radial-gradient(800px 500px at 110% 10%,#3a0a5a 0,transparent 55%),#0c0814', acc: '#ff8a1c', t: ['#ffe0b3', '#ff8a1c'], h2: '#ffd9b3', fx: 'bats', deco: '👻', foot: 'Des bonbons ou un sort ? 🍬' },
+};
+function seasonAuto(d) {
+  d = d || new Date(); const m = d.getMonth() + 1, day = d.getDate(), y = d.getFullYear(), md = m * 100 + day, ea = easterDate(y), dd = (a) => Math.round((d - a) / 864e5);
+  if (md >= 1201 && md <= 1226) return 'noel'; if (md >= 1227 || md <= 106) return 'nouvelan';
+  const e = dd(ea); if (e >= -7 && e <= 1) return 'paques'; const mg = dd(new Date(ea.getFullYear(), ea.getMonth(), ea.getDate() - 47)); if (mg >= -4 && mg <= 1) return 'carnaval';
+  if (md >= 208 && md <= 214) return 'valentin'; if (md === 621) return 'musique'; if (md >= 710 && md <= 714) return 'quatorze'; if (md >= 1020 && md <= 1101) return 'halloween';
+  if (md < 320) return 'hiver'; if (md < 621) return 'printemps'; if (md < 923) return 'ete'; if (md < 1221) return 'automne'; return 'hiver';
+}
+function seasonId() { const s = (typeof DB !== 'undefined' && DB.season) || 'auto'; return s === 'auto' ? seasonAuto() : s === 'none' ? null : SEASONS[s] ? s : seasonAuto(); }
+function seasonBanner(id) {
+  const now = new Date(), y = now.getFullYear(), days = (mo, da, yy) => Math.ceil((new Date(yy || y, mo - 1, da) - new Date(y, now.getMonth(), now.getDate())) / 864e5);
+  if (id === 'noel') { const n = days(12, 25); return n > 1 ? `🎄 Noël dans <b>${n} jours</b> !` : n === 1 ? '🎄 C’est le réveillon ce soir !' : n === 0 ? '🎁 Joyeux Noël !' : '🎄 Joyeuses fêtes !'; }
+  if (id === 'nouvelan') { const ny = now.getMonth() === 11 ? y + 1 : y, n = now.getMonth() === 11 ? days(1, 1, y + 1) : 0; return n > 0 ? `🎆 Plus que <b>${n} jour${n > 1 ? 's' : ''}</b> avant ${ny} !` : `🥳 Bonne année <b>${ny}</b> !`; }
+  if (id === 'valentin') { const n = days(2, 14); return n > 0 ? `💘 Saint-Valentin dans <b>${n} jour${n > 1 ? 's' : ''}</b>` : '💘 Joyeuse Saint-Valentin !'; }
+  if (id === 'halloween') { const n = days(10, 31); return n > 0 ? `🎃 Halloween dans <b>${n} jour${n > 1 ? 's' : ''}</b>… 👻` : '🎃 Joyeux Halloween !'; }
+  if (id === 'paques') return '🐣 Joyeuses Pâques !'; if (id === 'carnaval') return '🎭 C’est carnaval !'; if (id === 'quatorze') return '🎇 Bon 14 juillet !'; if (id === 'musique') return '🎵 Bonne fête de la musique !';
+  return SEASONS[id].e + ' Thème ' + SEASONS[id].n.toLowerCase();
+}
+function seasonApply() {
+  const id = seasonId(), S = id && SEASONS[id]; let st = document.getElementById('season-css'); if (!st) { st = document.createElement('style'); st.id = 'season-css'; document.head.appendChild(st); }
+  document.body.dataset.season = id || ''; if (typeof AU !== 'undefined') AU.sea = DB.seaGames === false ? null : id;
+  st.textContent = !S ? '' : `body{background:${S.bg};background-attachment:fixed}:root{--acc:${S.acc}}
+.logo h1{background:linear-gradient(90deg,${S.t[0]},${S.t[1]});-webkit-background-clip:text;background-clip:text;color:transparent}
+section h2{color:${S.h2}}.nbrow button.on{background:${S.acc};box-shadow:0 0 0 4px ${S.acc}44}
+.card{box-shadow:0 10px 24px #0006,0 0 0 2px ${S.acc}22 inset}`;
+  seasonFx(S ? S.fx : null);
+}
+/* particules du menu (neige, feuilles, cœurs…) : un canevas derrière le menu, coupé pendant les jeux et sur les appareils lents */
+const SEAFX = { kind: null, p: [], cv: null, raf: 0, t: 0 };
+function seasonFx(kind) {
+  SEAFX.kind = kind; SEAFX.p = [];
+  if (!SEAFX.cv) { SEAFX.cv = document.createElement('canvas'); SEAFX.cv.id = 'sfx'; SEAFX.cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0'; document.body.insertBefore(SEAFX.cv, document.body.firstChild); const h = document.getElementById('hub'); if (h) { h.style.position = 'relative'; h.style.zIndex = '1'; } }
+  if (!SEAFX.raf) SEAFX.raf = requestAnimationFrame(seasonTick);
+}
+/* ambiance de saison par-dessus les jeux : très discrète (quelques flocons, pétales ou feuilles), coupée sur les appareils lents ou dans les paramètres */
+const SEAG = { p: [], t: 0 };
+function seasonGameFx(c, W, H) {
+  const id = AU.sea, S = id && SEASONS[id]; if (!S || (typeof PERF !== 'undefined' && PERF.lvl >= 1)) return;
+  const k = S.fx, N = { snow: 34, hearts: 7, confetti: 14, eggs: 5, petals: 9, notes: 6, sun: 12, leaves: 8, bats: 3, fireworks: 0 }[k] || 0; if (!N) return;
+  const now = performance.now(), dt = Math.min(0.05, (now - (SEAG.t || now)) / 1000); SEAG.t = now;
+  const EM = { hearts: ['❤️', '💕'], eggs: ['🥚', '🌼'], petals: ['🌸', '💮'], notes: ['🎵', '🎶'], leaves: ['🍂', '🍁'], bats: ['🦇'] }[k];
+  if (SEAG.k !== k) { SEAG.k = k; SEAG.p = []; }
+  while (SEAG.p.length < N) SEAG.p.push({ x: Math.random() * W, y: SEAG.p.length < N / 2 && !SEAG.on ? Math.random() * H : k === 'hearts' || k === 'notes' || k === 'sun' ? H + 20 : k === 'bats' ? H * Math.random() * 0.5 : -20, s: 0.4 + Math.random(), t: Math.random() * 9, e: EM ? EM[Math.floor(Math.random() * EM.length)] : null, c: ['#ff4d5e', '#ffd84a', '#4dd2ff', '#7ed957'][Math.floor(Math.random() * 4)] });
+  SEAG.on = 1; c.save(); c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (const q of SEAG.p) { q.t += dt; const up = k === 'hearts' || k === 'notes' || k === 'sun';
+    if (k === 'bats') { q.x += (90 + q.s * 60) * dt; q.y += Math.sin(q.t * 4) * 40 * dt; } else { q.y += (up ? -1 : 1) * (k === 'snow' ? 40 + q.s * 60 : 30 + q.s * 30) * dt; q.x += Math.sin(q.t * 1.3 + q.s * 5) * 20 * dt; }
+    if (k === 'snow') { c.fillStyle = `rgba(255,255,255,${0.25 + q.s * 0.3})`; c.beginPath(); c.arc(q.x, q.y, 2 + q.s * 3.5, 0, 6.28); c.fill(); }
+    else if (k === 'confetti') { c.fillStyle = q.c; c.globalAlpha = 0.5; c.fillRect(q.x, q.y, 9, 5); c.globalAlpha = 1; }
+    else if (k === 'sun') { c.fillStyle = `rgba(255,230,140,${0.2 + 0.2 * Math.sin(q.t * 3)})`; c.beginPath(); c.arc(q.x, q.y, 3 + q.s * 3, 0, 6.28); c.fill(); }
+    else { c.globalAlpha = 0.32; c.font = `${22 + q.s * 18}px sans-serif`; c.fillText(q.e, q.x, q.y); c.globalAlpha = 1; } }
+  c.restore(); SEAG.p = SEAG.p.filter((q) => q.y > -40 && q.y < H + 40 && q.x > -60 && q.x < W + 60);
+}
+function seasonTick(now) {
+  SEAFX.raf = requestAnimationFrame(seasonTick);
+  const cv = SEAFX.cv, playing = document.body.classList.contains('playing'), lite = typeof PERF !== 'undefined' && PERF.lvl >= 1;
+  if (!cv) return; if (playing || !SEAFX.kind || document.hidden) { if (cv.width) { cv.width = 0; } return; }
+  const W = innerWidth, H = innerHeight; if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  const dt = Math.min(0.05, (now - (SEAFX.t || now)) / 1000); SEAFX.t = now; const c = cv.getContext('2d'); c.clearRect(0, 0, W, H);
+  const k = SEAFX.kind, N = lite ? 0 : { snow: 70, fireworks: 4, hearts: 16, confetti: 50, eggs: 12, petals: 22, notes: 16, sun: 22, leaves: 20, bats: 8 }[k] || 0;
+  if (!N) return;
+  const EM = { hearts: ['❤️', '💖', '💕'], eggs: ['🥚', '🐣', '🌼'], petals: ['🌸', '🌸', '💮'], notes: ['🎵', '🎶', '🎵'], leaves: ['🍂', '🍁', '🍂'], bats: ['🦇', '🦇', '🎃'] }[k];
+  while (SEAFX.p.length < N) { const up = k === 'hearts' || k === 'notes' || k === 'sun', side = k === 'bats'; SEAFX.p.push({ x: side ? -40 : Math.random() * W, y: SEAFX.p.length < N / 2 && !SEAFX.init ? Math.random() * H : up ? H + 30 : side ? 40 + Math.random() * H * 0.6 : -30, s: 0.5 + Math.random(), r: Math.random() * 6.28, e: EM ? EM[Math.floor(Math.random() * EM.length)] : null, c: ['#ff4d5e', '#ffd84a', '#4dd2ff', '#7ed957', '#ff9ccf', '#b06bff'][Math.floor(Math.random() * 6)], t: 0 }); }
+  SEAFX.init = 1;
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (const q of SEAFX.p) {
+    q.t += dt; q.r += dt * (0.5 + q.s);
+    if (k === 'snow') { q.y += (18 + q.s * 30) * dt; q.x += Math.sin(q.t * 1.3 + q.s * 5) * 12 * dt; c.fillStyle = `rgba(255,255,255,${0.35 + q.s * 0.35})`; c.beginPath(); c.arc(q.x, q.y, 1.2 + q.s * 2.4, 0, 6.28); c.fill(); }
+    else if (k === 'confetti') { q.y += (40 + q.s * 50) * dt; q.x += Math.sin(q.t * 2 + q.s * 9) * 30 * dt; c.save(); c.translate(q.x, q.y); c.rotate(q.r); c.fillStyle = q.c; c.fillRect(-4, -2, 8, 4); c.restore(); }
+    else if (k === 'sun') { q.y -= (12 + q.s * 16) * dt; q.x += Math.sin(q.t + q.s * 7) * 8 * dt; c.fillStyle = `rgba(255,230,140,${0.25 + 0.25 * Math.sin(q.t * 3 + q.s * 9)})`; c.beginPath(); c.arc(q.x, q.y, 2 + q.s * 3, 0, 6.28); c.fill(); }
+    else if (k === 'fireworks') { if (!q.b || q.t > 2.2) { q.t = 0; q.b = []; q.x = W * (0.15 + Math.random() * 0.7); q.y = H * (0.1 + Math.random() * 0.35); for (let i = 0; i < 26; i++) { const a = (i / 26) * 6.28, v = 60 + Math.random() * 70; q.b.push([Math.cos(a) * v, Math.sin(a) * v]); } }
+      const f = Math.max(0, 1 - q.t / 2.2); c.fillStyle = q.c; c.globalAlpha = f; for (const [vx, vy] of q.b) { const x = q.x + vx * q.t, y = q.y + vy * q.t + 30 * q.t * q.t; c.beginPath(); c.arc(x, y, 2.2, 0, 6.28); c.fill(); } c.globalAlpha = 1; }
+    else if (k === 'bats') { q.x += (60 + q.s * 60) * dt; q.y += Math.sin(q.t * 4 + q.s * 9) * 30 * dt; c.globalAlpha = 0.6; c.font = `${16 + q.s * 14}px sans-serif`; c.fillText(q.e, q.x, q.y); c.globalAlpha = 1; }
+    else { const up = k === 'hearts' || k === 'notes'; q.y += (up ? -1 : 1) * (22 + q.s * 26) * dt; q.x += Math.sin(q.t * 1.4 + q.s * 7) * 22 * dt; c.save(); c.translate(q.x, q.y); c.rotate(Math.sin(q.r) * 0.6); c.globalAlpha = 0.55; c.font = `${14 + q.s * 14}px sans-serif`; c.fillText(q.e, 0, 0); c.restore(); }
+  }
+  SEAFX.p = SEAFX.p.filter((q) => q.y > -60 && q.y < H + 60 && q.x > -60 && q.x < W + 60);
+}
+
 let HUB_FOCUS = null; /* jeu à recentrer quand on revient au menu */
 function hubFocus() { const id = HUB_FOCUS; if (!id || E.running) return; const el = document.querySelector('#hub .card[data-g="' + id + '"]'); if (!el) return; HUB_FOCUS = null;
   const go = () => { try { el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }); } catch (e) { el.scrollIntoView(); } };
   go(); requestAnimationFrame(() => { go(); setTimeout(go, 120); }); }
 function renderHub() {
-  const hub = $('#hub');
+  const hub = $('#hub'), SEA = seasonId() ? SEASONS[seasonId()] : null;
   const nb = DB.nb || 1;
   const card = (g) => {
     const [a, b] = humanRange(g), ok = nb >= a && nb <= b;
@@ -54,9 +146,11 @@ function renderHub() {
   }
   hub.innerHTML = `
     <header class="top">
-      <div class="logo"><span class="dots"><i></i><i></i><i></i><i></i></span><div><h1>La Récré</h1><p>${GAMES.length} mini-jeux · seul ou jusqu’à 4</p></div></div>
+      <div class="logo"><span class="dots"><i></i><i></i><i></i><i></i></span><div><h1>La Récré${SEA ? ' <span class="sdeco">' + SEA.e + '</span>' : ''}</h1><p>${GAMES.length} mini-jeux · seul ou jusqu’à 4</p></div></div>
       <div class="tbtns"><button class="icon" id="snd" aria-label="Son">${SOUND ? '🔊' : '🔇'}</button><button class="icon" id="cfg" aria-label="Paramètres">⚙️</button></div>
     </header>
+    ${SEA && SEA.garland ? '<div class="garland">' + [...Array(24)].map((_, i) => '<i style="--d:' + (i % 4) * 0.35 + 's;--c:' + ['#ff4d5e', '#ffd84a', '#4dd2ff', '#7ed957'][i % 4] + '"></i>').join('') + '</div>' : ''}
+    ${SEA ? '<div class="sban"><div>' + seasonBanner(seasonId()) + '</div><span>' + SEA.deco + '</span></div>' : ''}
     <div class="quick">
       <button class="qb" data-q="rand" style="--a:#7b5cff;--b:#4b2bb8"><span>🎲</span><b>Au hasard</b><small>Un jeu surprise</small></button>
       <button class="qb" data-q="party" style="--a:#ff6b8a;--b:#b4235a"><span>🎉</span><b>Soirée</b><small>Tournoi de plusieurs jeux</small></button>
@@ -66,7 +160,8 @@ function renderHub() {
     <div class="nbrow"><span>Ici, nous sommes</span>${[1, 2, 3, 4].map((n) => `<button data-nb="${n}" class="${nb === n ? 'on' : ''}">${n}</button>`).join('')}</div>
     ${podiumStrip()}
     ${rows}
-    <footer>Astuce : posez la tablette à plat, chacun prend un coin 🙂</footer>`;
+    <footer>${SEA ? SEA.foot + '<br>' : ''}Astuce : posez la tablette à plat, chacun prend un coin 🙂</footer>`;
+  seasonApply();
   setTimeout(hubFocus, 0);
   hub.querySelectorAll('.card[data-g]').forEach((b) => (b.onclick = () => {
     const g = GMAP[b.dataset.g];
@@ -88,7 +183,7 @@ function renderHub() {
     else openPlayers();
   }));
   $('#cfg').onclick = openSettings;
-  $('#snd').onclick = () => { SOUND = !SOUND; DB.sound = SOUND; saveDB(); $('#snd').textContent = SOUND ? '🔊' : '🔇'; auVolumes(); if (SOUND) { musicPlay('menu'); playSfx('pop'); } };
+  $('#snd').onclick = () => { SOUND = !SOUND; DB.sound = SOUND; saveDB(); $('#snd').textContent = SOUND ? '🔊' : '🔇'; auVolumes(); if (SOUND) { musicPlay(menuStyle()); playSfx('pop'); } };
 }
 function podiumStrip() {
   if (!DB.profiles.length) return '';
@@ -427,6 +522,9 @@ function openSettings() {
     <div class="seg" id="sd"><button data-v="1" class="${SOUND ? 'on' : ''}">🔊 Activés</button><button data-v="0" class="${SOUND ? '' : 'on'}">🔇 Coupés</button></div>
     <label class="vol"><span>🎵 Musique</span><input type="range" id="mv" min="0" max="100" value="${Math.round((DB.mvol ?? 0.55) * 100)}"></label>
     <label class="vol"><span>💥 Bruitages</span><input type="range" id="sv" min="0" max="100" value="${Math.round((DB.svol ?? 0.9) * 100)}"></label>
+    <h4>Thème du menu</h4>
+    <select id="sea" class="sel">${[['auto', '📅 Auto : selon la date (' + (SEASONS[seasonAuto()] || {}).n + ')'], ...Object.keys(SEASONS).map((k) => [k, SEASONS[k].e + ' ' + SEASONS[k].n]), ['none', '🌙 Classique']].map(([k, n]) => `<option value="${k}" ${(DB.season || 'auto') === k ? 'selected' : ''}>${n}</option>`).join('')}</select>
+    <label class="chk"><input type="checkbox" id="seag" ${DB.seaGames === false ? '' : 'checked'}> Ambiance de saison aussi dans les jeux (flocons, grelots…)</label>
     <h4>Graphismes</h4>
     <div class="seg" id="pf"><button data-p="auto" class="${perfMode() === 'auto' ? 'on' : ''}">⚙️ Auto</button><button data-p="high" class="${perfMode() === 'high' ? 'on' : ''}">✨ Beaux</button><button data-p="eco" class="${perfMode() === 'eco' ? 'on' : ''}">⚡ Rapides</button></div>
     <p class="hint">${perfMode() === 'auto' ? 'Auto : la qualité baisse toute seule si l’appareil rame (actuellement ' + ['pleine', 'réduite', 'minimale'][PERF.lvl] + ').' : perfMode() === 'eco' ? 'Rapides : résolution réduite et sans effets lumineux, pour les appareils lents.' : 'Beaux : pleine qualité, pour les appareils puissants.'}</p>
@@ -442,7 +540,9 @@ function openSettings() {
       : '<p class="how">Sur Android : ouvre le lien dans <b>Chrome</b>, menu <b>⋮</b>, puis <b>« Ajouter à l’écran d’accueil »</b> ou <b>« Installer l’application »</b>.</p>'}
     <p class="hint center">La Récré · ${GAMES.length} jeux</p>`);
   if (url) bindShare(s, url);
-  s.querySelectorAll('[data-v]').forEach((b) => (b.onclick = () => { SOUND = b.dataset.v === '1'; DB.sound = SOUND; saveDB(); auVolumes(); if (SOUND) musicPlay('menu'); s.querySelectorAll('[data-v]').forEach((x) => x.classList.toggle('on', x === b)); const ic = $('#snd'); if (ic) ic.textContent = SOUND ? '🔊' : '🔇'; if (SOUND) speak('Le son est activé'); }));
+  s.querySelectorAll('[data-v]').forEach((b) => (b.onclick = () => { SOUND = b.dataset.v === '1'; DB.sound = SOUND; saveDB(); auVolumes(); if (SOUND) musicPlay(menuStyle()); s.querySelectorAll('[data-v]').forEach((x) => x.classList.toggle('on', x === b)); const ic = $('#snd'); if (ic) ic.textContent = SOUND ? '🔊' : '🔇'; if (SOUND) speak('Le son est activé'); }));
+  $('#sea', s).onchange = (e) => { DB.season = e.target.value; saveDB(); renderHub(); if (!E.running && SOUND) musicPlay(menuStyle()); };
+  $('#seag', s).onchange = (e) => { DB.seaGames = e.target.checked; saveDB(); seasonApply(); };
   s.querySelectorAll('[data-p]').forEach((b) => (b.onclick = () => { DB.perf = b.dataset.p; if (DB.perf === 'auto') DB.perfLvl = 0; saveDB(); perfApply(); s.querySelector('[data-close]') && s.querySelector('[data-close]').click(); openSettings(); }));
   $('#mv', s).oninput = (e) => { DB.mvol = e.target.value / 100; saveDB(); auVolumes(); };
   $('#sv', s).oninput = (e) => { DB.svol = e.target.value / 100; saveDB(); auVolumes(); };
@@ -474,7 +574,7 @@ function boot() {
   try { loadDB(); } catch (e) { console.error(e); }
   E.cv = $('#cv'); E.ctx = E.cv.getContext('2d');
   try { initInput(); perfApply(); renderHub(); window._recreOK = true; perfProbe(); } catch (e) { if (window._recreShow) window._recreShow((e && e.message) + ' [démarrage]'); throw e; }
-  const startMusic = () => { if (!E.running) musicPlay('menu'); else musicPlay(musicFor(E.g)); auVolumes(); };
+  const startMusic = () => { if (!E.running) musicPlay(menuStyle()); else musicPlay(musicFor(E.g)); auVolumes(); };
   document.addEventListener('pointerdown', startMusic, { once: true });
   document.addEventListener('visibilitychange', () => { if (!AU.ctx) return; if (document.hidden) AU.ctx.suspend(); else AU.ctx.resume(); });
   const m = /^#([A-Za-z]{4})$/.exec(location.hash || '');
