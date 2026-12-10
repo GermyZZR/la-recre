@@ -12634,17 +12634,31 @@ function wsSolve(T0, lim) { /* recherche en profondeur : vérifie que le niveau 
       for (let b = 0; b < T.length; b++) { const m = wsCan(T, a, b); if (!m || (!T[b].length && r === A.length)) continue;
         const N = T.map((t) => t.slice()); for (let i = 0; i < m; i++) N[b].push(N[a].pop()); if (go(N)) return true; if (n > lim) return false; } }
     return false; };
-  return go(T0); }
-function wsGen(lv) {
-  const nc = WS_NC[Math.min(lv, WS_NC.length - 1)], pal = WS_COL.map((_, i) => i).sort(() => Math.random() - 0.5).slice(0, nc);
-  for (let tries = 0; tries < 80; tries++) {
+  return go(T0) ? Math.max(1, n) : 0; }
+const WS_N = 50;
+function wsNC(n) { return n <= 3 ? 3 : n <= 7 ? 4 : n <= 12 ? 5 : n <= 18 ? 6 : n <= 25 ? 7 : n <= 32 ? 8 : n <= 40 ? 9 : 10; }
+function wsRng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const WS_CACHE = {};
+function wsGen(num) { /* niveau n° num (1 à 50) : toujours le même puzzle pour un numéro donné, vérifié soluble */
+  if (WS_CACHE[num]) return WS_CACHE[num];
+  const R = wsRng(num * 7919 + 1234), nc = wsNC(num), pal = WS_COL.map((_, i) => i).sort(() => R() - 0.5).slice(0, nc);
+  let want = num <= 8 ? 1 : num <= 20 ? 2 : 4;
+  let best = null, bestN = -1;
+  for (let tries = 0; tries < 120 && (want > 0); tries++) {
     const u = []; for (let c = 0; c < nc; c++) for (let i = 0; i < WS_CAP; i++) u.push(c);
-    for (let i = u.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [u[i], u[j]] = [u[j], u[i]]; }
+    for (let i = u.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [u[i], u[j]] = [u[j], u[i]]; }
     const T = []; for (let t = 0; t < nc; t++) T.push(u.slice(t * WS_CAP, (t + 1) * WS_CAP)); T.push([], []);
     if (T.some((t) => t.length && wsRun(t) >= 3)) continue;
-    if (wsSolve(T.map((t) => t.slice()), 30000)) return { T, pal };
+    const n = wsSolve(T.map((t) => t.slice()), 40000); if (!n) continue;
+    if (n > bestN) { best = T; bestN = n; } if (--want === 0) break; /* aux niveaux avancés : on garde le plus coriace de plusieurs tirages */
   }
-  const T = []; for (let t = 0; t < nc; t++) T.push([t, (t + 1) % nc, t, (t + 1) % nc]); T.push([], []); return { T, pal };
+  if (!best) { best = []; for (let t = 0; t < nc; t++) best.push([t, (t + 1) % nc, t, (t + 1) % nc]); best.push([], []); }
+  return (WS_CACHE[num] = { T: best, pal, num });
+}
+function wsPlan(st) { /* seul : on reprend la campagne là où on en est ; à plusieurs : 5 niveaux de difficulté croissante */
+  const solo = st.players.filter((p) => !p.bot).length === 1 && E.mode !== 'online', start = Math.max(1, Math.min(WS_N, (DB.wsLv || 1)));
+  if (solo && st.players.length === 1) { const a = []; for (let k = 0; k < WS_M; k++) a.push(start + k <= WS_N ? start + k : ri(10, WS_N)); return a; }
+  return [ri(3, 9), ri(10, 19), ri(20, 29), ri(30, 39), ri(40, WS_N)];
 }
 function wsLay(n, cp) { /* positions des tubes : espace 1000 x 1400 (seul), 1000 x 900 (moitié d'écran) ou 1000 x 1800 (quart d'écran) */
   const tall = cp === 2, rows = tall ? 2 : n <= (cp ? 7 : 6) ? 1 : 2, per = Math.ceil(n / rows), sp = 920 / per, w = Math.min(132, sp * 0.62), h = tall ? 620 : cp ? (rows === 1 ? 520 : 300) : rows === 1 ? 640 : 450, bot = tall ? [820, 1570] : cp ? (rows === 1 ? [690] : [420, 780]) : rows === 1 ? [1080] : [680, 1215];
@@ -12673,10 +12687,10 @@ defGame({
   id: 'trieau', name: 'Tri des couleurs', icon: '🧪', cat: 'strategie', min: 1, max: 4, target: 1, input: 'raw', layout: 'full', noCorners: true, fixedView: true,
   grad: ['#5ee7df', '#6a5af9'],
   tag: 'Range les couleurs, tube par tube',
-  how: 'Touche un tube puis un autre pour y verser la couleur du dessus. On ne peut verser que sur la même couleur ou dans un tube vide, et chaque tube contient 4 doses. Range une seule couleur par tube ! ↶ annule le dernier coup, ⟲ recommence le niveau. 5 niveaux de plus en plus durs : à plusieurs, tout le monde a les mêmes niveaux et le temps total le plus court gagne.',
+  how: 'Touche un tube puis un autre pour y verser la couleur du dessus : même couleur ou tube vide, 4 doses par tube. Pas besoin d’attendre : tu peux enchaîner plusieurs versements en même temps, même dans le même tube. Range une seule couleur par tube ! ↶ annule, ⟲ recommence le niveau. Seul, tu avances dans une campagne de 50 niveaux (ta progression est gardée). À plusieurs, tout le monde a les mêmes 5 niveaux, du plus facile au plus dur, et le temps total le plus court gagne.',
   init(st) { st.H = stretchH(16, 2.0); },
-  round(st) { st.lvls = [wsGen(0)]; st.left = 900; st.players.forEach((p) => Object.assign(p, { lv: 0, fin: 0, time: 0, T: null, hist: [], sel: -1, an: [], lift: [], cork: [], parts: [], wonT: -1, _t: this.botT(p, 0) })); },
-  botT(p, lv) { const r = [[0, 0], [45, 80], [28, 50], [18, 32]][p.bot || 0]; return rnd(r[0], r[1]) * (WS_NC[lv] / 6); },
+  round(st) { st.nums = wsPlan(st); st.lvls = [wsGen(st.nums[0])]; st.left = 1800; st.players.forEach((p) => Object.assign(p, { lv: 0, fin: 0, time: 0, T: null, hist: [], sel: -1, an: [], lift: [], cork: [], parts: [], wonT: -1, _t: (this._num = st.nums[0], this.botT(p, 0)) })); },
+  botT(p, lv) { const r = [[0, 0], [45, 80], [28, 50], [18, 32]][p.bot || 0]; return rnd(r[0], r[1]) * (wsNC(this._num || 10) / 6); },
   views(st) { /* seul : tout l'écran ; à plusieurs sur un téléphone : moitiés face à face (ou 4 quarts), celles du haut retournées */
     const H = st.H || 1000, multi = E.mode === 'local' && humansLocal(st) > 1;
     const seats = multi ? st.players.filter((p) => !p.bot).map((p) => p.seat) : [pzViewSeat(st)].filter((s) => s >= 0), n = seats.length;
@@ -12698,21 +12712,29 @@ defGame({
     if (!tall) return [{ x: 330, y: L.VH - 110, w: 280, h: 80, lab: '↶ Annuler', act: 'undo', fs: 38 }, { x: 670, y: L.VH - 110, w: 280, h: 80, lab: '⟲ Recommencer', act: 'reset', fs: 38 }];
     return [{ x: av ? 170 : 330, y: L.VH - 190, w: 210, h: 160, lab: '↶', act: 'undo', fs: 100 }, { x: av ? 420 : 670, y: L.VH - 190, w: 210, h: 160, lab: '⟲', act: 'reset', fs: 100 }]; },
   busy(p, i) { return p.an.some((a) => a.a === i || a.b === i); },
+  inAir(p, i) { return p.an.some((a) => a.a === i); }, /* tube en train de verser */
+  recv(p, i) { return p.an.some((a) => a.b === i); },  /* tube en train de recevoir */
   tap(st, p, x, y, v) {
     if (p.wonT >= 0) return; const L = p.lay, B = this.btns(p, v), bh = (b) => Math.abs(x - b.x) < b.w / 2 + 10 && y > b.y - 10 && y < b.y + b.h + 10;
     if (B.some(bh)) { if (bh(B[0]) && p.hist.length && !p.an.length) { p.T = p.hist.pop(); p.cork = p.T.map((t, i) => (wsFull(t) ? p.cork[i] : -1)); p.sel = -1; fx('tap'); } else if (bh(B[1]) && !p.an.length) { this.load(st, p); fx('swish'); } return; }
     let hit = -1; L.P.forEach((q, i) => { if (Math.abs(x - q.x) < L.sp / 2 && y > q.y - L.h - 90 && y < q.y + 40) hit = i; });
     if (hit < 0) { p.sel = -1; return; }
-    if (p.sel < 0) { if (p.T[hit].length && !wsFull(p.T[hit]) && !this.busy(p, hit)) { p.sel = hit; fx('tap'); } else if (p.T[hit].length && !this.busy(p, hit)) { p.sel = hit; fx('tap'); } return; }
+    if (p.sel < 0) { if (p.T[hit].length && !this.busy(p, hit)) { p.sel = hit; fx('tap'); } return; }
     if (hit === p.sel) { p.sel = -1; return; }
     const m = wsCan(p.T, p.sel, hit);
-    if (!m || this.busy(p, hit)) { fx('bad'); p.shake = { i: hit, t: 0.35 }; if (p.T[hit].length && !this.busy(p, hit)) p.sel = hit; else p.sel = -1; return; }
+    if (this.busy(p, p.sel)) { p.sel = -1; return; }
+    if (!m || this.inAir(p, hit) || p.an.filter((a) => a.b === hit).length >= 3) { fx('bad'); p.shake = { i: hit, t: 0.35 }; if (p.T[hit].length && !this.busy(p, hit)) p.sel = hit; else p.sel = -1; return; }
     p.hist.push(p.T.map((t) => t.slice())); if (p.hist.length > 60) p.hist.shift();
-    p.an.push({ a: p.sel, b: hit, m, col: wsTop(p.T[p.sel]), t: 0, done: 0 }); p.sel = -1; fx('pop');
+    const slot = p.an.filter((a) => a.b === hit).length, col0 = wsTop(p.T[p.sel]); for (let i = 0; i < m; i++) p.T[hit].push(p.T[p.sel].pop()); /* le coup est joué tout de suite, l'animation suit */
+    { /* place du tube verseur : côté naturel, sinon côté opposé s'il tient dans l'écran, sinon un cran plus haut */
+      const L = p.lay, bx = L.P[hit].x, s0 = bx >= L.P[p.sel].x ? 1 : -1, fits = (sd) => (sd > 0 ? bx > L.h * 0.75 : bx < 1000 - L.h * 0.75), used = p.an.filter((a) => a.b === hit).map((a) => a.side + ':' + a.raise);
+      const cands = [[s0, 0], [-s0, 0], [s0, 1], [-s0, 1], [s0, 2]].filter(([sd]) => fits(sd) || sd === s0), pick = cands.find(([sd, r]) => !used.includes(sd + ':' + r)) || [s0, 2];
+      p.an.push({ a: p.sel, b: hit, m, col: col0, t: 0, done: 0, slot, side: pick[0], raise: pick[1] }); }
+    p.sel = -1; fx('pop');
   },
   update(st, dt, pr, held, taps, sticks, flicks, touch, raw) {
     if (st.phase !== 'play' || st.left === undefined) return;
-    if (st.lvls.length < WS_M) st.lvls.push(wsGen(st.lvls.length));
+    if (st.lvls.length < WS_M) st.lvls.push(wsGen(st.nums[st.lvls.length]));
     st.left -= dt; const V = this.views(st);
     for (const p of st.players) if (!p.bot && !p.T && !p.fin && st.lvls[p.lv]) this.load(st, p);
     for (const ev of raw || []) {
@@ -12723,16 +12745,16 @@ defGame({
     }
     for (const p of st.players) {
       if (p.fin) continue;
-      if (p.bot) { p.time += dt; p._t -= dt; if (p._t <= 0) { this.nextLv(st, p); p._t = p.fin ? 0 : this.botT(p, p.lv); if (st.phase !== 'play') return; } continue; }
+      if (p.bot) { p.time += dt; p._t -= dt; if (p._t <= 0) { this.nextLv(st, p); p._t = p.fin ? 0 : (this._num = st.nums[p.lv], this.botT(p, p.lv)); if (st.phase !== 'play') return; } continue; }
       if (!p.T) continue;
       if (p.wonT < 0) p.time += dt;
       p.lift = p.T.map((_, i) => { const tg = i === p.sel ? 1 : 0, cur = p.lift[i] || 0; return cur + (tg - cur) * Math.min(1, dt * 14); });
-      for (const a of p.an) { a.t += dt; if (!a.done && a.t >= WS_D[0] + WS_D[1]) { a.done = 1; for (let i = 0; i < a.m; i++) p.T[a.b].push(p.T[a.a].pop());
-          if (wsFull(p.T[a.b])) { p.cork[a.b] = 0; fx('good'); const q = p.lay.P[a.b]; for (let i = 0; i < 26; i++) p.parts.push({ x: q.x, y: q.y - p.lay.h - 10, vx: rnd(-260, 260), vy: rnd(-520, -150), col: i % 3 ? WS_COL[p.pal[a.col]] : '#fff8c8', t: rnd(0.7, 1.2), r: rnd(4, 9) }); } } }
+      for (const a of p.an) { a.t += dt; if (!a.done && a.t >= WS_D[0] + WS_D[1]) { a.done = 1;
+          if (wsFull(p.T[a.b]) && !p.an.some((o) => o !== a && o.b === a.b && !o.done)) { p.cork[a.b] = 0; fx('good'); const q = p.lay.P[a.b]; for (let i = 0; i < 26; i++) p.parts.push({ x: q.x, y: q.y - p.lay.h - 10, vx: rnd(-260, 260), vy: rnd(-520, -150), col: i % 3 ? WS_COL[p.pal[a.col]] : '#fff8c8', t: rnd(0.7, 1.2), r: rnd(4, 9) }); } } }
       p.an = p.an.filter((a) => a.t < WS_D[0] + WS_D[1] + WS_D[2]);
       p.cork = p.cork.map((c0) => (c0 >= 0 ? c0 + dt : c0)); if (p.shake) { p.shake.t -= dt; if (p.shake.t <= 0) p.shake = null; }
       for (const q of p.parts) { q.t -= dt; q.vy += 900 * dt; q.x += q.vx * dt; q.y += q.vy * dt; } p.parts = p.parts.filter((q) => q.t > 0);
-      if (p.wonT < 0 && !p.an.length && wsWon(p.T)) { p.wonT = 0; fx('big'); for (let i = 0; i < 60; i++) p.parts.push({ x: rnd(100, 900), y: rnd(-40, 100), vx: rnd(-120, 120), vy: rnd(0, 300), col: WS_COL[ri(0, 9)], t: rnd(1.2, 2), r: rnd(5, 10), conf: 1 }); }
+      if (p.wonT < 0 && !p.an.length && wsWon(p.T)) { p.wonT = 0; fx('big'); { const num = st.nums[p.lv]; if (st.players.length === 1 && E.mode !== 'online' && num >= (DB.wsLv || 1)) { DB.wsLv = Math.min(WS_N + 1, num + 1); saveDB(); } } for (let i = 0; i < 60; i++) p.parts.push({ x: rnd(100, 900), y: rnd(-40, 100), vx: rnd(-120, 120), vy: rnd(0, 300), col: WS_COL[ri(0, 9)], t: rnd(1.2, 2), r: rnd(5, 10), conf: 1 }); }
       if (p.wonT >= 0) { p.wonT += dt; if (p.wonT > 1.8) { this.nextLv(st, p); if (st.phase !== 'play') return; } }
     }
     if (st.left <= 0) this.over(st);
@@ -12746,11 +12768,13 @@ defGame({
       if (sea && sea.snow) seaSnowCap(c, 500, y + 8, 930, 12); if (sea && sea.k === 'halloween') { c.strokeStyle = 'rgba(255,255,255,.25)'; c.lineWidth = 1.5; for (const sx of [40, 960]) { c.beginPath(); for (let r = 14; r < 60; r += 14) { c.moveTo(sx + (sx < 500 ? r : -r), y + 6); c.quadraticCurveTo(sx + (sx < 500 ? r * 0.7 : -r * 0.7), y - r * 0.7, sx, y + 6 - r); } c.stroke(); } } }
     if (sea && sea.garland) seaGarland(c, 40, 960, L.cp ? 80 : 105, T, sea.garland, 22);
     if (sea && sea.deco && L.cp !== 2) { const yd = L.VH - 70; c.globalAlpha = 0.9; emoji(c, sea.deco, 70, yd, 56, Math.sin(T * 1.5) * 0.15); emoji(c, sea.deco, 930, yd, 56, -Math.sin(T * 1.5) * 0.15); c.globalAlpha = 1; }
-    const anOf = (i) => p.an.find((a) => a.a === i), inOf = (i) => p.an.find((a) => a.b === i && !a.done && a.t > WS_D[0]);
-    const layers = (i) => { const t = p.T[i], out = anOf(i), inn = inOf(i), arr = t.map((ci) => ({ col: col(ci), amt: 1 }));
-      if (out && !out.done && out.t > WS_D[0]) { let rem = out.m * Math.min(1, (out.t - WS_D[0]) / WS_D[1]); for (let k = arr.length - 1; k >= 0 && rem > 0; k--) { const d = Math.min(arr[k].amt, rem); arr[k].amt -= d; rem -= d; } }
-      if (inn) arr.push({ col: col(inn.col), amt: inn.m * Math.min(1, (inn.t - WS_D[0]) / WS_D[1]) });
+    const anOf = (i) => p.an.find((a) => a.a === i), pf = (a) => (a.done ? 1 : Math.max(0, Math.min(1, (a.t - WS_D[0]) / WS_D[1])));
+    const layers = (i) => { const arr = p.T[i].map((ci) => ({ col: col(ci), amt: 1 }));
+      let rem = 0; for (const a of p.an) if (a.b === i) rem += a.m * (1 - pf(a)); /* ce qui n'est pas encore arrivé */
+      for (let k = arr.length - 1; k >= 0 && rem > 0; k--) { const d = Math.min(arr[k].amt, rem); arr[k].amt -= d; rem -= d; }
+      const out = anOf(i); if (out && !out.done) arr.push({ col: col(out.col), amt: out.m * (1 - pf(out)) }); /* ce qui reste à verser */
       return arr.filter((q) => q.amt > 0.001); };
+    const dispLv = (i) => layers(i).reduce((s0, q) => s0 + q.amt, 0);
     const ease = (u) => (u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2);
     const order = L.P.map((_, i) => i).sort((a, b) => (anOf(a) ? 1 : 0) - (anOf(b) ? 1 : 0)); /* les tubes qui versent passent devant */
     for (const i of order) {
@@ -12761,10 +12785,10 @@ defGame({
           if (sea && sea.snow) seaSnowCap(c, 0, y0 - 28, L.w * 0.7, 10); }
         c.restore(); continue; }
       /* tube en train de verser : pivot sur le bec, au-dessus du tube cible */
-      const b = L.P[a.b], s = b.x >= q.x ? 1 : -1, nLeft = p.T[i].length - (a.done ? 0 : a.m * Math.min(1, Math.max(0, (a.t - WS_D[0]) / WS_D[1]))), angP = s * (1.05 + 0.4 * (1 - nLeft / WS_CAP));
+      const b = L.P[a.b], s = a.side || (b.x >= q.x ? 1 : -1), nLeft = dispLv(i), angP = s * (1.05 + 0.4 * (1 - nLeft / WS_CAP));
       const u = a.t < WS_D[0] ? ease(a.t / WS_D[0]) : a.t < WS_D[0] + WS_D[1] ? 1 : 1 - ease((a.t - WS_D[0] - WS_D[1]) / WS_D[2]);
-      const hx = q.x + s * L.w / 2, hy = q.y - L.h - 50, tx = b.x - s * 4, ty = b.y - L.h - 70, px = hx + (tx - hx) * u, py = hy + (ty - hy) * u, ang = angP * u;
-      if (a.t > WS_D[0] && a.t < WS_D[0] + WS_D[1]) { const cl = col(a.col), lvB = p.T[a.b].length + a.m * ((a.t - WS_D[0]) / WS_D[1]), y2 = b.y - 6 - lvB * L.U; c.strokeStyle = cl; c.lineCap = 'round'; c.lineWidth = 12 + Math.sin(T * 30) * 2; c.beginPath(); c.moveTo(px, py + 4); c.quadraticCurveTo(px + s * 6, (py + y2) / 2, b.x, y2); c.stroke(); c.strokeStyle = 'rgba(255,255,255,.4)'; c.lineWidth = 3; c.stroke(); c.fillStyle = cl; for (let k = 0; k < 3; k++) { c.beginPath(); c.arc(b.x + Math.sin(T * 20 + k * 2) * 18, y2 - 6 - Math.abs(Math.sin(T * 15 + k)) * 14, 4, 0, TAU); c.fill(); } }
+      const hx = q.x + s * L.w / 2, hy = q.y - L.h - 50, tx = b.x - s * 4, ty = b.y - L.h - 70 - (a.raise || 0) * 120, px = hx + (tx - hx) * u, py = hy + (ty - hy) * u, ang = angP * u;
+      if (a.t > WS_D[0] && a.t < WS_D[0] + WS_D[1]) { const cl = col(a.col), lvB = dispLv(a.b), y2 = b.y - 6 - lvB * L.U; c.strokeStyle = cl; c.lineCap = 'round'; c.lineWidth = 12 + Math.sin(T * 30) * 2; c.beginPath(); c.moveTo(px, py + 4); c.quadraticCurveTo(px + s * 6, (py + y2) / 2, b.x, y2); c.stroke(); c.strokeStyle = 'rgba(255,255,255,.4)'; c.lineWidth = 3; c.stroke(); c.fillStyle = cl; for (let k = 0; k < 3; k++) { c.beginPath(); c.arc(b.x + Math.sin(T * 20 + k * 2) * 18, y2 - 6 - Math.abs(Math.sin(T * 15 + k)) * 14, 4, 0, TAU); c.fill(); } }
       c.save(); c.translate(px, py); c.rotate(ang); c.translate(-s * L.w / 2, L.h); wsGlass(c, L.w, L.h, layers(i), ang, T + i, false, false); c.restore();
     }
     for (const q of p.parts) { c.globalAlpha = Math.min(1, q.t * 2); c.fillStyle = q.col; if (q.conf) { c.save(); c.translate(q.x, q.y); c.rotate(q.t * 8); c.fillRect(-q.r, -q.r / 2, q.r * 2, q.r); c.restore(); } else { c.beginPath(); c.arc(q.x, q.y, q.r, 0, TAU); c.fill(); } } c.globalAlpha = 1;
@@ -12772,16 +12796,16 @@ defGame({
     for (const b of this.btns(p, v)) { const ok = b.act !== 'undo' || p.hist.length > 0, bx = b.x, by = b.y, lab = b.lab; c.fillStyle = ok ? 'rgba(255,255,255,.18)' : 'rgba(255,255,255,.07)'; rr(c, bx - b.w / 2, by, b.w, b.h, Math.min(40, b.h / 2)); c.fill(); c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 3; c.stroke(); c.fillStyle = ok ? '#fff' : 'rgba(255,255,255,.4)'; c.font = `900 ${b.fs}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(lab, bx, by + b.h / 2 + 2); }
     if (p.wonT >= 0) { const u = Math.min(1, p.wonT / 0.35); c.save(); c.translate(500, L.VH * 0.42); c.scale(0.6 + 0.4 * u, 0.6 + 0.4 * u); c.globalAlpha = u; c.font = `900 110px ${FONT}`; c.textAlign = 'center'; c.lineWidth = 14; c.strokeStyle = 'rgba(0,0,0,.4)'; c.strokeText('Bravo !', 0, 0); c.fillStyle = '#ffe680'; c.fillText('Bravo !', 0, 0); c.restore(); }
     c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `900 ${L.cp === 2 ? 62 : L.cp ? 50 : 44}px ${FONT}`; c.fillStyle = '#fff';
-    c.fillText((L.cp ? pname(st, v.s) + '  ·  ' : '') + 'Niveau ' + (p.lv + 1) + '/' + WS_M + '  ·  ⏱ ' + ctFmt(p.time), 500, L.cp ? 32 : 30);
+    c.fillText((L.cp ? pname(st, v.s) + '  ·  ' : '') + 'Niveau ' + st.nums[p.lv] + ' (' + (p.lv + 1) + '/' + WS_M + ')  ·  ⏱ ' + ctFmt(p.time), 500, L.cp ? 32 : 30);
     c.restore();
   },
   draw(c, st) {
     const sea = seaTheme(); bgGrad(c, sea ? sea.bg[0] : '#2b2f7a', sea ? sea.bg[1] : '#0c0f2a'); if (st.left === undefined) return;
     { const T = st.time || 0, H = st.H || 1000; c.save(); for (let i = 0; i < 12; i++) { const x = (i * 211 + Math.sin(T * 0.2 + i) * 60 + 1000) % 1000, y = (i * 337) % H; c.fillStyle = `hsla(${(i * 47) % 360},90%,70%,.07)`; c.beginPath(); c.arc(x, y, 60 + (i % 4) * 30, 0, TAU); c.fill(); } c.restore(); }
     for (const v of this.views(st)) { const p = st.players[v.s]; if (p.T) this.drawLv(c, st, p, v); else if (p.fin) { c.save(); c.translate(v.rx + v.rw / 2, v.ry + v.rh / 2); if (v.rot) c.rotate(Math.PI); c.font = `900 ${v.rw < 600 ? 34 : 50}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.fillText('🏁 Terminé en ' + ctFmt(p.time), 0, 0); c.restore(); } }
-    const V = this.views(st); if (V.length > 1) { const H = st.H || 1000, y = 10 + (H - 20) / 2, txt = st.players.map((p) => (p.fin ? '🏁' : 'N' + (p.lv + 1))).join('  ');
-      c.fillStyle = 'rgba(0,0,0,.55)'; rr(c, 380, y - 24, 240, 48, 24); c.fill(); c.font = `900 26px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; st.players.forEach((p, i) => { c.fillStyle = SEATS[p.seat].c; c.fillText(p.fin ? '🏁' : 'N' + (p.lv + 1), 500 + (i - (st.players.length - 1) / 2) * 56, y + 1); }); }
-    if (V.length < 2) hudPills(c, st, (p) => (p.fin ? '🏁 ' : 'N' + (p.lv + 1) + ' ') + ctFmt(p.time), 110);
+    const V = this.views(st); if (V.length > 1) { const H = st.H || 1000, y = 10 + (H - 20) / 2, txt = st.players.map((p) => (p.fin ? '🏁' : (p.lv + 1) + '/' + WS_M)).join('  ');
+      c.fillStyle = 'rgba(0,0,0,.55)'; rr(c, 380, y - 24, 240, 48, 24); c.fill(); c.font = `900 26px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; st.players.forEach((p, i) => { c.fillStyle = SEATS[p.seat].c; c.fillText(p.fin ? '🏁' : (p.lv + 1) + '/5', 500 + (i - (st.players.length - 1) / 2) * 56, y + 1); }); }
+    if (V.length < 2) hudPills(c, st, (p) => (p.fin ? '🏁 ' : 'N' + st.nums[p.lv] + ' ') + ctFmt(p.time), 110);
   },
 });
 
