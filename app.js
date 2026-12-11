@@ -13252,10 +13252,10 @@ defGame({
       if (!p.bot) continue;
       if (p.bjob) { if (st.mt >= p.bjob.at) { const ok = p.bjob.ids.every((id) => { const l = st.L.find((q) => q.id === id); return l && this.u(st, l) < 1; }); if (ok) { const pts = MF_PTS[Math.min(9, p.bjob.w.length)]; p.pts += pts; p.found.push(p.bjob.w); } p.bjob = null; p.bnext = st.mt + rnd(2, 4.5) * [0, 1.6, 1.2, 0.9][p.bot]; } continue; }
       if (st.mt < p.bnext) continue; p.bnext = st.mt + rnd(1, 2);
-      const avail = st.L.filter((l) => !p.used[l.id] && this.u(st, l) > 0.05 && this.u(st, l) < 0.8), cnt = {}; for (const l of avail) cnt[l.ch] = (cnt[l.ch] || 0) + 1;
+      const avail = st.L.filter((l) => !p.used[l.id] && this.u(st, l) > 0.03 && this.u(st, l) < 0.45), cnt = {}; for (const l of avail) cnt[l.ch] = (cnt[l.ch] || 0) + 1;
       const maxL = [0, 4, 5, 7][p.bot]; let bw = null;
       for (let k = 0; k < 2500; k++) { const w = MF_BOT[ri(0, MF_BOT.length - 1)]; if (w.length > maxL || (bw && w.length <= bw.length)) continue; const c2 = {}; let ok = true; for (const ch of w) { c2[ch] = (c2[ch] || 0) + 1; if (c2[ch] > (cnt[ch] || 0)) { ok = false; break; } } if (ok) bw = w; }
-      if (bw) { const ids = [], take = {}; for (const ch of bw) { const l = avail.find((q) => q.ch === ch && !take[q.id]); take[l.id] = 1; ids.push(l.id); p.used[l.id] = 1; } p.bjob = { w: bw, ids, at: st.mt + bw.length * rnd(0.5, 0.8) * [0, 2.2, 1.5, 1.1][p.bot] }; }
+      if (bw) { const ids = [], take = {}; for (const ch of bw) { const l = avail.find((q) => q.ch === ch && !take[q.id]); take[l.id] = 1; ids.push(l.id); p.used[l.id] = 1; } p.bjob = { w: bw, ids, at: st.mt + bw.length * rnd(0.3, 0.45) * [0, 1.6, 1.2, 0.9][p.bot] }; }
     }
     if (st.mt >= MF_T) { const m = Math.max(...st.players.map((p) => p.pts)), ws = st.players.filter((p) => p.pts === m).map((p) => p.seat), bestW = (p) => p.found.slice().sort((a, b) => b.length - a.length)[0];
       const p0 = st.players[ws[0]]; win(st, m > 0 ? ws : [], m > 0 ? (ws.length === 1 ? pname(st, ws[0]) : 'Égalité') + ' : ' + m + ' pts' + (bestW(p0) ? ' (' + bestW(p0) + ')' : '') : 'Aucun mot ! 😅', 2.6); }
