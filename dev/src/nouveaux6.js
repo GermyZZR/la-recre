@@ -865,7 +865,7 @@ defGame({
     for (const p of st.players) if (!p.bot && !p.T && !p.fin && st.lvls[p.lv]) this.load(st, p);
     for (const ev of raw || []) {
       if (ev.ty !== 'd') continue;
-      let v = null; if (ev.seat >= 0) v = V.find((q) => q.s === ev.seat); else v = V.length > 1 ? V.find((q) => this.inView(q, ev.x, ev.y)) : V[0];
+      let v = null; if (ev.seat >= 0) v = V.find((q) => q.s === ev.seat) || spSolo(st, ev.seat, [1400]); /* joueur distant : sa vue plein écran */ else v = V.length > 1 ? V.find((q) => this.inView(q, ev.x, ev.y)) : V[0];
       if (!v) continue; const p = st.players[v.s]; if (!p || p.bot || !p.T) continue;
       const [x, y] = this.toLocal(v, ev.x, ev.y); this.tap(st, p, x, y, v);
     }

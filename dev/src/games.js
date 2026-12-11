@@ -53,7 +53,7 @@ function emoji(c, e, x, y, size, rot) {
   c.font = `${size}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle';
   { const fs = c.fillStyle; if (typeof fs === 'string' && fs.startsWith('rgba(')) { const m = fs.match(/rgba\(([^,]+),([^,]+),([^,]+),/); if (m) c.fillStyle = `rgb(${m[1]},${m[2]},${m[3]})`; } } // un emoji ne doit pas hériter d'une couleur transparente
   if (size >= 34 && !E.noEmoShadow) { c.shadowColor = 'rgba(0,0,0,.28)'; c.shadowBlur = size * 0.08; c.shadowOffsetY = size * 0.04; } // légère ombre portée : les sprites « posent » sur la scène
-  c.fillText(e, 0, size * 0.04); if (E.running && typeof AU !== 'undefined' && AU.sea) seaHat(c, e, size); c.restore();
+  c.fillText(e, 0, size * 0.04); if (E.running && typeof AU !== 'undefined' && AU.sea && !E.noHat) seaHat(c, e, size); c.restore();
 }
 function token3d(c, x, y, r, col, dark, o) { // pion brillant : ombre, biseau, reflet, stries
   o = o || {};
