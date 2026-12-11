@@ -11050,6 +11050,7 @@ defGame({
 });
 
 /* ---------- SUPER RUN (plateformes à plusieurs) ---------- */
+const SR_LEFT = new Set(['🐧']);
 function srEm(c, e, x, y, z, r) { c.fillStyle = '#000'; emoji(c, e, x, y, z, r); }
 const SR_T = 60, SR_ROWS = 15, SR_G = 2900, SR_AN = ['🦊', '🐼', '🐸', '🐷', '🐰', '🐯', '🐶', '🐱', '🐵', '🐨', '🦁', '🐧'];
 defGame({
@@ -11180,6 +11181,7 @@ defGame({
       c.fillStyle = 'rgba(0,0,0,.2)'; c.beginPath(); c.ellipse(p.x, p.y - 2, 26, 7, 0, 0, TAU); c.fill();
       c.save(); c.translate(p.x, p.y - 34 - bob); c.rotate(tilt + (p.spin > 0 ? (1 - p.spin / 0.35) * TAU : 0)); if (p.spin > 0.2) { c.fillStyle = 'rgba(255,255,255,.8)'; for (let q = 0; q < 3; q++) { c.beginPath(); c.arc(-20 + q * 20, 40, 10 * (p.spin / 0.35), 0, TAU); c.fill(); } }
       c.strokeStyle = SEATS[p.seat].c; c.lineWidth = 9; c.lineCap = 'round'; c.beginPath(); c.moveTo(-6, 14); c.quadraticCurveTo(-30, 10 + Math.sin(st.time * 20) * 6, -44, 20 + Math.sin(st.time * 20) * 8); c.stroke();
+      if (SR_LEFT.has(a) && !((p.vx || 0) < -1)) c.scale(-1, 1); /* emoji dessiné de profil vers la gauche : on le retourne pour qu'il regarde où il court */
       srEm(c, a, 0, 0, 72, 0); c.restore();
       if (p.stun > 0) srEm(c, '💫', p.x, p.y - 96, 30, 0);
       c.fillStyle = SEATS[p.seat].c; rr(c, p.x - 34, p.y - 112, 68, 22, 11); c.fill(); c.fillStyle = '#fff'; c.font = `900 16px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(p.bot ? '🤖' : p.name.slice(0, 6), p.x, p.y - 101);
