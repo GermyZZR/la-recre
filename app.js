@@ -3724,61 +3724,129 @@ function labPath(L, sx, sy) {
   while (q.length) { const [r, c] = q.shift(); if (L.g[r][c] === 'F') { end = r * 20 + c; break; } for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nr = r + dr, nc = c + dc, k = nr * 20 + nc; if (nr < 0 || nc < 0 || nr > 19 || nc > 19 || prev[k] !== undefined || '#O'.includes(L.g[nr][nc])) continue; prev[k] = r * 20 + c; q.push([nr, nc]); } }
   const path = []; while (end !== null && end !== -1) { path.unshift(end); end = prev[end]; } return path;
 }
+/* ----- plateaux générés (toujours les mêmes pour un numéro donné) ----- */
+const LAB_N = 40, LAB_CACHE = {};
+const LAB_NAMES = { cou: ['Couloirs', 'Méandres', 'Le serpent', 'Grand détour', 'Virages', 'La pieuvre', 'Le dédale', 'Promenade', 'Tire-bouchon', 'Les catacombes', 'Le grand huit', 'Boucles et ricochets', 'La fourmilière', 'Le jardin secret', 'Les oubliettes', 'Le sentier perdu', 'Le vieux moulin', 'Tourbillon'], fin: ['Ruelles', 'Fil d’Ariane', 'Chas d’aiguille', 'Le minotaure', 'Les tranchées', 'Toile d’araignée', 'Les galeries', 'Le terrier', 'Rue étroite', 'Le casse-tête'], tro: ['Gruyère', 'Champ de mines', 'Passoire', 'Pas de loup', 'Écumoire', 'Taupinière', 'Pluie de météores', 'Le marécage', 'Les sables mouvants', 'Dentelle'], duo: ['Ping et Pong', 'Double peine', 'Tandem', 'Les jumelles', 'Duo de choc', 'Les inséparables', 'Deux font la paire', 'Synchro'] };
+function labBFS(g, sr, sc) { const D = {}, q = [[sr, sc]]; D[sr * 20 + sc] = 0; while (q.length) { const [r, c] = q.shift(); for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nr = r + dr, nc = c + dc, k = nr * 20 + nc; if (nr < 0 || nc < 0 || nr > 19 || nc > 19 || D[k] !== undefined || '#O'.includes(g[nr][nc])) continue; D[k] = D[r * 20 + c] + 1; q.push([nr, nc]); } } return D; }
+function labGen(idx) { /* idx >= 6 */
+  if (LAB_CACHE[idx]) return LAB_CACHE[idx];
+  const R = wsRng(idx * 104729 + 77), ri2 = (a, b) => a + Math.floor(R() * (b - a + 1)), lvl = idx - 6, diff = Math.min(1, lvl / 30);
+  const kinds = ['cou', 'tro', 'fin', 'cou', 'duo'], kind = lvl < 2 ? 'cou' : kinds[lvl % kinds.length];
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const g = [...Array(20)].map(() => Array(20).fill('#'));
+    const w = kind === 'fin' ? 1 : 2, n = kind === 'fin' ? 9 : 6, cs = w + 1, cell = (lr, lc) => [1 + lr * cs, 1 + lc * cs];
+    const open = (r, c) => { if (r > 0 && c > 0 && r < 19 && c < 19) g[r][c] = '.'; };
+    const carve = (lr, lc) => { const [r, c] = cell(lr, lc); for (let a = 0; a < w; a++) for (let b = 0; b < w; b++) open(r + a, c + b); };
+    const link = (a, b) => { const [r1, c1] = cell(a[0], a[1]), [r2, c2] = cell(b[0], b[1]); for (let r = Math.min(r1, r2); r <= Math.max(r1, r2) + w - 1; r++) for (let c = Math.min(c1, c2); c <= Math.max(c1, c2) + w - 1; c++) open(r, c); };
+    if (kind === 'tro') { for (let r = 1; r < 19; r++) for (let c = 1; c < 19; c++) g[r][c] = '.'; const nw = ri2(2, 4); for (let k = 0; k < nw; k++) { const hz = R() < 0.5, len = ri2(6, 13), r0 = ri2(3, 16), c0 = ri2(2, 17 - (hz ? len : 0)); for (let t = 0; t < len; t++) { const r = hz ? r0 : Math.min(18, r0 - 2 + t), c = hz ? c0 + t : c0; if (r > 0 && r < 19 && c > 0 && c < 19) g[r][c] = '#'; } } }
+    else { /* labyrinthe parfait puis quelques boucles */
+      const seen = {}, st = [[0, 0]]; seen[0] = 1; carve(0, 0);
+      while (st.length) { const [lr, lc] = st[st.length - 1], nb = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => [lr + a, lc + b]).filter(([a, b]) => a >= 0 && b >= 0 && a < n && b < n && !seen[a * n + b]);
+        if (!nb.length) { st.pop(); continue; } const nx = nb[Math.floor(R() * nb.length)]; seen[nx[0] * n + nx[1]] = 1; carve(nx[0], nx[1]); link([lr, lc], nx); st.push(nx); }
+      const loops = kind === 'duo' ? 10 : kind === 'cou' ? ri2(2, 5) : ri2(1, 3); for (let k = 0; k < loops; k++) { const a = [ri2(0, n - 1), ri2(0, n - 1)], d = R() < 0.5 ? [0, 1] : [1, 0], b = [a[0] + d[0], a[1] + d[1]]; if (b[0] < n && b[1] < n) link(a, b); }
+    }
+    /* départ(s) et arrivée(s) */
+    const free = []; for (let r = 1; r < 19; r++) for (let c = 1; c < 19; c++) if (g[r][c] === '.') free.push([r, c]);
+    const corner = free.reduce((a, b) => (b[0] + b[1] < a[0] + a[1] ? b : a));
+    const balls = kind === 'duo' ? 2 : 1; let S = [corner];
+    if (balls === 2) S.push(free.reduce((a, b) => (b[0] - b[1] > a[0] - a[1] ? b : a)));
+    const D0 = labBFS(g, S[0][0], S[0][1]);
+    let far = free.filter(([r, c]) => D0[r * 20 + c] !== undefined).sort((a, b) => D0[b[0] * 20 + b[1]] - D0[a[0] * 20 + a[1]]);
+    if (!far.length) continue; const Fs = [far[0]];
+    if (balls === 2) { const f2 = far.find(([r, c]) => Math.abs(r - far[0][0]) + Math.abs(c - far[0][1]) > 6 && !S.some((q) => q[0] === r && q[1] === c)); if (!f2) continue; Fs.push(f2); }
+    /* trous */
+    const path = (() => { const P = labPath({ g: g.map((row) => row.join('')) }, S[0][1] * LB_C + 25, S[0][0] * LB_C + 25); return new Set(P); })();
+    const holeP = kind === 'tro' ? 0.16 + diff * 0.14 : kind === 'fin' ? 0 : 0.05 + diff * 0.07;
+    for (const [r, c] of free) { const k = r * 20 + c; if (S.some((q) => q[0] === r && q[1] === c) || Fs.some((q) => q[0] === r && q[1] === c)) continue; if (Math.abs(r - S[0][0]) + Math.abs(c - S[0][1]) < 3) continue;
+      if (kind === 'fin') { const nb = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => g[r + a][c + b] !== '#').length; if (nb === 1 && R() < 0.75 + diff * 0.25) g[r][c] = 'O'; continue; }
+      if (R() < holeP) { g[r][c] = 'O'; } }
+    for (const [r, c] of S) g[r][c] = 'S'; for (const [r, c] of Fs) g[r][c] = 'F';
+    /* contrôle : chaque bille peut atteindre une arrivée */
+    const ok = S.every(([r, c]) => { const D = labBFS(g, r, c); return Fs.some(([fr, fc]) => D[fr * 20 + fc] !== undefined); }); if (!ok) continue;
+    const D1 = labBFS(g, S[0][0], S[0][1]), len = D1[Fs[0][0] * 20 + Fs[0][1]]; if (len < 14) continue;
+    /* fanions de reprise sur le chemin */
+    const P = labPath({ g: g.map((row) => row.join('')) }, S[0][1] * LB_C + 25, S[0][0] * LB_C + 25); const nC = P.length > 40 ? 2 : P.length > 22 ? 1 : 0;
+    for (let k = 1; k <= nC; k++) { const cc = P[Math.floor((P.length * k) / (nC + 1))], r = Math.floor(cc / 20), c = cc % 20; if (g[r][c] === '.') g[r][c] = 'C'; }
+    const names = LAB_NAMES[kind]; let ki = 0; for (let j2 = 0; j2 < lvl; j2++) if ((j2 < 2 ? 'cou' : kinds[j2 % kinds.length]) === kind) ki++;
+    return (LAB_CACHE[idx] = { n: names[ki % names.length], g: g.map((row) => row.join('')), duo: balls === 2, kind });
+  }
+  return (LAB_CACHE[idx] = LAB_LEVELS[idx % LAB_LEVELS.length]);
+}
+function labLevel(i) { return i < LAB_LEVELS.length ? LAB_LEVELS[i] : labGen(i); }
+/* bille bien visible : halo pulsé, ombre, verre coloré avec reflet et volute qui roule */
+function labBall(c, x, y, r, col, a, T, roll, me) {
+  c.save(); c.globalAlpha = a === undefined ? 1 : a;
+  if (me) { const pr = r * (2.3 + Math.sin(T * 5) * 0.25), hg = c.createRadialGradient(x, y, r * 0.9, x, y, pr); hg.addColorStop(0, col + 'dd'); hg.addColorStop(0.5, col + '55'); hg.addColorStop(1, col + '00'); c.fillStyle = hg; c.beginPath(); c.arc(x, y, pr, 0, TAU); c.fill(); }
+  c.fillStyle = 'rgba(0,0,0,.35)'; c.beginPath(); c.ellipse(x + r * 0.35, y + r * 0.55, r * 1.05, r * 0.85, 0, 0, TAU); c.fill();
+  const g = c.createRadialGradient(x - r * 0.4, y - r * 0.45, r * 0.08, x, y, r * 1.05); g.addColorStop(0, '#ffffff'); g.addColorStop(0.22, col); g.addColorStop(0.85, shade(col)); g.addColorStop(1, '#000'); c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
+  c.save(); c.beginPath(); c.arc(x, y, r * 0.92, 0, TAU); c.clip(); c.translate(x, y); c.rotate(roll || 0); c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = r * 0.22; c.beginPath(); c.moveTo(-r, r * 0.2); c.bezierCurveTo(-r * 0.3, -r * 0.6, r * 0.3, r * 0.7, r, -r * 0.2); c.stroke(); c.strokeStyle = 'rgba(255,255,255,.25)'; c.lineWidth = r * 0.12; c.beginPath(); c.moveTo(-r, -r * 0.5); c.bezierCurveTo(-r * 0.2, r * 0.1, r * 0.4, -r * 0.9, r, -r * 0.6); c.stroke(); c.restore();
+  c.fillStyle = 'rgba(255,255,255,.9)'; c.beginPath(); c.ellipse(x - r * 0.38, y - r * 0.42, r * 0.3, r * 0.18, -0.6, 0, TAU); c.fill(); c.fillStyle = 'rgba(255,255,255,.5)'; c.beginPath(); c.arc(x + r * 0.42, y + r * 0.45, r * 0.1, 0, TAU); c.fill();
+  c.strokeStyle = 'rgba(0,0,0,.6)'; c.lineWidth = 2.5; c.beginPath(); c.arc(x, y, r, 0, TAU); c.stroke(); if (me) { c.strokeStyle = 'rgba(255,255,255,.95)'; c.lineWidth = 3; c.beginPath(); c.arc(x, y, r + 3, 0, TAU); c.stroke(); }
+  c.restore();
+}
+const LAB_SKIN = { /* fond, mur (dessus, face), trou (bord, fond), bord de trou lumineux */
+  bois: { bg: ['#e2b47a', '#c48d52'], wall: '#7a4a22', top: '#9a6332', grain: 'rgba(120,70,30,.12)', hole: ['#4a2c12', '#0d0703'] },
+  noel: { bg: ['#e9c08a', '#c28a50'], wall: '#7a2a2a', top: '#ffffff', grain: 'rgba(120,40,30,.12)', hole: ['#1f5a35', '#06140b'], snow: 1 },
+  hiver: { bg: ['#e6f4ff', '#a9d3f2'], wall: '#6fb3e0', top: '#e8f8ff', grain: 'rgba(80,140,200,.15)', hole: ['#22507a', '#06121f'], snow: 1 },
+  halloween: { bg: ['#4a3a5a', '#2a1f36'], wall: '#1c1424', top: '#ff8a1c', grain: 'rgba(255,140,30,.07)', hole: ['#ff8a1c', '#0a0510'], glow: '#ff8a1c' },
+  ete: { bg: ['#ffe6a8', '#f2c77a'], wall: '#b98a52', top: '#e8c48a', grain: 'rgba(200,150,80,.15)', hole: ['#1e88c8', '#0a3a66'] },
+  printemps: { bg: ['#a8e07a', '#6cbf4f'], wall: '#2f7a3a', top: '#4fa85a', grain: 'rgba(30,90,30,.12)', hole: ['#5a3a1a', '#1a0f05'] },
+};
+function labSkin() { const k = seaKey(); return LAB_SKIN[k === 'paques' ? 'printemps' : k === 'nouvelan' ? 'hiver' : k] || LAB_SKIN.bois; }
 defGame({
-  id: 'labyrinthe', vcenter: true, name: 'Labyrinthe', icon: '🌀', cat: 'billes', min: 1, max: 1, onlineMax: 4, humans: [1, 1], target: 6, input: 'stick', tilt: true, fixedView: true,
+  id: 'labyrinthe', vcenter: true, name: 'Labyrinthe', icon: '🌀', cat: 'billes', min: 1, max: 1, onlineMax: 4, humans: [1, 1], target: 5, input: 'stick', tilt: true, fixedView: true,
   grad: ['#c89b63', '#6b4423'],
-  tag: '6 plateaux en bois',
+  tag: '40 plateaux, dont des plateaux à deux billes',
   onlineOnly: 'Ici en solo. Pour faire la course à plusieurs, chacun sur son appareil : menu En ligne.',
-  how: 'Penche ton téléphone ou ta tablette : le gyroscope fait rouler la bille (touche l’écran pour remettre l’horizon à zéro ; sinon, choisis le stick) pour faire rouler la bille jusqu’au drapeau 🏁 sans tomber dans les trous. Les fanions 🚩 sont des points de reprise. 6 plateaux de plus en plus durs !',
-  init(st) { st.target = st.players.length === 1 ? LAB_LEVELS.length : 3; },
+  how: 'Penche ton téléphone ou ta tablette : le gyroscope fait rouler la bille (touche l’écran pour remettre l’horizon à zéro ; sinon, choisis le stick) jusqu’au drapeau 🏁 sans tomber dans les trous. Les fanions 🚩 sont des points de reprise. 40 plateaux de plus en plus durs : seul, tu reprends là où tu t’étais arrêté. Sur les plateaux « Duo », tu diriges DEUX billes en même temps : chacune doit rejoindre son drapeau !',
+  init(st) { const start = Math.max(0, Math.min(LAB_N - 1, DB.labLv || 0)); st.plan = st.players.length === 1 ? [0, 1, 2, 3, 4].map((k) => (start + k < LAB_N ? start + k : ri(6, LAB_N - 1))) : [ri(0, 9), ri(10, 24), ri(25, LAB_N - 1)]; st.target = st.plan.length; },
   round(st) {
-    const L = LAB_LEVELS[st.round % LAB_LEVELS.length]; st.lv = st.round % LAB_LEVELS.length; st.lname = L.n; st.t = 0;
-    let sx = 75, sy = 75; L.g.forEach((row, r) => [...row].forEach((ch, c) => { if (ch === 'S') { sx = c * LB_C + 25; sy = r * LB_C + 25; } }));
-    st.players.forEach((p) => { p.x = sx; p.y = sy; p.vx = 0; p.vy = 0; p.cx = sx; p.cy = sy; p.fall = 0; p.falls = 0; p.done = 0; p._pt = 0; p._path = null; });
+    st.lv = st.plan[(st.round || 0) % st.plan.length]; const L = labLevel(st.lv); st.lname = L.n; st.t = 0;
+    const S = []; L.g.forEach((row, r) => [...row].forEach((ch, c) => { if (ch === 'S') S.push([c * LB_C + 25, r * LB_C + 25]); }));
+    if (!S.length) S.push([75, 75]);
+    st.players.forEach((p) => { p.falls = 0; p.done = 0; p._pt = 0; p.balls = S.map(([x, y], i) => ({ i, x, y, vx: 0, vy: 0, cx: x, cy: y, fall: 0, done: 0, roll: 0, _path: null })); p.x = S[0][0]; p.y = S[0][1]; });
   },
   update(st, dt, pr, held, taps, sticks) {
-    const L = LAB_LEVELS[st.lv]; st.t += dt;
+    const L = labLevel(st.lv); st.t += dt; const taken = (p) => new Set(p.balls.filter((b) => b.done).map((b) => b.fr));
     for (const p of st.players) {
       if (p.done) continue;
-      if (p.fall > 0) { p.fall -= dt; if (p.fall <= 0) { p.x = p.cx; p.y = p.cy; p.vx = p.vy = 0; } continue; }
-      let ax, ay;
-      if (p.bot) {
-        p._pt -= dt; if (p._pt <= 0 || !p._path) { p._path = labPath(L, p.x, p.y); p._pt = 0.4; }
-        const nx = p._path[Math.min(1, p._path.length - 1)];
-        if (nx === undefined) { ax = ay = 0; } else { const tx = (nx % 20) * LB_C + 25, ty = Math.floor(nx / 20) * LB_C + 25, d = dist(tx, ty, p.x, p.y) || 1, sp = [0, 0.45, 0.6, 0.8][p.bot]; ax = ((tx - p.x) / d) * sp - p.vx * 0.004; ay = ((ty - p.y) / d) * sp - p.vy * 0.004; }
-      } else { const s = sticks[p.seat]; ax = s.x; ay = s.y; }
-      p.vx += ax * 1100 * dt; p.vy += ay * 1100 * dt;
-      const f = Math.exp(-1.4 * dt); p.vx *= f; p.vy *= f;
-      const sp = Math.hypot(p.vx, p.vy); if (sp > 650) { p.vx *= 650 / sp; p.vy *= 650 / sp; }
-      for (let k = 0; k < 3; k++) {
-        p.x += p.vx * dt / 3; p.y += p.vy * dt / 3;
-        const c0 = Math.floor(p.x / LB_C), r0 = Math.floor(p.y / LB_C);
-        for (let r = r0 - 1; r <= r0 + 1; r++) for (let c = c0 - 1; c <= c0 + 1; c++) {
-          if (r < 0 || c < 0 || r > 19 || c > 19 || L.g[r][c] !== '#') continue;
-          const qx = clamp(p.x, c * LB_C, c * LB_C + LB_C), qy = clamp(p.y, r * LB_C, r * LB_C + LB_C), d = dist(p.x, p.y, qx, qy);
-          if (d < LB_R && d > 0) {
-            const nx = (p.x - qx) / d, ny = (p.y - qy) / d; p.x = qx + nx * LB_R; p.y = qy + ny * LB_R;
-            const dot = p.vx * nx + p.vy * ny; if (dot < 0) { p.vx -= 1.45 * dot * nx; p.vy -= 1.45 * dot * ny; if (dot < -160) fx('knock'); }
+      let ax = 0, ay = 0;
+      if (p.bot) { const live = p.balls.filter((b) => !b.done && !(b.fall > 0)); for (const b of live) { b._pt = (b._pt || 0) - dt; if (b._pt <= 0 || !b._path) { b._path = labPath(L, b.x, b.y); b._pt = 0.4; } const nx = b._path[Math.min(1, b._path.length - 1)]; if (nx === undefined) continue; const tx = (nx % 20) * LB_C + 25, ty = Math.floor(nx / 20) * LB_C + 25, d = dist(tx, ty, b.x, b.y) || 1, sp = [0, 0.45, 0.6, 0.8][p.bot]; ax += (((tx - b.x) / d) * sp - b.vx * 0.004) / live.length; ay += (((ty - b.y) / d) * sp - b.vy * 0.004) / live.length; } }
+      else { const s = sticks[p.seat]; ax = s.x; ay = s.y; }
+      for (const b of p.balls) {
+        if (b.done) continue;
+        if (b.fall > 0) { b.fall -= dt; if (b.fall <= 0) { b.x = b.cx; b.y = b.cy; b.vx = b.vy = 0; } continue; }
+        b.vx += ax * 1100 * dt; b.vy += ay * 1100 * dt;
+        const f = Math.exp(-1.4 * dt); b.vx *= f; b.vy *= f;
+        const sp = Math.hypot(b.vx, b.vy); if (sp > 650) { b.vx *= 650 / sp; b.vy *= 650 / sp; } b.roll += (sp * dt) / LB_R * (b.vx >= 0 ? 1 : -1);
+        for (let k = 0; k < 3; k++) {
+          b.x += b.vx * dt / 3; b.y += b.vy * dt / 3;
+          const c0 = Math.floor(b.x / LB_C), r0 = Math.floor(b.y / LB_C);
+          for (let r = r0 - 1; r <= r0 + 1; r++) for (let c = c0 - 1; c <= c0 + 1; c++) {
+            if (r < 0 || c < 0 || r > 19 || c > 19 || L.g[r][c] !== '#') continue;
+            const qx = clamp(b.x, c * LB_C, c * LB_C + LB_C), qy = clamp(b.y, r * LB_C, r * LB_C + LB_C), d = dist(b.x, b.y, qx, qy);
+            if (d < LB_R && d > 0) { const nx = (b.x - qx) / d, ny = (b.y - qy) / d; b.x = qx + nx * LB_R; b.y = qy + ny * LB_R; const dot = b.vx * nx + b.vy * ny; if (dot < 0) { b.vx -= 1.45 * dot * nx; b.vy -= 1.45 * dot * ny; if (dot < -160) fx('knock'); } }
           }
         }
+        const ch = labCell(L, b.x, b.y), hx = Math.floor(b.x / LB_C) * LB_C + 25, hy = Math.floor(b.y / LB_C) * LB_C + 25, fk = Math.floor(b.y / LB_C) * 20 + Math.floor(b.x / LB_C);
+        if (ch === 'O' && dist(b.x, b.y, hx, hy) < 18) { b.fall = 0.8; p.falls++; b.hx = hx; b.hy = hy; fx('fall'); }
+        else if (ch === 'C' && (b.cx !== hx || b.cy !== hy)) { b.cx = hx; b.cy = hy; fx('pop'); }
+        else if (ch === 'F' && dist(b.x, b.y, hx, hy) < 26 && !taken(p).has(fk)) { b.done = 1; b.fr = fk; b.x = hx; b.y = hy; b.vx = b.vy = 0; fx(p.balls.every((q) => q.done) ? 'goal' : 'good'); }
       }
-      const ch = labCell(L, p.x, p.y), hx = Math.floor(p.x / LB_C) * LB_C + 25, hy = Math.floor(p.y / LB_C) * LB_C + 25;
-      if (ch === 'O' && dist(p.x, p.y, hx, hy) < 18) { p.fall = 0.8; p.falls++; p.hx = hx; p.hy = hy; fx('fall'); }
-      else if (ch === 'C' && (p.cx !== hx || p.cy !== hy)) { p.cx = hx; p.cy = hy; fx('pop'); }
-      else if (ch === 'F' && dist(p.x, p.y, hx, hy) < 26) {
-        p.done = 1; fx('goal');
-        const tm = st.t.toFixed(1);
+      p.x = p.balls[0].x; p.y = p.balls[0].y;
+      if (p.balls.every((b) => b.done)) {
+        p.done = 1; const tm = st.t.toFixed(1);
         if (st.players.length === 1) {
-          let rec = ''; try { DB.lab = DB.lab || {}; const b = DB.lab[st.lv]; if (!b || st.t < b) { DB.lab[st.lv] = +tm; saveDB(); rec = b ? ' · record !' : ''; } else rec = ' · record ' + b + ' s'; } catch (e) {}
-          win(st, [p.seat], st.lname + ' : ' + tm + ' s' + rec, 2.6);
+          let rec = ''; try { DB.lab = DB.lab || {}; const bst = DB.lab[st.lv]; if (!bst || st.t < bst) { DB.lab[st.lv] = +tm; rec = bst ? ' · record !' : ''; } else rec = ' · record ' + bst + ' s'; if (st.lv + 1 > (DB.labLv || 0)) DB.labLv = Math.min(LAB_N - 1, st.lv + 1); saveDB(); } catch (e) {}
+          win(st, [p.seat], (st.lv + 1) + '. ' + st.lname + ' : ' + tm + ' s' + rec, 2.6);
         } else win(st, [p.seat], pname(st, p.seat) + ' arrive en ' + tm + ' s !', 2.6);
         return;
       }
     }
-    // les billes se cognent : on peut pousser celle de l'adversaire
-    const act = st.players.filter((p) => !p.done && !(p.fall > 0));
-    for (let a = 0; a < act.length; a++) for (let b = a + 1; b < act.length; b++) {
-      const P = act[a], Q = act[b], dx = Q.x - P.x, dy = Q.y - P.y, d = Math.hypot(dx, dy), m = LB_R * 2;
+    /* les billes se cognent (les siennes entre elles et celles des adversaires) */
+    const act = []; for (const p of st.players) for (const b of p.balls) if (!b.done && !(b.fall > 0)) act.push(b);
+    for (let a = 0; a < act.length; a++) for (let bb = a + 1; bb < act.length; bb++) {
+      const P = act[a], Q = act[bb], dx = Q.x - P.x, dy = Q.y - P.y, d = Math.hypot(dx, dy), m = LB_R * 2;
       if (d >= m || d === 0) continue;
       const nx = dx / d, ny = dy / d, ov = (m - d) / 2;
       P.x -= nx * ov; P.y -= ny * ov; Q.x += nx * ov; Q.y += ny * ov;
@@ -3787,30 +3855,35 @@ defGame({
     }
   },
   draw(c, st) {
-    const L = LAB_LEVELS[st.lv || 0];
-    const g = c.createLinearGradient(0, 0, 1000, 1000); g.addColorStop(0, '#e2b47a'); g.addColorStop(1, '#c48d52'); c.fillStyle = g; c.fillRect(0, -(E.OY || 0), 1000, 1000 + 2 * (E.OY || 0));
-    c.strokeStyle = 'rgba(120,70,30,.12)'; c.lineWidth = 3; for (let i = 0; i < 40; i++) { c.beginPath(); c.moveTo(0, i * 26 + Math.sin(i) * 8); c.bezierCurveTo(300, i * 26 + 14, 700, i * 26 - 10, 1000, i * 26 + 6); c.stroke(); }
+    const L = labLevel(st.lv || 0), K = labSkin(), T = st.time || 0;
+    const g = c.createLinearGradient(0, 0, 1000, 1000); g.addColorStop(0, K.bg[0]); g.addColorStop(1, K.bg[1]); c.fillStyle = g; c.fillRect(0, -(E.OY || 0), 1000, 1000 + 2 * (E.OY || 0));
+    c.strokeStyle = K.grain; c.lineWidth = 3; for (let i = 0; i < 40; i++) { c.beginPath(); c.moveTo(0, i * 26 + Math.sin(i) * 8); c.bezierCurveTo(300, i * 26 + 14, 700, i * 26 - 10, 1000, i * 26 + 6); c.stroke(); }
     for (let r = 0; r < 20; r++) for (let k = 0; k < 20; k++) {
       const ch = L.g[r][k], x = k * LB_C, y = r * LB_C;
-      if (ch === 'O') { c.fillStyle = '#4a2c12'; c.beginPath(); c.arc(x + 25, y + 25, 23, 0, TAU); c.fill(); c.fillStyle = '#0d0703'; c.beginPath(); c.arc(x + 25, y + 26, 19, 0, TAU); c.fill(); }
-      else if (ch === 'F') { c.fillStyle = '#3fd68a'; c.beginPath(); c.arc(x + 25, y + 25, 24, 0, TAU); c.fill(); emoji(c, '🏁', x + 25, y + 25, 38); }
+      if (ch === 'O') { if (K.glow) { c.fillStyle = K.glow + '44'; c.beginPath(); c.arc(x + 25, y + 25, 27 + Math.sin(T * 3 + r + k) * 2, 0, TAU); c.fill(); } c.fillStyle = K.hole[0]; c.beginPath(); c.arc(x + 25, y + 25, 23, 0, TAU); c.fill(); c.fillStyle = K.hole[1]; c.beginPath(); c.arc(x + 25, y + 26, 19, 0, TAU); c.fill(); }
+      else if (ch === 'F') { c.fillStyle = '#3fd68a'; c.beginPath(); c.arc(x + 25, y + 25, 24, 0, TAU); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 3; c.beginPath(); c.arc(x + 25, y + 25, 21 + Math.sin(T * 4) * 2, 0, TAU); c.stroke(); emoji(c, '🏁', x + 25, y + 25, 38); }
       else if (ch === 'C') emoji(c, '🚩', x + 25, y + 25, 30);
       else if (ch === 'S') { c.strokeStyle = 'rgba(255,255,255,.6)'; c.lineWidth = 4; c.beginPath(); c.arc(x + 25, y + 25, 20, 0, TAU); c.stroke(); }
     }
     for (let r = 0; r < 20; r++) for (let k = 0; k < 20; k++) if (L.g[r][k] === '#') { c.fillStyle = 'rgba(0,0,0,.22)'; c.fillRect(k * LB_C + 6, r * LB_C + 8, LB_C, LB_C); }
     for (let r = 0; r < 20; r++) for (let k = 0; k < 20; k++) if (L.g[r][k] === '#') {
-      const x = k * LB_C, y = r * LB_C; c.fillStyle = '#7a4a22'; c.fillRect(x, y, LB_C, LB_C);
-      c.fillStyle = '#9a6332'; c.fillRect(x, y, LB_C, 6); c.fillRect(x, y, 6, LB_C);
+      const x = k * LB_C, y = r * LB_C; c.fillStyle = K.wall; c.fillRect(x, y, LB_C, LB_C);
+      c.fillStyle = K.top; if (r === 0 || L.g[r - 1][k] !== '#') c.fillRect(x, y, LB_C, 6); if (k === 0 || L.g[r][k - 1] !== '#') c.fillRect(x, y, 6, LB_C); /* arêtes éclairées seulement sur les bords exposés */
+      if (K.snow && (r === 0 || L.g[r - 1][k] !== '#')) { c.fillStyle = '#fff'; c.beginPath(); c.moveTo(x, y + 8); for (let t = 0; t <= 5; t++) c.lineTo(x + t * 10, y + 8 + ((t * 7 + k * 3 + r) % 3 ? 2 : 9)); c.lineTo(x + LB_C, y); c.lineTo(x, y); c.fill(); }
     }
+    if (seaKey() === 'noel') { const sea = seaTheme(); if (sea && sea.garland) seaGarland(c, 10, 990, -2, T, sea.garland, 14); }
     const me = E.mode === 'local' ? 0 : E.mySeat;
     for (const p of st.players.slice().sort((a, b) => (a.seat === me) - (b.seat === me))) {
-      if (p.x === undefined || p.done) continue;
-      const a = p.seat === me ? 1 : 0.55;
-      if (p.fall > 0) { const k = p.fall / 0.8; drawMarble(c, p.hx, p.hy, LB_R * k, MB_COL[p.seat], a * k); }
-      else drawMarble(c, p.x, p.y, LB_R, MB_COL[p.seat], a);
+      if (!p.balls) continue; const a = p.seat === me ? 1 : 0.5, col = MB_COL[p.seat];
+      for (const b of p.balls) {
+        const br = LB_R * 1.4, bc = L.duo && p.seat === me ? ['#ff5d73', '#4fa8ff'][b.i] : col;
+        if (b.done) { labBall(c, b.x, b.y, br * 0.9, bc, a * 0.9, T, b.roll, false); emoji(c, '✅', b.x + 18, b.y - 18, 22, 0); continue; }
+        if (b.fall > 0) { const k = b.fall / 0.8; labBall(c, b.hx, b.hy, br * k, bc, a * k, T, b.roll, false); }
+        else labBall(c, b.x, b.y, br, bc, a, T, b.roll, p.seat === me);
+      }
     }
-    if (st.phase === 'count') say(c, (st.lv + 1) + '. ' + st.lname, 150, 56, '#fff', { box: 'rgba(60,30,10,.7)' });
-    if (st.phase === 'play') { const p = st.players.find((q) => q.seat === me) || st.players[0]; say(c, '⏱ ' + (st.t || 0).toFixed(1) + ' s   ·   chutes : ' + (p.falls || 0), -478, 26, '#fff', { single: true }); }
+    if (st.phase === 'count') say(c, (st.lv + 1) + '. ' + st.lname + (L.duo ? '  ·  2 billes !' : ''), 150, 56, '#fff', { box: 'rgba(60,30,10,.7)' });
+    if (st.phase === 'play') { const p = st.players.find((q) => q.seat === me) || st.players[0]; say(c, (st.lv + 1) + '/' + LAB_N + '  ·  ⏱ ' + (st.t || 0).toFixed(1) + ' s  ·  chutes : ' + (p.falls || 0) + (L.duo ? '  ·  billes : ' + p.balls.filter((b) => b.done).length + '/2' : ''), -478, 26, '#fff', { single: true }); }
   },
 });
 
@@ -12683,7 +12756,7 @@ function wsGlass(c, w, h, layers, ang, T, sel, done) { /* dessin d'un tube dans 
   c.fillStyle = 'rgba(255,255,255,.5)'; rr(c, -W + 7, -h + 22, 7, h - 70, 4); c.fill();
   c.fillStyle = sel ? '#ffe680' : 'rgba(235,245,255,.95)'; rr(c, -W - 8, -h - 6, w + 16, 14, 7); c.fill();
 }
-function shade(hex, k) { const n = parseInt(hex.slice(1), 16), f = (v) => Math.max(0, Math.min(255, Math.round(v + (k < 0 ? v * k : (255 - v) * k)))); return 'rgb(' + f(n >> 16) + ',' + f((n >> 8) & 255) + ',' + f(n & 255) + ')'; }
+function shade(hex, k) { if (k === undefined) k = -0.55; /* même nom que l'ancienne version des billes (assombrit à 45 %) */ const n = parseInt(hex.slice(1), 16), f = (v) => Math.max(0, Math.min(255, Math.round(v + (k < 0 ? v * k : (255 - v) * k)))); return 'rgb(' + f(n >> 16) + ',' + f((n >> 8) & 255) + ',' + f(n & 255) + ')'; }
 const WS_D = [0.22, 0.34, 0.24]; /* durées : aller, verser, retour */
 defGame({
   id: 'trieau', name: 'Tri des couleurs', icon: '🧪', cat: 'strategie', min: 1, max: 4, target: 1, input: 'raw', layout: 'full', noCorners: true, fixedView: true,

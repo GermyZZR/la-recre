@@ -807,7 +807,7 @@ function wsGlass(c, w, h, layers, ang, T, sel, done) { /* dessin d'un tube dans 
   c.fillStyle = 'rgba(255,255,255,.5)'; rr(c, -W + 7, -h + 22, 7, h - 70, 4); c.fill();
   c.fillStyle = sel ? '#ffe680' : 'rgba(235,245,255,.95)'; rr(c, -W - 8, -h - 6, w + 16, 14, 7); c.fill();
 }
-function shade(hex, k) { const n = parseInt(hex.slice(1), 16), f = (v) => Math.max(0, Math.min(255, Math.round(v + (k < 0 ? v * k : (255 - v) * k)))); return 'rgb(' + f(n >> 16) + ',' + f((n >> 8) & 255) + ',' + f(n & 255) + ')'; }
+function shade(hex, k) { if (k === undefined) k = -0.55; /* même nom que l'ancienne version des billes (assombrit à 45 %) */ const n = parseInt(hex.slice(1), 16), f = (v) => Math.max(0, Math.min(255, Math.round(v + (k < 0 ? v * k : (255 - v) * k)))); return 'rgb(' + f(n >> 16) + ',' + f((n >> 8) & 255) + ',' + f(n & 255) + ')'; }
 const WS_D = [0.22, 0.34, 0.24]; /* durées : aller, verser, retour */
 defGame({
   id: 'trieau', name: 'Tri des couleurs', icon: '🧪', cat: 'strategie', min: 1, max: 4, target: 1, input: 'raw', layout: 'full', noCorners: true, fixedView: true,
