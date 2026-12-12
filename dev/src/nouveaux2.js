@@ -106,7 +106,7 @@ defGame({
     st.done = []; st.msg = '';
     if (st.rank) { const P = st.rank[0], T = st.rank[st.rank.length - 1], hp = st.hands[P], ht = st.hands[T]; const best = ht.splice(ht.length - 2, 2), worst = hp.splice(0, 2); hp.push(...best); ht.push(...worst); this.sortAll(st); st.msg = 'Échange : ' + st.players[T].name + ' donne ses 2 meilleures cartes à ' + st.players[P].name; }
     st.turn = st.rank ? st.rank[st.rank.length - 1] : o.find((s) => st.hands[s].some((c) => c.r === 3 && c.s === 1)) ?? o[0];
-    st.pile = null; st.lastBy = -1; st.passes = new Set(); st.sel = []; st.rv = false; st._bt = 1.4; st.played = null;
+    st.pile = null; st.lastBy = -1; st.passes = new Set(); st.sel = []; st.rv = false; st._bt = 1.4; st.played = null; st.tt = 0;
   },
   sortAll(st) { for (const h of st.hands) h.sort((a, b) => a.r - b.r || a.s - b.s); },
   groups(h) { const g = {}; h.forEach((c, i) => (g[c.r] = g[c.r] || []).push(i)); return g; },
@@ -150,7 +150,7 @@ defGame({
   btns(st) { return [{ x: 1120, y: 560, w: 200, h: 84, act: 'play', label: 'Jouer', col: '#7CFFB2', on: this.legal(st, st.turn, st.sel) }, { x: 1340, y: 560, w: 200, h: 84, act: 'pass', label: 'Passer', col: '#cfd6e0', on: !!st.pile }]; },
   update(st, dt, pr, held, taps) {
     if (!st.hands || st.phase !== 'play') return;
-    if (st.tt > 0) { st.tt -= dt; if (st.tt <= 0) { st.pile = null; st.passes = new Set(); st.turn = st.lead; st.rv = false; st._bt = 1; for (const p of st.players) p.last = ''; } return; }
+    if (st.tt > 0) { st.tt -= dt; if (st.tt <= 0) { st.tt = 0; st.pile = null; st.passes = new Set(); st.turn = st.lead; st.rv = false; st._bt = 1; for (const p of st.players) p.last = ''; } return; }
     const cur = st.players[st.turn];
     if (!st.hands[st.turn].length) { st.turn = this.nxt(st, st.turn); return; }
     if (cur.bot) { st._bt -= dt; if (st._bt > 0) return; const m = this.bot(st, st.turn); if (m) this.play(st, st.turn, m); else this.pass(st, st.turn); return; }
@@ -171,7 +171,7 @@ defGame({
     const vs = cViewSeat(st);
     if (vs >= 0 && st.hands[vs]) {
       const h = st.hands[vs], R = cHandRects(h.length, 13); R.forEach(([x, y, w, hh], i) => drawCardGen(c, x, st.sel.includes(i) && vs === st.turn ? y - 30 : y, w, hh, PR_LAB[h[i].r], SUITS[h[i].s], isRed(h[i].s), { sel: st.sel.includes(i) && vs === st.turn }));
-      if (vs === st.turn && st.phase === 'play' && !st.tt) this.btns(st).forEach((b) => cBtn(c, b));
+      if (vs === st.turn && st.phase === 'play' && !(st.tt > 0)) this.btns(st).forEach((b) => cBtn(c, b));
     } else if (st.phase === 'play' && !st.players[st.turn].bot) cPassScreen(c, st);
     if (st.players[st.turn].bot && st.phase === 'play') say(c, '🤖 ' + st.players[st.turn].name + ' joue…', 40, 28, '#fff', { single: true });
   },
