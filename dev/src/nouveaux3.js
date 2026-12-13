@@ -23,7 +23,7 @@ defGame({
   id: 'demineur', name: 'Démineur', icon: '⛏️', cat: 'strategie', min: 1, max: 4, target: 1e9, input: 'tap', fixedView: true, noCorners: true,
   grad: ['#7f8c8d', '#2c3e50'],
   tag: 'Seul ou chacun son tour',
-  how: 'Touche une case pour la découvrir. Un chiffre indique combien de mines la touchent (même en diagonale). Seul : découvre toutes les cases sans mine ; le bouton 🚩 sert à poser des drapeaux. À plusieurs : chacun son tour découvre UNE case et marque autant de points que de cases ouvertes ; tomber sur une mine coûte une vie (3 vies). Quand tout est découvert, le meilleur score gagne.',
+  how: 'Touche deux fois rapidement une case pour la découvrir (un seul tap pose un drapeau 🚩). Un chiffre indique combien de mines la touchent (même en diagonale). Seul : découvre toutes les cases sans mine ; un tap pose (ou enlève) un drapeau 🚩, deux taps rapides découvrent la case. À plusieurs : chacun son tour découvre UNE case et marque autant de points que de cases ouvertes ; tomber sur une mine coûte une vie (3 vies). Quand tout est découvert, le meilleur score gagne.',
   init(st) { st.H = stretchH(40, 2); st.C = 9; st.R = clamp(Math.floor(((st.H || 1000) - 330) / 106), 9, 16); },
   round(st) {
     const n = st.C * st.R; st.m = new Array(n).fill(0); st.o = new Array(n).fill(0); st.n = new Array(n).fill(0); st.mines = Math.round(n * 0.16); st.ready = false;
@@ -58,11 +58,11 @@ defGame({
     if (p.bot) { st._bt -= dt; if (st._bt <= 0) this.reveal(st, !st.ready ? ri(0, st.C * st.R - 1) : this.botMove(st, p.bot)); return; }
     for (const t of taps) {
       if (t.seat >= 0 && t.seat !== p.seat) continue;
-      if (st.players.length === 1 && t.y > (st.H || 1000) - 130) { st.flag = !st.flag; fx('tap'); return; }
       const x = Math.floor((t.x - G.x0) / G.cs), y = Math.floor((t.y - G.y0) / G.cs); if (x < 0 || y < 0 || x >= st.C || y >= st.R) continue;
       const i = y * st.C + x; if (st.o[i] === 1 || st.o[i] === 3) continue;
-      if (st.flag) { st.o[i] = st.o[i] === 2 ? 0 : 2; fx('tap'); return; } if (st.o[i] === 2) continue;
-      this.reveal(st, i); return;
+      /* un tap = drapeau ; deux taps rapides sur la même case = découvrir */
+      const L = st.lastTap; if (L && L.i === i && st.t - L.t < 0.38) { st.lastTap = null; st.o[i] = L.prev; if (L.prev === 2) { fx('tap'); return; } this.reveal(st, i); return; }
+      st.lastTap = { i, t: st.t, prev: st.o[i] }; st.o[i] = st.o[i] === 2 ? 0 : 2; fx('tap'); return;
     }
   },
   draw(c, st) {
@@ -76,7 +76,7 @@ defGame({
     }
     const n = st.order.length;
     if (n > 1) st.order.forEach((s, i) => { const p = st.players[s], w = 940 / n, x = 30 + i * w; c.fillStyle = s === st.turn ? SEATS[s].c : 'rgba(0,0,0,.35)'; rr(c, x + 4, 50, w - 8, 110, 22); c.fill(); emoji(c, p.alive ? (p.bot ? '🤖' : p.emo) : '💀', x + 40, 105, 40, 0); c.fillStyle = '#fff'; c.font = `900 30px ${FONT}`; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(p.pts + ' · ' + '❤️'.repeat(Math.max(0, p.lives)), x + 70, 105); });
-    else { c.fillStyle = '#fff'; c.font = `900 36px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('⏱ ' + Math.floor(st.t) + ' s   ·   💣 ' + st.mines + '   ·   reste ' + this.left(st), 500, 110); cBtn(c, { x: 250, y: H - 120, w: 500, h: 90, label: st.flag ? '🚩 Mode drapeau : ON' : '👆 Mode découvrir', col: st.flag ? '#ff6b6b' : '#ffd84a', fs: 32 }); }
+    else { c.fillStyle = '#fff'; c.font = `900 36px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('⏱ ' + Math.floor(st.t) + ' s   ·   💣 ' + st.mines + '   ·   reste ' + this.left(st), 500, 110); c.font = `800 30px ${FONT}`; c.fillStyle = 'rgba(255,255,255,.75)'; c.fillText('👆 1 tap : 🚩 drapeau   ·   👆👆 2 taps : découvrir', 500, H - 80); }
     if (st.msg) { c.fillStyle = '#ffe08a'; c.font = `800 26px ${FONT}`; c.textAlign = 'center'; c.fillText(st.msg, 500, G.y0 + st.R * cs + 40); }
   },
 });
