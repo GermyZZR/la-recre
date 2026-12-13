@@ -637,14 +637,14 @@ function bnShip(c, x, y, w, h, hz, col, dark, sunk, T) { /* coque avec étrave p
 }
 function bnSea() { const k = seaKey(); return k === 'noel' || k === 'nouvelan' ? ['#123a5e', '#071a2e', '🧊'] : k === 'hiver' ? ['#3f86b8', '#14466e', '🧊'] : k === 'halloween' ? ['#1f3a33', '#07120f', '🎃'] : k === 'ete' ? ['#19c2c9', '#0a6f9e', '🐠'] : k === 'paques' || k === 'printemps' ? ['#2aa6c9', '#10567e', '🦆'] : ['#1a7fb0', '#0c3d63', '']; }
 defGame({
-  id: 'navale', noCorners: true, name: 'Bataille navale', icon: '🚢', cat: 'strategie', min: 2, max: 4, target: 99, input: 'tap', fixedView: true, layout: 'full',
+  id: 'navale', noCorners: true, name: 'Bataille navale', icon: '🚢', cat: 'strategie', min: 2, max: 4, target: 99, input: 'raw', fixedView: true, layout: 'full',
   grad: ['#2fb8d8', '#14507a'],
   tag: 'Place ta flotte, coule celles des autres',
-  how: 'Chacun place sa flotte en secret : porte-avions (5), croiseur (4), destroyer (3), sous-marin (3) et torpilleur (2). Touche une case pour poser le bateau, ↻ pour le tourner, 🎲 pour tout placer au hasard. Ensuite, chacun son tour, choisis l’adversaire à attaquer (à 3 ou 4) et tire sur une case : dans l’eau, touché ou coulé ! Chaque bateau coulé rapporte autant de points que sa taille. Une flotte entièrement coulée est éliminée ; à la fin, le plus de points gagne. Sur un même écran, on se passe le téléphone sans regarder !',
+  how: 'Chacun place sa flotte en secret : porte-avions (5), croiseur (4), destroyer (3), sous-marin (3) et torpilleur (2). Dessine chaque bateau sur la grille en glissant le doigt (deux cases suffisent pour donner le sens) ; touche un bateau posé pour l’enlever, 🎲 place tout au hasard. Ensuite, chacun son tour, choisis l’adversaire à attaquer (à 3 ou 4) et tire sur une case : dans l’eau, touché ou coulé ! Quand tu touches un bateau, tu rejoues. Chaque bateau coulé rapporte autant de points que sa taille. Une flotte entièrement coulée est éliminée ; à la fin, le plus de points gagne. Sur un même écran, on se passe le téléphone sans regarder !',
   init(st) { st.H = stretchH(16, 2.0); },
   round(st) {
     st.stage = 'place'; st.fl = {}; st.sh = {}; st.turn = 0; st.rv = false; st.anim = null; st.msg = ''; st.mt = 0; st.wait = 0; st.ctgt = -1; st.log = [];
-    for (const p of st.players) { st.fl[p.seat] = { ships: [], g: new Array(100).fill(-1) }; st.sh[p.seat] = new Array(100).fill(0); p.score = 0; p.ready = 0; p.cur = 0; p.hz = 1; p.tgt = -1; p.out = 0;
+    for (const p of st.players) { st.fl[p.seat] = { ships: [], g: new Array(100).fill(-1) }; st.sh[p.seat] = new Array(100).fill(0); p.score = 0; p.ready = 0; p.cur = 0; p.drag = null; p.tgt = -1; p.out = 0;
       if (p.bot) { this.auto(st, p.seat); p.ready = 1; } }
     st.pi = this.nextPlacer(st, -1);
   },
@@ -671,7 +671,7 @@ defGame({
     else { const k = F.g[i], ship = F.ships[k]; fx('boom'); st.msg = 'Touché !';
       if (ship.cells.every((q) => st.sh[t][q] >= 2)) { ship.sunk = s; p.score += ship.L; st.msg = 'Coulé ! ' + BN_SHIPS[k][1] + ' de ' + pname(st, t) + ' : +' + ship.L; fx('goal'); st.pop = { t: 0, txt: '+' + ship.L, s };
         if (!this.alive(st, t)) { st.players[t].out = 1; st.msg = '💥 La flotte de ' + pname(st, t) + ' est coulée !'; fx('big'); } } }
-    st.mt = 2.2; st.wait = p.bot ? 0.7 : 1.2; st.anim = null;
+    st.mt = 2.2; st.wait = p.bot ? 0.7 : 1.2; st.anim = null; st.again = res === 2 && this.foes(st, s).length > 0; if (st.again) st.msg += ' · ' + pname(st, s) + ' rejoue !';
     const left = st.players.filter((q) => !q.out);
     if (left.length <= 1) { const best = Math.max(...st.players.map((q) => q.score)), ws = st.players.filter((q) => q.score === best).map((q) => q.seat); st.over = true; win(st, ws, (ws.length === 1 ? pname(st, ws[0]) + ' amiral' : 'Égalité') + ' · ' + best + ' pts', 3.4, false); }
   },
@@ -682,19 +682,28 @@ defGame({
     if (lv >= 2 || Math.random() < 0.5) { const tgt = []; for (let i = 0; i < 100; i++) if (sh[i] >= 2 && F.ships[F.g[i]].sunk < 0) { const r = Math.floor(i / 10), c = i % 10; for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const a = r + dr, b = c + dc; if (a >= 0 && a < 10 && b >= 0 && b < 10 && !sh[a * 10 + b]) tgt.push(a * 10 + b); } } if (tgt.length) return [t, pick(tgt)]; }
     if (lv === 3) { const par = free.filter((i) => (Math.floor(i / 10) + (i % 10)) % 2 === 0); if (par.length) return [t, pick(par)]; }
     return [t, pick(free)]; },
-  btnsPlace(st) { const G = this.geo(st), y = G.y0 + G.big + 40; return [{ x: 60, y, w: 270, h: 96, act: 'rot', label: '↻ Tourner', col: '#cfe3ff', on: true }, { x: 365, y, w: 270, h: 96, act: 'auto', label: '🎲 Hasard', col: '#ffe9a8', on: true }, { x: 670, y, w: 270, h: 96, act: 'ok', label: '✔ Prêt', col: '#7CFFB2', on: this.placed(st, st.pi) }]; },
+  btnsPlace(st) { const G = this.geo(st), y = G.y0 + G.big + 40; return [{ x: 120, y, w: 340, h: 96, act: 'auto', label: '🎲 Au hasard', col: '#ffe9a8', on: true }, { x: 540, y, w: 340, h: 96, act: 'ok', label: '✔ Prêt', col: '#7CFFB2', on: this.placed(st, st.pi) }]; },
+  listRects(st) { const G = this.geo(st), y = G.y0 + G.big + 190; return BN_SHIPS.map((_, k) => ({ k, x: 60 + (k % 3) * 300, y: y + Math.floor(k / 3) * 110, w: 290, h: 96 })); },
+  cellAt(G, x, y, clampIt) { let c = Math.floor((x - G.x0) / G.S), r = Math.floor((y - G.y0) / G.S); if (clampIt) { c = clamp(c, 0, 9); r = clamp(r, 0, 9); } return c < 0 || r < 0 || c > 9 || r > 9 ? -1 : r * 10 + c; },
+  dragPlan(st, q) { /* bateau dessiné : sens donné par les deux premières cases, longueur = celle du bateau choisi */
+    const d = q.drag; if (!d || d.b === d.a) return null; const F = st.fl[q.seat], r0 = Math.floor(d.a / 10), c0 = d.a % 10, dr = Math.floor(d.b / 10) - r0, dc = d.b % 10 - c0, hz = Math.abs(dc) >= Math.abs(dr), dir = hz ? Math.sign(dc) : Math.sign(dr), n = Math.max(Math.abs(dr), Math.abs(dc)) + 1;
+    const free = BN_SHIPS.map((_, k) => k).filter((k) => !F.ships[k]); if (!free.length) return null;
+    let k = free.find((j) => BN_SHIPS[j][0] === n && j === q.cur); if (k === undefined) k = n > 2 ? free.find((j) => BN_SHIPS[j][0] === n) : undefined; if (k === undefined) k = free.includes(q.cur) ? q.cur : free[0];
+    const L = BN_SHIPS[k][0], cells = []; let sr = r0, sc = c0; /* si ça dépasse du bord, on recule le bateau pour qu'il tienne */ const er = r0 + (hz ? 0 : dir * (L - 1)), ec = c0 + (hz ? dir * (L - 1) : 0); if (er < 0) sr -= er; if (er > 9) sr -= er - 9; if (ec < 0) sc -= ec; if (ec > 9) sc -= ec - 9;
+    for (let t = 0; t < L; t++) { const r = sr + (hz ? 0 : dir * t), c = sc + (hz ? dir * t : 0); cells.push(r * 10 + c); }
+    cells.sort((a, b) => a - b); return { k, cells, hz, bad: !this.fits(st, q.seat, cells) }; },
   tabs(st, s) { const f = this.foes(st, s), w = Math.min(300, 900 / Math.max(1, f.length)); return f.map((t, k) => ({ t, x: 500 + (k - (f.length - 1) / 2) * (w + 10) - w / 2, y: 150, w, h: 110 })); },
-  update(st, dt, pr, held, taps) {
+  update(st, dt, pr, held, taps0, sticks, flicks, touch, raw) { const taps = (raw || []).filter((e) => e.ty === 'd');
     if (!st.fl || st.phase !== 'play') return; st.mt = Math.max(0, st.mt - dt); if (st.pop) { st.pop.t += dt; if (st.pop.t > 1.5) st.pop = null; }
     const G = this.geo(st);
     if (st.stage === 'place') {
-      if (E.mode !== 'local') { for (const t of taps) { const q = st.players[t.seat >= 0 ? t.seat : E.mySeat]; if (!q || q.bot || q.ready) continue; this.placeTap(st, q, t, G); } }
-      else if (st.pi >= 0) { const q = st.players[st.pi]; for (const t of taps) { if (this.hidden(st) && !st.rv) { st.rv = true; continue; } this.placeTap(st, q, t, G); } }
+      if (E.mode !== 'local') { for (const t of raw || []) { const q = st.players[t.seat >= 0 ? t.seat : E.mySeat]; if (!q || q.bot || q.ready) continue; this.placeEv(st, q, t, G); } }
+      else if (st.pi >= 0) { const q = st.players[st.pi]; for (const t of raw || []) { if (this.hidden(st) && !st.rv) { if (t.ty === 'd') st.rv = true; continue; } this.placeEv(st, q, t, G); } }
       if (st.players.every((q) => q.ready)) { st.stage = 'fight'; st.turn = st.players[0].seat; st.rv = false; st._bt = 1; st.msg = 'Feu à volonté !'; st.mt = 1.5; fx('go'); }
       return;
     }
     if (st.anim) { st.anim.a += dt; if (st.anim.a > 0.55) this.resolve(st); return; }
-    if (st.wait > 0) { st.wait -= dt; if (st.wait <= 0) this.nextTurn(st); return; }
+    if (st.wait > 0) { st.wait -= dt; if (st.wait <= 0) { if (st.again) { st.again = false; st._bt = rnd(0.4, 0.7); } else this.nextTurn(st); } return; }
     const cur = st.players[st.turn]; if (cur.out) { this.nextTurn(st); return; }
     if (cur.tgt < 0 || st.players[cur.tgt].out || cur.tgt === cur.seat) cur.tgt = this.foes(st, cur.seat)[0];
     if (cur.bot) { st.ctgt = cur.tgt; st._bt -= dt; if (st._bt > 0) return; const [t, i] = this.botPick(st, cur.seat); cur.tgt = t; this.fire(st, cur.seat, t, i); return; }
@@ -706,14 +715,20 @@ defGame({
       if (this.fire(st, cur.seat, cur.tgt, r * 10 + c)) return;
     }
   },
-  placeTap(st, q, t, G) {
-    const s = q.seat, b = cBtnHit(this.btnsPlace(Object.assign({}, st, { pi: s })), t);
-    if (b) { if (b.act === 'rot') { q.hz = q.hz ? 0 : 1; fx('tap'); } else if (b.act === 'auto') { this.auto(st, s); q.cur = BN_SHIPS.length; fx('pop'); } else if (b.act === 'ok' && this.placed(st, s)) { q.ready = 1; fx('good'); st.pi = this.nextPlacer(st); st.rv = false; } return; }
-    const c = Math.floor((t.x - G.x0) / G.S), r = Math.floor((t.y - G.y0) / G.S); if (c < 0 || r < 0 || c > 9 || r > 9) return; const i = r * 10 + c, F = st.fl[s];
-    if (F.g[i] >= 0) { const k = F.g[i]; this.lift(st, s, k); q.cur = k; fx('tap'); return; }
-    let k = q.cur; if (k >= BN_SHIPS.length || F.ships[k]) k = BN_SHIPS.findIndex((_, j) => !F.ships[j]); if (k < 0) return;
-    let cells = bnCells(i, BN_SHIPS[k][0], q.hz); if (!cells) { const L = BN_SHIPS[k][0], r0 = q.hz ? r : Math.min(r, 10 - L), c0 = q.hz ? Math.min(c, 10 - L) : c; cells = bnCells(r0 * 10 + c0, L, q.hz); }
-    if (!this.fits(st, s, cells)) { fx('bad'); return; } this.put(st, s, k, cells, q.hz); fx('flip'); q.cur = BN_SHIPS.findIndex((_, j) => !F.ships[j]); if (q.cur < 0) q.cur = BN_SHIPS.length;
+  placeEv(st, q, t, G) {
+    const s = q.seat, F = st.fl[s];
+    if (t.ty === 'd') {
+      const bt = cBtnHit(this.btnsPlace(Object.assign({}, st, { pi: s })), t);
+      if (bt) { if (bt.act === 'auto') { this.auto(st, s); q.cur = BN_SHIPS.length; fx('pop'); } else if (bt.act === 'ok' && this.placed(st, s)) { q.ready = 1; fx('good'); st.pi = this.nextPlacer(st); st.rv = false; } return; }
+      const lr = this.listRects(st).find((r) => t.x > r.x && t.x < r.x + r.w && t.y > r.y && t.y < r.y + r.h); if (lr) { if (F.ships[lr.k]) this.lift(st, s, lr.k); q.cur = lr.k; fx('tap'); return; }
+      const i = this.cellAt(G, t.x, t.y); if (i < 0) return;
+      if (F.g[i] >= 0) { const k = F.g[i]; this.lift(st, s, k); q.cur = k; q.drag = null; fx('tap'); return; }
+      q.drag = { a: i, b: i, id: t.id }; return;
+    }
+    if (!q.drag || (t.id !== undefined && q.drag.id !== undefined && t.id !== q.drag.id)) return;
+    if (t.ty === 'm') { const i = this.cellAt(G, t.x, t.y, true); if (i !== q.drag.b) { q.drag.b = i; fx('tap'); } return; }
+    if (t.ty === 'u') { const i = this.cellAt(G, t.x, t.y, true); if (i >= 0) q.drag.b = i; const P = this.dragPlan(st, q); q.drag = null; if (!P) return;
+      if (!P.cells || P.bad) { fx('bad'); return; } this.put(st, s, P.k, P.cells, P.hz); fx('flip'); const nx = BN_SHIPS.findIndex((_, j) => !F.ships[j]); q.cur = nx < 0 ? BN_SHIPS.length : nx; }
   },
   viewer(st) { if (E.mode !== 'local') return E.mySeat; const L = this.locals(st); if (L.length === 1) return L[0].seat; if (st.stage === 'place') return st.rv ? st.pi : -1; const cur = st.players[st.turn]; return !cur.bot && st.rv ? cur.seat : -1; },
   grid(c, G, x0, y0, S, label) { c.fillStyle = 'rgba(0,30,60,.35)'; rr(c, x0 - 8, y0 - 8, S * 10 + 16, S * 10 + 16, 14); c.fill(); c.strokeStyle = 'rgba(255,255,255,.18)'; c.lineWidth = 2; for (let k = 0; k <= 10; k++) { c.beginPath(); c.moveTo(x0 + k * S, y0); c.lineTo(x0 + k * S, y0 + S * 10); c.moveTo(x0, y0 + k * S); c.lineTo(x0 + S * 10, y0 + k * S); c.stroke(); }
@@ -738,8 +753,10 @@ defGame({
       const q = st.players[V], F = st.fl[V]; spTxt(c, '⚓ ' + pname(st, V) + ' : place ta flotte', 500, 200, 44, SEATS[V].c);
       this.grid(c, G, G.x0, G.y0, G.S, true); this.ships(c, st, V, G.x0, G.y0, G.S, true, T);
       this.btnsPlace(Object.assign({}, st, { pi: V })).forEach((b) => cBtn(c, b));
-      const y = G.y0 + G.big + 190; BN_SHIPS.forEach(([L, n], k) => { const x = 70 + (k % 3) * 300, yy = y + Math.floor(k / 3) * 110, on = !F.ships[k], cur = k === q.cur; c.fillStyle = cur ? 'rgba(255,255,255,.25)' : 'rgba(0,0,0,.25)'; rr(c, x - 10, yy - 10, 290, 96, 16); c.fill(); if (on) bnShip(c, x, yy, L * 52, 40, true, '#9aa7b4', null, false, T); else { c.globalAlpha = 0.4; bnShip(c, x, yy, L * 52, 40, true, '#9aa7b4', null, false, T); c.globalAlpha = 1; emoji(c, '✅', x + 250, yy + 20, 34, 0); } c.font = `800 24px ${FONT}`; c.fillStyle = '#fff'; c.textAlign = 'left'; c.fillText(n + ' (' + L + ')', x, yy + 66); });
-      spTxt(c, (q.hz ? 'Horizontal' : 'Vertical') + ' · touche un bateau posé pour le reprendre', 500, G.y0 - 40, 26, '#cde');
+      { const P = this.dragPlan(st, q); if (P && P.cells) { const a = P.cells[0], b2 = P.cells[P.cells.length - 1], x = G.x0 + (a % 10) * G.S + G.S * 0.1, y = G.y0 + Math.floor(a / 10) * G.S + G.S * 0.1, w = (b2 % 10 - a % 10 + 1) * G.S - G.S * 0.2, h = (Math.floor(b2 / 10) - Math.floor(a / 10) + 1) * G.S - G.S * 0.2; c.globalAlpha = 0.75; bnShip(c, x, y, w, h, P.hz, P.bad ? '#ff5a5a' : '#7CFFB2', null, true, T); c.globalAlpha = 1; spTxt(c, BN_SHIPS[P.k][1] + ' (' + BN_SHIPS[P.k][0] + ')', 500, G.y0 - 40, 30, P.bad ? '#ff8a8a' : '#7CFFB2'); }
+        else if (q.drag) { const i = q.drag.a; c.fillStyle = 'rgba(124,255,178,.45)'; c.fillRect(G.x0 + (i % 10) * G.S, G.y0 + Math.floor(i / 10) * G.S, G.S, G.S); } }
+      this.listRects(st).forEach(({ k, x: x0r, y: y0r }) => { const [L, n] = BN_SHIPS[k], x = x0r + 10, yy = y0r + 10, on = !F.ships[k], cur = k === q.cur; c.fillStyle = cur ? 'rgba(255,255,255,.25)' : 'rgba(0,0,0,.25)'; rr(c, x - 10, yy - 10, 290, 96, 16); c.fill(); if (on) bnShip(c, x, yy, L * 52, 40, true, '#9aa7b4', null, false, T); else { c.globalAlpha = 0.4; bnShip(c, x, yy, L * 52, 40, true, '#9aa7b4', null, false, T); c.globalAlpha = 1; emoji(c, '✅', x + 250, yy + 20, 34, 0); } c.font = `800 24px ${FONT}`; c.fillStyle = '#fff'; c.textAlign = 'left'; c.fillText(n + ' (' + L + ')', x, yy + 66); });
+      if (!q.drag) spTxt(c, 'Glisse le doigt sur la grille pour dessiner un bateau · touche-le pour l’enlever', 500, G.y0 - 40, 24, '#cde');
       return;
     }
     /* combat */
