@@ -260,16 +260,16 @@ const TX_VH = [1400, 900, 1800];
 defGame({
   id: 'troupeau', name: 'Troupeau express', icon: '🐏', cat: 'strategie', min: 1, max: 4, target: 3, input: 'raw', layout: 'full', noCorners: true, fixedView: true,
   grad: ['#a8e063', '#56ab2f'], tag: '50 niveaux : fais sortir tout le troupeau !',
-  how: 'Le pré est bondé ! Touche un animal : il fonce tout droit dans le sens de sa flèche et sort du pré… sauf si quelqu’un lui barre la route : il se cogne et revient. Trouve le bon ordre pour vider le pré. Seul : 50 niveaux, 3 cœurs par niveau (une bosse = un cœur). À plusieurs : tout le monde a le même pré, le premier qui le vide gagne la manche ; une bosse t’étourdit 1 s et quand tu fais sortir 3 animaux d’affilée très vite, tu envoies une botte de foin 🌾 dans le pré des autres (elle s’envole au bout de 8 s) !',
+  how: 'Le pré est bondé ! Touche un animal : il fonce tout droit dans le sens de sa flèche et sort du pré… sauf si quelqu’un lui barre la route : il se cogne et revient. Trouve le bon ordre pour vider le pré. Seul : 50 niveaux, 3 cœurs par niveau (une bosse = un cœur). Les rochers et sapins ne bougent jamais, mais fonce sur un cadeau 🎁 : il s’ouvre, libère le passage et te donne un cœur (à plusieurs : une botte de foin pour les autres). À plusieurs : tout le monde a le même pré, le premier qui le vide gagne la manche ; une bosse t’étourdit 1 s et quand tu fais sortir 3 animaux d’affilée très vite, tu envoies une botte de foin 🌾 dans le pré des autres (elle s’envole au bout de 8 s) !',
   init(st) { st.H = stretchH(16, 2.0); if (st.players.length === 1) st.solo = 1; },
   round(st) {
     st.lv = st.solo ? Math.max(1, Math.min(TX_N, (DB.dash && DB.dash.lv) || 1)) : Math.min(TX_N, 4 + (st.round || 0) * 9 + ri(0, 6));
     const L = txLevel(st.lv); st.dt0 = 0;
-    st.players.forEach((p) => Object.assign(p, { an: L.A.map((a, i) => ({ ...a, i, out: 0, mv: null })), hay: [], left: L.A.length, moves: 0, bumps: 0, hearts: 3, stun: 0, combo: [], done: 0, fx: [], bnext: rnd(1, 2) }));
+    st.players.forEach((p) => Object.assign(p, { an: L.A.map((a, i) => ({ ...a, i, out: 0, mv: null })), hay: [], left: L.A.length, moves: 0, bumps: 0, hearts: 3, stun: 0, opened: {}, combo: [], done: 0, fx: [], bnext: rnd(1, 2) }));
   },
   views(st) { return spViews(st, TX_VH); },
   geo(L, VH) { const top = 150, bot = VH - 170, cs = Math.min(900 / L.C, (bot - top) / L.R), w = cs * L.C, h = cs * L.R; return { cs, x0: 500 - w / 2, y0: top + (bot - top - h) / 2, w, h }; },
-  occ(st, p, x, y, skip) { const L = txLevel(st.lv); if (L.obs.some(([ox, oy]) => ox === x && oy === y)) return 'o'; if (p.hay.some((h) => h.x === x && h.y === y)) return 'h'; for (const a of p.an) if (!a.out && a.i !== skip && txCells(a).some(([cx, cy]) => cx === x && cy === y)) return a; return null; },
+  occ(st, p, x, y, skip) { const L = txLevel(st.lv), oi = L.obs.findIndex(([ox, oy]) => ox === x && oy === y); if (oi >= 0 && !p.opened[oi]) return oi % 2 ? { gift: oi } : 'o'; if (p.hay.some((h) => h.x === x && h.y === y)) return 'h'; for (const a of p.an) if (!a.out && a.i !== skip && txCells(a).some(([cx, cy]) => cx === x && cy === y)) return a; return null; },
   tapA(st, p, a) {
     if (a.out || a.mv || p.stun > 0 || p.done) return; const L = txLevel(st.lv), [dx, dy] = TX_D[a.dir]; let x = a.x + dx, y = a.y + dy, steps = 0, hit = null;
     while (x >= 0 && y >= 0 && x < L.C && y < L.R) { const o = this.occ(st, p, x, y, a.i); if (o) { hit = o; break; } x += dx; y += dy; steps++; }
@@ -277,6 +277,9 @@ defGame({
     if (!hit) { a.mv = { t: 0, ok: 1, dist: steps + 2 + (a.big ? 1 : 0) }; a.out = 1; p.left--; fx('swish'); const now = st.dt0; p.combo = p.combo.filter((t) => now - t < 2.2); p.combo.push(now);
       if (!st.solo && p.combo.length >= 3) { p.combo = []; this.sendHay(st, p); }
       if (p.left === 0) { p.done = 1; p.ft = st.dt0; } }
+    else if (hit.gift !== undefined) { /* cadeau surprise : l'animal le percute, le cadeau s'ouvre et libère le passage */
+      a.mv = { t: 0, ok: 0, dist: steps, hit: -1 }; const oi = hit.gift; p.opened[oi] = 1; const [gx, gy] = L.obs[oi]; p.fx.push({ k: 'gift', t: 1.4, x: gx, y: gy });
+      if (st.solo) { p.hearts = Math.min(5, p.hearts + 1); p.fx.push({ k: 'heart', t: 1.4 }); } else this.sendHay(st, p); fx('goal'); }
     else { a.mv = { t: 0, ok: 0, dist: steps, hit: typeof hit === 'object' ? hit.i : -1 }; p.bumps++; fx('bad'); if (st.solo) { p.hearts--; } else p.stun = 1.1; }
   },
   sendHay(st, p) { const L = txLevel(st.lv); for (const q of st.players) { if (q === p || q.done) continue; for (let t = 0; t < 40; t++) { const x = ri(0, L.C - 1), y = ri(0, L.R - 1); if (!this.occ(st, q, x, y)) { q.hay.push({ x, y, t: 8 }); q.fx.push({ k: 'hay', t: 1.2 }); break; } } } fx('pop'); p.fx.push({ k: 'sent', t: 1.2 }); },
@@ -310,8 +313,11 @@ defGame({
     c.strokeStyle = '#8a5a2b'; c.lineWidth = 8; c.strokeRect(G.x0 - 6, G.y0 - 6, G.w + 12, G.h + 12); c.fillStyle = '#6b3f1d';
     for (let i = 0; i <= L.C; i++) for (const yy of [G.y0 - 6, G.y0 + G.h + 6]) { c.fillRect(G.x0 + i * G.cs - 6, yy - 12, 12, 24); }
     for (let i = 0; i <= L.R; i++) for (const xx of [G.x0 - 6, G.x0 + G.w + 6]) { c.fillRect(xx - 12, G.y0 + i * G.cs - 6, 24, 12); }
-    const obsE = k === 'noel' ? '🎁' : cold ? '⛄' : k === 'halloween' ? '🎃' : '🪨';
-    for (const [x, y] of L.obs) emoji(c, obsE, G.x0 + (x + 0.5) * G.cs, G.y0 + (y + 0.5) * G.cs, G.cs * 0.78, 0);
+    const obsE = k === 'noel' || k === 'nouvelan' ? '🎄' : cold ? '⛄' : k === 'halloween' ? '🎃' : '🪨';
+    L.obs.forEach(([x, y], oi) => { const X = G.x0 + (x + 0.5) * G.cs, Y = G.y0 + (y + 0.5) * G.cs;
+      if (oi % 2 === 0) { emoji(c, obsE, X, Y, G.cs * 0.8, 0); return; }
+      if (p.opened[oi]) return; c.save(); c.globalAlpha = 0.3 + 0.2 * Math.sin(T * 4 + oi); c.fillStyle = '#ffe680'; c.beginPath(); c.arc(X, Y, G.cs * 0.48, 0, TAU); c.fill(); c.restore();
+      emoji(c, '🎁', X, Y + Math.sin(T * 3 + oi) * G.cs * 0.03, G.cs * 0.74, Math.sin(T * 2 + oi) * 0.08); if (Math.floor(T * 2 + oi) % 3 === 0) emoji(c, '✨', X + G.cs * 0.3, Y - G.cs * 0.3, G.cs * 0.3, 0); });
     for (const h of p.hay) { const a = Math.min(1, h.t / 0.4, (8 - h.t) * 4); c.globalAlpha = a; emoji(c, '🌾', G.x0 + (h.x + 0.5) * G.cs, G.y0 + (h.y + 0.5) * G.cs - (h.t < 0.4 ? (0.4 - h.t) * 200 : 0), G.cs * 0.8, Math.sin(T * 6) * 0.1); c.globalAlpha = 1; }
     /* animaux */
     for (const a of p.an) {
@@ -327,10 +333,12 @@ defGame({
     }
     /* infos */
     spTxt(c, 'Niveau ' + st.lv + '  ·  🐑 ' + p.left + '  ·  ⏱ ' + (p.done ? p.ft : st.dt0).toFixed(1) + ' s', 500, v.mode ? 44 : 60, v.mode === 2 ? 60 : 44, '#fff');
-    const by = VH - 95; if (st.solo) spTxt(c, '❤️'.repeat(Math.max(0, p.hearts)) + '🤍'.repeat(3 - Math.max(0, p.hearts)) + '   ·   coups : ' + p.moves, 500, by, 46, '#fff');
+    const by = VH - 95; if (st.solo) spTxt(c, '❤️'.repeat(Math.max(0, p.hearts)) + '🤍'.repeat(Math.max(0, 3 - p.hearts)) + '   ·   coups : ' + p.moves, 500, by, 46, '#fff');
     else spTxt(c, pname(st, p.seat) + '  ·  coups : ' + p.moves + '  ·  ⭐ ' + p.score, 500, by, v.mode === 2 ? 56 : 42, '#fff');
     if (p.stun > 0) { c.fillStyle = 'rgba(255,255,255,.25)'; c.fillRect(G.x0, G.y0, G.w, G.h); spTxt(c, '💫 Bing !', 500, G.y0 + G.h / 2, 90, '#ffd84a'); }
-    for (const f of p.fx) spTxt(c, f.k === 'hay' ? '🌾 Botte de foin reçue !' : '🌾 Envoyée aux autres !', 500, G.y0 + G.h / 2 - (1.2 - f.t) * 80, 54, f.k === 'hay' ? '#ff8a8a' : '#7dff8a');
+    for (const f of p.fx) { if (f.k === 'gift') { const X = G.x0 + (f.x + 0.5) * G.cs, Y = G.y0 + (f.y + 0.5) * G.cs, u = 1.4 - f.t; for (let i = 0; i < 12; i++) { const an = i * 0.52; c.fillStyle = ['#ff3b4a', '#ffd84a', '#4cd964', '#4aa8ff'][i % 4]; c.globalAlpha = Math.min(1, f.t); c.fillRect(X + Math.cos(an) * u * G.cs * 1.6, Y + Math.sin(an) * u * G.cs * 1.6 + u * u * G.cs, 10, 6); } c.globalAlpha = 1; emoji(c, '🎉', X, Y - u * G.cs * 0.6, G.cs * 0.7, 0); continue; }
+      if (f.k === 'heart') { spTxt(c, '🎁 +❤️ Un cœur en plus !', 500, G.y0 + G.h / 2 - (1.4 - f.t) * 80, 54, '#ffb3c8'); continue; }
+      spTxt(c, f.k === 'hay' ? '🌾 Botte de foin reçue !' : '🌾 Envoyée aux autres !', 500, G.y0 + G.h / 2 - (1.2 - f.t) * 80, 54, f.k === 'hay' ? '#ff8a8a' : '#7dff8a'); }
     if (p.done) spTxt(c, '🎉 Pré vidé !', 500, G.y0 + G.h / 2, 100, '#ffe680');
   },
   draw(c, st) {
