@@ -10759,44 +10759,7 @@ function sdMake(clues) {
   for (const i of shuffle([...Array(81).keys()])) { if (filled <= clues) break; const v = g[i]; g[i] = 0; const t = g.slice(); if (sdSolve(t, 2, false) !== 1) g[i] = v; else filled--; }
   return { g, sol };
 }
-defGame({
-  id: 'sudoku', name: 'Sudoku', icon: '✍️', cat: 'strategie', min: 1, max: 4, humans: [1, 1], target: 1e9, input: 'tap', fixedView: true, noCorners: true,
-  grad: ['#5c6bc0', '#1a237e'],
-  tag: 'Seul, ou en course en ligne',
-  how: 'Remplis la grille : chaque ligne, chaque colonne et chaque carré de 3×3 doit contenir les chiffres de 1 à 9, une seule fois. Touche une case, puis un chiffre en bas. Les erreurs s’affichent en rouge. À plusieurs (en ligne ou contre des robots), c’est une course : le premier qui complète sa grille gagne !',
-  init(st) { st.H = stretchH(40, 2); st.lv = 0; },
-  round(st) { const P = sdMake([34, 30, 27][st.lv % 3]); st.g0 = P.g; st.sol = P.sol; st.ps = {}; for (const p of st.players) { st.ps[p.seat] = { u: P.g.slice(), err: 0, sel: -1 }; p.prog = 0; p.fin = 0; } st.t = 0; st.total = P.g.filter((v) => !v).length; },
-  geo(st) { const cs = 106, y0 = 150; return { cs, x0: 500 - cs * 4.5, y0, py: y0 + cs * 9 + 40 }; },
-  finish(st, p) { p.fin = 1; if (st.players.length === 1) { st.over = true; win(st, [p.seat], '🏆 Grille finie en ' + Math.floor(st.t / 60) + ' min ' + Math.floor(st.t % 60) + ' s', 4); } else { st.over = true; win(st, [p.seat], pname(st, p.seat) + ' finit sa grille en premier !', 4); } },
-  update(st, dt, pr, held, taps) {
-    if (!st.ps || st.phase !== 'play') return;
-    st.t += dt; pzBots(st, dt, st.total, (p) => this.finish(st, p)); if (st.phase !== 'play') return;
-    const G = this.geo(st);
-    for (const t of taps) {
-      const s = t.seat >= 0 ? t.seat : pzViewSeat(st), P = st.ps[s], p = st.players[s]; if (!P || p.bot) continue;
-      const cx = Math.floor((t.x - G.x0) / G.cs), cy = Math.floor((t.y - G.y0) / G.cs);
-      if (cx >= 0 && cy >= 0 && cx < 9 && cy < 9) { P.sel = cy * 9 + cx; fx('tap'); continue; }
-      for (let k = 0; k < 10; k++) { const bx = 30 + (k % 5) * 190, by = G.py + ((k / 5) | 0) * 140; if (t.x > bx && t.x < bx + 175 && t.y > by && t.y < by + 125 && P.sel >= 0 && !st.g0[P.sel]) {
-        const v = k === 9 ? 0 : k + 1; P.u[P.sel] = v; if (v && v !== st.sol[P.sel]) { P.err++; fx('bad'); } else fx('pop');
-        p.prog = P.u.filter((x, i) => !st.g0[i] && x === st.sol[i]).length; if (p.prog >= st.total) this.finish(st, p); return; } }
-    }
-  },
-  draw(c, st) {
-    const H = st.H || 1000; c.fillStyle = '#f5f3ec'; c.fillRect(0, 0, 1000, Math.max(1000, H)); if (!st.ps) return;
-    const vs = pzViewSeat(st), P = st.ps[vs], G = this.geo(st), cs = G.cs;
-    pzBar(c, st, st.total, (p) => p.prog || 0);
-    if (!P) return;
-    const sv = P.sel >= 0 ? P.u[P.sel] : 0;
-    for (let i = 0; i < 81; i++) {
-      const r = (i / 9) | 0, k = i % 9, x = G.x0 + k * cs, y = G.y0 + r * cs, sr = (P.sel / 9) | 0, sc = P.sel % 9, rel = P.sel >= 0 && (r === sr || k === sc || ((r / 3) | 0) === ((sr / 3) | 0) && ((k / 3) | 0) === ((sc / 3) | 0));
-      c.fillStyle = i === P.sel ? '#ffe08a' : sv && P.u[i] === sv ? '#ffd0a8' : rel ? '#e6ecf7' : '#fff'; c.fillRect(x, y, cs, cs);
-      const v = P.u[i]; if (v) { c.fillStyle = st.g0[i] ? '#1a237e' : v !== st.sol[i] ? '#e53935' : '#3f7fd8'; c.font = `${st.g0[i] ? 900 : 700} ${cs * 0.55}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(v, x + cs / 2, y + cs / 2 + 3); }
-    }
-    for (let k = 0; k <= 9; k++) { c.strokeStyle = '#1a237e'; c.lineWidth = k % 3 ? 1.5 : 5; c.beginPath(); c.moveTo(G.x0 + k * cs, G.y0); c.lineTo(G.x0 + k * cs, G.y0 + 9 * cs); c.moveTo(G.x0, G.y0 + k * cs); c.lineTo(G.x0 + 9 * cs, G.y0 + k * cs); c.stroke(); }
-    for (let k = 0; k < 10; k++) { const left = 9 - P.u.filter((x, i) => x === k + 1 && x === st.sol[i]).length; cBtn(c, { x: 30 + (k % 5) * 190, y: G.py + ((k / 5) | 0) * 140, w: 175, h: 125, label: k === 9 ? '⌫' : String(k + 1), fs: 54, col: k === 9 ? '#cfd6e0' : left <= 0 ? '#e0e0e0' : '#ffd84a' }); }
-    c.fillStyle = '#555'; c.font = `800 30px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('⏱ ' + Math.floor(st.t / 60) + ':' + String(Math.floor(st.t % 60)).padStart(2, '0') + '   ·   erreurs : ' + P.err, 500, G.py + 310);
-  },
-});
+/* (l'ancien Sudoku est remplacé par celui de nouveaux9.js : 50 grilles, solo et multijoueur) */
 
 /* ---------- MOTS CROISÉS EXPRESS ---------- */
 const MC_DICO = 'CHAT:Animal qui miaule|CHIEN:Meilleur ami de l’homme|SOLEIL:Il brille le jour|LUNE:Elle éclaire la nuit|POMME:Fruit croqué par Blanche-Neige|BANANE:Fruit jaune des singes|ECOLE:On y apprend à lire|LIVRE:On le lit page après page|MAISON:On y habite|VOITURE:Elle roule sur la route|VELO:Deux roues et des pédales|AVION:Il vole avec des passagers|BATEAU:Il flotte sur l’eau|TRAIN:Il roule sur des rails|PIANO:Touches noires et blanches|GUITARE:Instrument à six cordes|TAMBOUR:On tape dessus en rythme|NEIGE:Flocons blancs de l’hiver|PLUIE:Elle tombe des nuages|NUAGE:Il cache le soleil|OCEAN:Immense étendue d’eau salée|RIVIERE:Cours d’eau|MONTAGNE:Les Alpes en sont pleines|FORET:Beaucoup d’arbres ensemble|ARBRE:Il a des racines et des branches|FLEUR:La rose en est une|ABEILLE:Elle fait le miel|PAPILLON:Ancienne chenille|LAPIN:Il adore les carottes|CHEVAL:On le monte au galop|VACHE:Elle donne du lait|COCHON:Il fait groin groin|MOUTON:Il donne de la laine|POULE:Elle pond des œufs|CANARD:Il fait coin coin|LION:Roi de la savane|TIGRE:Grand félin rayé|ELEPHANT:Il a une trompe|GIRAFE:Animal au très long cou|SINGE:Il grimpe aux arbres|SERPENT:Il rampe et siffle|TORTUE:Elle porte sa maison|REQUIN:Poisson aux dents redoutables|BALEINE:Le plus grand animal marin|DAUPHIN:Mammifère marin joueur|PIZZA:Spécialité italienne ronde|GATEAU:On souffle les bougies dessus|FROMAGE:Le camembert en est un|PAIN:La baguette en est un|BEURRE:On l’étale sur la tartine|CAFE:Boisson noire du matin|LAIT:Boisson blanche|SUCRE:Il adoucit le café|CHOCOLAT:Friandise au cacao|FRAISE:Fruit rouge du printemps|CERISE:Petit fruit rouge à noyau|ORANGE:Fruit et couleur|CITRON:Fruit jaune et acide|TOMATE:Rouge, dans la ratatouille|CAROTTE:Légume orange|SALADE:Feuilles vertes en vinaigrette|SOUPE:On la mange chaude à la cuillère|HIVER:Saison froide|NOEL:Fête du 25 décembre|ROI:Il porte une couronne|REINE:Épouse du roi|CHATEAU:Demeure du roi|PIRATE:Il cherche des trésors|TRESOR:Coffre plein d’or|ROBOT:Machine qui imite l’humain|FUSEE:Elle part dans l’espace|ETOILE:Elle brille dans le ciel nocturne|PLANETE:La Terre en est une|MER:La Méditerranée en est une|PLAGE:Sable au bord de l’eau|SABLE:Grains de la plage|VAGUE:La mer en fait|ILE:Terre entourée d’eau|PONT:Il enjambe la rivière|ROUTE:Les voitures y roulent|VILLE:Paris en est une|PARIS:Capitale de la France|ROME:Capitale de l’Italie|FRANCE:Pays de la tour Eiffel|JOUET:Cadeau d’enfant|BALLON:On joue au foot avec|DOMINO:Pièce à points|HORLOGE:Elle donne l’heure|LAMPE:Elle éclaire la pièce|CHAISE:On s’assoit dessus|TABLE:On mange dessus|LIT:On dort dedans|PORTE:On l’ouvre pour entrer|FENETRE:On regarde dehors à travers|CLE:Elle ouvre la serrure|STYLO:On écrit avec|CRAYON:Il se taille|GOMME:Elle efface|CAHIER:On écrit dedans à l’école|MUSIQUE:Art des sons|DANSE:On la fait en rythme|CHANSON:Elle a des couplets|FILM:On le regarde au cinéma|JARDIN:On y plante des légumes|NID:Maison de l’oiseau|OEUF:La poule le pond|LOUP:Il hurle à la lune|OURS:Il raffole du miel|RENARD:Animal rusé au pelage roux|HIBOU:Oiseau de nuit|ZEBRE:Cheval rayé|KOALA:Il mange de l’eucalyptus|PINGOUIN:Oiseau en smoking|FOOT:Sport du ballon rond|TENNIS:Sport de raquette|SKI:Sport de glisse sur neige|PISCINE:On y nage|VACANCES:Pas d’école !|CADEAU:On le déballe|BOUGIE:Elle brûle sur le gâteau|SORCIERE:Elle vole sur un balai|FANTOME:Il fait bouh|DRAGON:Il crache du feu|FEE:Elle a une baguette magique|NUIT:Le contraire du jour|MATIN:Début de la journée|SOIR:Fin de la journée|ARGENT:On paie avec|TELEPHONE:On appelle avec|ORDINATEUR:On y tape au clavier|RADIO:On l’écoute|CIRQUE:Clowns et acrobates|CLOWN:Il a un nez rouge|MAGIE:Tours de passe-passe'.split('|').map((x) => x.split(':'));
