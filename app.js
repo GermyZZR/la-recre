@@ -13558,14 +13558,18 @@ function txLevel(n) { /* construction à l'envers : chaque nouvel animal doit av
   if (TX_CACHE[n]) return TX_CACHE[n];
   const R = catRng(n * 4241 + 17), d = (n - 1) / (TX_N - 1), C = Math.min(8, 4 + Math.floor(n / 9)), Rw = Math.min(10, C + 1 + Math.floor(n / 16)), want = Math.round(C * Rw * (0.42 + d * 0.38));
   const g = [...Array(Rw)].map(() => Array(C).fill(-1)), A = [], obs = [];
-  const nob = n < 8 ? 0 : Math.min(5, 1 + Math.floor(n / 12)); for (let i = 0; i < nob; i++) { const x = Math.floor(R() * C), y = Math.floor(R() * Rw); if (g[y][x] === -1) { g[y][x] = -2; obs.push([x, y]); } }
-  const clear = (x, y, dir, skip) => { const [dx, dy] = TX_D[dir]; let cx = x + dx, cy = y + dy; while (cx >= 0 && cy >= 0 && cx < C && cy < Rw) { if (g[cy][cx] !== -1 && g[cy][cx] !== skip) return false; cx += dx; cy += dy; } return true; };
+  const nob = n < 8 ? 0 : Math.min(5, 1 + Math.floor(n / 12)); for (let i = 0; i < nob; i++) { const x = Math.floor(R() * C), y = Math.floor(R() * Rw); if (g[y][x] === -1) { g[y][x] = obs.length % 2 ? -3 : -2; obs.push([x, y]); } } /* -3 = cadeau : il ne bloque jamais (l'animal le défonce au passage) */
+  const clear = (x, y, dir, skip) => { const [dx, dy] = TX_D[dir]; let cx = x + dx, cy = y + dy; while (cx >= 0 && cy >= 0 && cx < C && cy < Rw) { if (g[cy][cx] !== -1 && g[cy][cx] !== -3 && g[cy][cx] !== skip) return false; cx += dx; cy += dy; } return true; };
   for (let t = 0; t < 4000 && A.length < want; t++) {
     const x = Math.floor(R() * C), y = Math.floor(R() * Rw), dir = Math.floor(R() * 4); if (g[y][x] !== -1) continue;
     const big = n >= 5 && R() < 0.12 + d * 0.15; /* vache sur deux cases : la queue derrière la tête */
     if (big) { const [dx, dy] = TX_D[dir], tx = x - dx, ty = y - dy; if (tx < 0 || ty < 0 || tx >= C || ty >= Rw || g[ty][tx] !== -1) continue; if (!clear(x, y, dir)) continue; const id = A.length; A.push({ x, y, dir, big: 1, e: '🐄' }); g[y][x] = id; g[ty][tx] = id; continue; }
     if (!clear(x, y, dir)) continue; const id = A.length; A.push({ x, y, dir, e: TX_ANI[Math.floor(R() * TX_ANI.length)] }); g[y][x] = id;
   }
+  /* chaque cadeau doit se trouver sur la route d'au moins un animal (sinon on le déplace sur une case vide d'une route) */
+  const onRoute = (gx, gy) => A.some((an) => { const [dx, dy] = TX_D[an.dir]; let x = an.x + dx, y = an.y + dy; while (x >= 0 && y >= 0 && x < C && y < Rw) { if (x === gx && y === gy) return true; x += dx; y += dy; } return false; });
+  obs.forEach((o, oi) => { if (oi % 2 === 0 || onRoute(o[0], o[1])) return; const cand = []; for (const an of A) { const [dx, dy] = TX_D[an.dir]; let x = an.x + dx, y = an.y + dy; while (x >= 0 && y >= 0 && x < C && y < Rw) { if (g[y][x] === -1) cand.push([x, y]); x += dx; y += dy; } }
+    if (cand.length) { const [x, y] = cand[Math.floor(R() * cand.length)]; g[o[1]][o[0]] = -1; g[y][x] = -3; obs[oi] = [x, y]; } });
   return (TX_CACHE[n] = { n, C, R: Rw, A, obs });
 }
 /* cris d'animaux synthétisés (aucun fichier son) */
@@ -13586,7 +13590,7 @@ const TX_VH = [1400, 900, 1800];
 defGame({
   id: 'troupeau', name: 'Troupeau express', icon: '🐏', cat: 'strategie', min: 1, max: 4, target: 3, input: 'raw', layout: 'full', noCorners: true, fixedView: true,
   grad: ['#a8e063', '#56ab2f'], tag: '50 niveaux : fais sortir tout le troupeau !',
-  how: 'Le pré est bondé ! Touche un animal : il fonce tout droit dans le sens de sa flèche et sort du pré… sauf si quelqu’un lui barre la route : il se cogne et revient. Trouve le bon ordre pour vider le pré. Seul : 50 niveaux, 3 cœurs par niveau (une bosse = un cœur). Les rochers et sapins ne bougent jamais, mais fonce sur un cadeau 🎁 : il s’ouvre, libère le passage et te donne un cœur (à plusieurs : une botte de foin pour les autres). À plusieurs : tout le monde a le même pré, le premier qui le vide gagne la manche ; une bosse t’étourdit 1 s et quand tu fais sortir 3 animaux d’affilée très vite, tu envoies une botte de foin 🌾 dans le pré des autres (elle s’envole au bout de 8 s) !',
+  how: 'Le pré est bondé ! Touche un animal : il fonce tout droit dans le sens de sa flèche et sort du pré… sauf si quelqu’un lui barre la route : il se cogne et revient. Trouve le bon ordre pour vider le pré. Seul : 50 niveaux, 3 cœurs par niveau (une bosse = un cœur). Les rochers et sapins ne bougent jamais. Les cadeaux 🎁 ne bloquent personne : fais passer un animal dessus, il les défonce au passage et tu gagnes un cœur (à plusieurs : une botte de foin pour les autres). À plusieurs : tout le monde a le même pré, le premier qui le vide gagne la manche ; une bosse t’étourdit 1 s et quand tu fais sortir 3 animaux d’affilée très vite, tu envoies une botte de foin 🌾 dans le pré des autres (elle s’envole au bout de 8 s) !',
   init(st) { st.H = stretchH(16, 2.0); if (st.players.length === 1) st.solo = 1; },
   round(st) {
     st.lv = st.solo ? Math.max(1, Math.min(TX_N, (DB.dash && DB.dash.lv) || 1)) : Math.min(TX_N, 4 + (st.round || 0) * 9 + ri(0, 6));
@@ -13598,25 +13602,26 @@ defGame({
   occ(st, p, x, y, skip) { const L = txLevel(st.lv), oi = L.obs.findIndex(([ox, oy]) => ox === x && oy === y); if (oi >= 0 && !p.opened[oi]) return oi % 2 ? { gift: oi } : 'o'; if (p.hay.some((h) => h.x === x && h.y === y)) return 'h'; for (const a of p.an) if (!a.out && a.i !== skip && txCells(a).some(([cx, cy]) => cx === x && cy === y)) return a; return null; },
   tapA(st, p, a) {
     if (a.out || a.mv || p.stun > 0 || p.done) return; const L = txLevel(st.lv), [dx, dy] = TX_D[a.dir]; let x = a.x + dx, y = a.y + dy, steps = 0, hit = null;
-    while (x >= 0 && y >= 0 && x < L.C && y < L.R) { const o = this.occ(st, p, x, y, a.i); if (o) { hit = o; break; } x += dx; y += dy; steps++; }
+    const gifts = []; while (x >= 0 && y >= 0 && x < L.C && y < L.R) { const o = this.occ(st, p, x, y, a.i); if (o && o.gift !== undefined) gifts.push(o.gift); else if (o) { hit = o; break; } x += dx; y += dy; steps++; }
+    for (const oi of gifts) this.openGift(st, p, oi);
     p.moves++; if (!p.bot || st.players.every((q) => q.bot)) (TX_CRI[a.e] || TX_CRI['🐑'])();
     if (!hit) { a.mv = { t: 0, ok: 1, dist: steps + 2 + (a.big ? 1 : 0) }; a.out = 1; p.left--; fx('swish'); const now = st.dt0; p.combo = p.combo.filter((t) => now - t < 2.2); p.combo.push(now);
       if (!st.solo && p.combo.length >= 3) { p.combo = []; this.sendHay(st, p); }
       if (p.left === 0) { p.done = 1; p.ft = st.dt0; } }
-    else if (hit.gift !== undefined) { /* cadeau surprise : l'animal le percute, le cadeau s'ouvre et libère le passage */
-      a.mv = { t: 0, ok: 0, dist: steps, hit: -1 }; const oi = hit.gift; p.opened[oi] = 1; const [gx, gy] = L.obs[oi]; p.fx.push({ k: 'gift', t: 1.4, x: gx, y: gy });
-      if (st.solo) { p.hearts = Math.min(5, p.hearts + 1); p.fx.push({ k: 'heart', t: 1.4 }); } else this.sendHay(st, p); fx('goal'); }
     else { a.mv = { t: 0, ok: 0, dist: steps, hit: typeof hit === 'object' ? hit.i : -1 }; p.bumps++; fx('bad'); if (st.solo) { p.hearts--; } else p.stun = 1.1; }
   },
+  openGift(st, p, oi) { /* bonus : un cœur seul, une botte de foin pour les autres à plusieurs */
+    const L = txLevel(st.lv); if (p.opened[oi]) return; p.opened[oi] = 1; const [gx, gy] = L.obs[oi]; p.fx.push({ k: 'gift', t: 1.4, x: gx, y: gy });
+    if (st.solo) { p.hearts = Math.min(5, p.hearts + 1); p.fx.push({ k: 'heart', t: 1.4 }); } else this.sendHay(st, p); fx('goal'); },
   sendHay(st, p) { const L = txLevel(st.lv); for (const q of st.players) { if (q === p || q.done) continue; for (let t = 0; t < 40; t++) { const x = ri(0, L.C - 1), y = ri(0, L.R - 1); if (!this.occ(st, q, x, y)) { q.hay.push({ x, y, t: 8 }); q.fx.push({ k: 'hay', t: 1.2 }); break; } } } fx('pop'); p.fx.push({ k: 'sent', t: 1.2 }); },
   update(st, dt, pr, held, taps, sticks, flicks, touch, raw) {
     if (st.phase !== 'play' || !st.players[0].an) return; st.dt0 += dt; const L = txLevel(st.lv), V = this.views(st);
-    spRaw(st, raw, V, TX_VH, (p, x, y, ev, v) => { if (ev.ty !== 'd') return; const G = this.geo(L, v.VH), cx = Math.floor((x - G.x0) / G.cs), cy = Math.floor((y - G.y0) / G.cs); if (cx < 0 || cy < 0 || cx >= L.C || cy >= L.R) return; const o = this.occ(st, p, cx, cy); if (o && typeof o === 'object') this.tapA(st, p, o); else if (o) fx('tap'); });
+    spRaw(st, raw, V, TX_VH, (p, x, y, ev, v) => { if (ev.ty !== 'd') return; const G = this.geo(L, v.VH), cx = Math.floor((x - G.x0) / G.cs), cy = Math.floor((y - G.y0) / G.cs); if (cx < 0 || cy < 0 || cx >= L.C || cy >= L.R) return; const o = this.occ(st, p, cx, cy); if (o && o.i !== undefined) this.tapA(st, p, o); else if (o) fx('tap'); });
     for (const p of st.players) {
       p.stun = Math.max(0, p.stun - dt); for (const h of p.hay) h.t -= dt; p.hay = p.hay.filter((h) => h.t > 0); for (const f of p.fx) f.t -= dt; p.fx = p.fx.filter((f) => f.t > 0);
       for (const a of p.an) if (a.mv) { a.mv.t += dt; if (a.mv.ok ? a.mv.t > 0.12 * a.mv.dist + 0.3 : a.mv.t > 0.12 * a.mv.dist * 2 + 0.35) a.mv = null; }
       if (p.bot && !p.done && p.stun <= 0) { p.bnext -= dt; if (p.bnext <= 0) { p.bnext = rnd(0.5, 1.1) * [0, 1.8, 1.25, 0.85][p.bot];
-          const live = p.an.filter((a) => !a.out && !a.mv), free = live.filter((a) => { const [dx, dy] = TX_D[a.dir]; let x = a.x + dx, y = a.y + dy; while (x >= 0 && y >= 0 && x < L.C && y < L.R) { if (this.occ(st, p, x, y, a.i)) return false; x += dx; y += dy; } return true; });
+          const live = p.an.filter((a) => !a.out && !a.mv), free = live.filter((a) => { const [dx, dy] = TX_D[a.dir]; let x = a.x + dx, y = a.y + dy; while (x >= 0 && y >= 0 && x < L.C && y < L.R) { const o = this.occ(st, p, x, y, a.i); if (o && o.gift === undefined) return false; x += dx; y += dy; } return true; });
           const a = free.length && Math.random() > [0, 0.25, 0.12, 0.05][p.bot] ? pick(free) : live.length ? pick(live) : null; if (a) this.tapA(st, p, a); } }
     }
     if (st.solo) { const p = st.players[0];
@@ -13654,8 +13659,8 @@ defGame({
       c.fillStyle = 'rgba(0,0,0,.15)'; c.beginPath(); c.ellipse(x, y + G.cs * 0.32, G.cs * (a.big && dx ? 0.8 : 0.36), G.cs * (a.big && dy ? 0.7 : 0.12), 0, 0, TAU); c.fill();
       if (a.mv && a.mv.ok) for (let i = 1; i < 4; i++) { c.fillStyle = `rgba(255,255,255,${0.35 - i * 0.08})`; c.beginPath(); c.arc(x - dx * i * G.cs * 0.25, y - dy * i * G.cs * 0.25 + G.cs * 0.2, G.cs * 0.12, 0, TAU); c.fill(); }
       c.save(); c.translate(x, y - bob); if (a.big && dy) c.rotate(dy > 0 ? -Math.PI / 2 : Math.PI / 2); else if (dx > 0) c.scale(-1, 1); emoji(c, a.e, 0, 0, sz, !a.big && dy ? dy * 0.15 : 0); if (seaKey()) { c.translate(0, -sz * 0.05); seaHat(c, '', sz * 0.85, true); } c.restore();
-      /* flèche centrée sur l'animal, bien détourée */ c.save(); c.translate(x, y - bob + G.cs * 0.05); c.rotate(Math.atan2(dy, dx)); const s = G.cs * (a.big ? 0.3 : 0.26), path = () => { c.beginPath(); c.moveTo(s, 0); c.lineTo(s * 0.05, -s * 0.72); c.lineTo(s * 0.05, -s * 0.3); c.lineTo(-s * 0.85, -s * 0.3); c.lineTo(-s * 0.85, s * 0.3); c.lineTo(s * 0.05, s * 0.3); c.lineTo(s * 0.05, s * 0.72); c.closePath(); };
-      c.lineJoin = 'round'; path(); c.strokeStyle = 'rgba(20,20,40,.9)'; c.lineWidth = Math.max(5, G.cs * 0.09); c.stroke(); path(); c.fillStyle = a.mv && !a.mv.ok ? '#ff6b6b' : '#ffffff'; c.fill(); path(); c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 1.5; c.stroke(); c.restore();
+      /* flèche centrée sur l'animal, bien détourée */ c.save(); c.translate(x, y - bob + G.cs * 0.05); c.rotate(Math.atan2(dy, dx)); const s = G.cs * (a.big ? 0.19 : 0.16), path = () => { c.beginPath(); c.moveTo(s, 0); c.lineTo(s * 0.05, -s * 0.72); c.lineTo(s * 0.05, -s * 0.3); c.lineTo(-s * 0.85, -s * 0.3); c.lineTo(-s * 0.85, s * 0.3); c.lineTo(s * 0.05, s * 0.3); c.lineTo(s * 0.05, s * 0.72); c.closePath(); };
+      c.lineJoin = 'round'; path(); c.strokeStyle = 'rgba(20,20,40,.9)'; c.lineWidth = Math.max(4, G.cs * 0.06); c.stroke(); path(); c.fillStyle = a.mv && !a.mv.ok ? '#ff6b6b' : '#ffffff'; c.fill(); path(); c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 1.5; c.stroke(); c.restore();
       if (a.mv && !a.mv.ok && a.mv.t < 0.12 * a.mv.dist + 0.5 && a.mv.t > 0.12 * a.mv.dist) spTxt(c, '💫', x, y - G.cs * 0.5, G.cs * 0.4, '#fff', false);
     }
     /* infos */
