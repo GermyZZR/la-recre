@@ -670,9 +670,11 @@ defGame({
   id: 'coupecorde', name: 'Coupe la corde', icon: '🍭', cat: 'strategie', min: 1, max: 4, target: 1, input: 'raw', layout: 'full', noCorners: true, fixedView: true,
   grad: ['#f6d365', '#c97b3a'],
   tag: 'Nourris le petit monstre, au plus vite',
-  how: 'Le bonbon pend à des cordes : coupe-les d’un coup de doigt (glisse à travers) pour le faire tomber dans la bouche du petit monstre. Ramasse les étoiles au passage ! Une bulle fait remonter le bonbon : touche-le pour l’éclater. Les cercles en pointillés attrapent le bonbon avec une nouvelle corde. Raté ? La manche recommence (le chrono continue). 5 manches, toutes différentes et tirées au hasard, les mêmes pour tout le monde : le temps total le plus court gagne.',
-  init(st) { st.H = stretchH(16, 2.0); },
-  round(st) { st.lvls = [ctGen()]; st.left = 420; st.ptr = {}; st.players.forEach((p) => { Object.assign(p, { lv: 0, stars: 0, fin: 0, time: 0, acc: 0, sim: null, trail: [], _t: this.botT(p) }); }); },
+  how: 'Le bonbon pend à des cordes : coupe-les d’un coup de doigt (glisse à travers) pour le faire tomber dans la bouche du petit monstre. Ramasse les étoiles au passage ! Une bulle fait remonter le bonbon : touche-le pour l’éclater. Les cercles en pointillés attrapent le bonbon avec une nouvelle corde. Seul : enchaîne les niveaux, avec de moins en moins de temps pour chacun, jusqu’à ce que le temps soit écoulé (bats ton record !). Raté ? La manche recommence (le chrono continue). 5 manches, toutes différentes et tirées au hasard, les mêmes pour tout le monde : le temps total le plus court gagne.',
+  init(st) { st.H = stretchH(16, 2.0); if (st.players.length === 1 && E.mode !== 'online') st.target = 1e9; },
+  round(st) { st.lvls = [ctGen()]; st.left = 420; st.ptr = {}; st.players.forEach((p) => { Object.assign(p, { lv: 0, stars: 0, fin: 0, time: 0, acc: 0, sim: null, trail: [], lt: 0, _t: this.botT(p) }); }); },
+  solo(st) { return st.players.length === 1 && E.mode !== 'online'; },
+  lim(lv) { return Math.max(14, 45 - lv * 2.5); }, /* seul : temps maximum par niveau, de plus en plus court */
   botT(p) { return rnd(...[[0, 0], [18, 32], [12, 21], [9, 15]][p.bot || 0]); },
   views(st) { /* rectangles d'affichage des joueurs humains visibles sur cet écran */
     const H = st.H || 1000, top = 150, multi = E.mode === 'local' && humansLocal(st) > 1;
@@ -680,7 +682,8 @@ defGame({
     const n = seats.length; return seats.map((s, i) => { const w = 1000 / n, h = H - top - 20, k = Math.min(w / 1000, h / 1400); return { s, k, x: i * w + (w - 1000 * k) / 2, y: top + (h - 1400 * k) / 2, w, i }; });
   },
   finishLv(st, p, got) {
-    p.stars += got; p.lv++; p.trail = [];
+    p.stars += got; p.lv++; p.trail = []; p.lt = 0;
+    if (this.solo(st)) { while (st.lvls.length <= p.lv) st.lvls.push(ctGen()); p.sim = ctNew(st.lvls[p.lv]); return; }
     if (p.lv >= CT_M) { p.fin = 1; fx('big'); }
     else p.sim = p.bot ? null : ctNew(st.lvls[p.lv]);
     if (st.players.every((q) => q.fin)) this.over(st);
@@ -692,7 +695,8 @@ defGame({
   update(st, dt, pr, held, taps, sticks, flicks, touch, raw) {
     if (st.phase !== 'play' || st.left === undefined) return;
     if (st.lvls.length < CT_M) st.lvls.push(ctGen()); /* une manche de plus préparée à chaque image */
-    st.left -= dt; const V = this.views(st);
+    if (this.solo(st)) { const p = st.players[0]; if (p.sim) p.lt += dt; if (p.lt > this.lim(p.lv)) { const n = p.lv; let rec = ''; try { if (n > (DB.ctRec || 0)) { DB.ctRec = n; saveDB(); rec = ' · nouveau record !'; } else rec = ' · record ' + (DB.ctRec || 0); } catch (e) {} p.sim = null; st.left = undefined; win(st, [], '⏰ Temps écoulé ! ' + n + ' niveau' + (n > 1 ? 'x' : '') + ' réussi' + (n > 1 ? 's' : '') + ', ' + p.stars + ' ⭐' + rec, 3.4, false); return; } }
+    else st.left -= dt; const V = this.views(st);
     for (const p of st.players) if (!p.bot && !p.sim && !p.fin && st.lvls[p.lv]) p.sim = ctNew(st.lvls[p.lv]);
     for (const ev of raw || []) {
       let s = ev.seat; if (s < 0) { const multi = E.mode === 'local' && humansLocal(st) > 1; s = multi ? colSeat(st, ev) : (st.players.find((p) => !p.bot) || {}).seat ?? -1; }
@@ -736,7 +740,7 @@ defGame({
     if (p.trail.length > 1) { c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 8; c.lineCap = 'round'; c.beginPath(); p.trail.forEach((q, i) => (i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y))); c.stroke(); }
     c.restore();
     const cx = v.i * v.w + v.w / 2, fs = Math.max(22, 40 * Math.min(1, v.k * 1.4)); c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `900 ${fs}px ${FONT}`; c.fillStyle = '#5a2f0c';
-    c.fillText('Manche ' + (p.lv + 1) + '/' + CT_M + '  ·  ⏱ ' + ctFmt(p.time) + '  ·  ' + '★'.repeat(s.got) + '☆'.repeat(3 - s.got), cx, v.y + 50 * v.k + fs / 2);
+    c.fillText((this.solo(st) ? 'Niveau ' + (p.lv + 1) + '  ·  ⏳ ' + Math.max(0, Math.ceil(this.lim(p.lv) - p.lt)) + ' s' : 'Manche ' + (p.lv + 1) + '/' + CT_M + '  ·  ⏱ ' + ctFmt(p.time)) + '  ·  ' + '★'.repeat(s.got) + '☆'.repeat(3 - s.got), cx, v.y + 50 * v.k + fs / 2);
   },
   draw(c, st) {
     const H = st.H || 1000; bgGrad(c, '#f6d79a', '#a8642c'); if (st.left === undefined) return;
@@ -813,7 +817,7 @@ defGame({
   id: 'trieau', name: 'Tri des couleurs', icon: '🧪', cat: 'strategie', min: 1, max: 4, target: 1, input: 'raw', layout: 'full', noCorners: true, fixedView: true,
   grad: ['#5ee7df', '#6a5af9'],
   tag: 'Range les couleurs, tube par tube',
-  how: 'Touche un tube puis un autre pour y verser la couleur du dessus : même couleur ou tube vide, 4 doses par tube. Pas besoin d’attendre : tu peux enchaîner plusieurs versements en même temps, même dans le même tube. Range une seule couleur par tube ! ↶ annule, ⟲ recommence le niveau. Seul, tu avances dans une campagne de 50 niveaux (ta progression est gardée). À plusieurs, tout le monde a les mêmes 5 niveaux, du plus facile au plus dur, et le temps total le plus court gagne.',
+  how: 'Touche un tube puis un autre pour y verser la couleur du dessus : même couleur ou tube vide, 4 doses par tube. Pas besoin d’attendre : tu peux enchaîner plusieurs versements en même temps, même dans le même tube. Range une seule couleur par tube ! ↶ annule, ⟲ recommence le niveau. Seul, tu enchaînes les 50 niveaux sans t’arrêter (ta progression est gardée). À plusieurs, tout le monde a les mêmes 5 niveaux, du plus facile au plus dur, et le temps total le plus court gagne.',
   init(st) { st.H = stretchH(16, 2.0); },
   round(st) { st.nums = wsPlan(st); st.lvls = [wsGen(st.nums[0])]; st.left = 1800; st.players.forEach((p) => Object.assign(p, { lv: 0, fin: 0, time: 0, T: null, hist: [], sel: -1, an: [], lift: [], cork: [], parts: [], wonT: -1, _t: (this._num = st.nums[0], this.botT(p, 0)) })); },
   botT(p, lv) { const r = [[0, 0], [45, 80], [28, 50], [18, 32]][p.bot || 0]; return rnd(r[0], r[1]) * (wsNC(this._num || 10) / 6); },
@@ -829,7 +833,9 @@ defGame({
   toLocal(v, x, y) { if (v.rot) { x = 2 * (v.rx + v.rw / 2) - x; y = 2 * (v.ry + v.rh / 2) - y; } return [(x - v.x) / v.k, (y - v.y) / v.k]; },
   inView(v, x, y) { return x >= v.rx && x < v.rx + v.rw && y >= v.ry && y < v.ry + v.rh; },
   load(st, p) { const L = st.lvls[p.lv]; p.T = L.T.map((t) => t.slice()); p.pal = L.pal; p.hist = []; p.sel = -1; p.an = []; p.lift = p.T.map(() => 0); p.cork = p.T.map(() => -1); p.wonT = -1; p.lay = wsLay(p.T.length, Math.min(2, this.views(st).length - 1)); },
-  nextLv(st, p) { p.lv++; if (p.lv >= WS_M) { p.fin = 1; p.T = null; fx('big'); } else if (!p.bot) this.load(st, p); if (st.players.every((q) => q.fin)) this.over(st); },
+  nextLv(st, p) { p.lv++;
+    if (this.isSolo(st)) { /* seul : on enchaîne tous les niveaux */ while (st.nums.length <= p.lv) { const last = st.nums[st.nums.length - 1]; st.nums.push(last + 1 <= WS_N ? last + 1 : ri(25, WS_N)); } while (st.lvls.length <= p.lv) st.lvls.push(wsGen(st.nums[st.lvls.length])); this.load(st, p); return; }
+    if (p.lv >= WS_M) { p.fin = 1; p.T = null; fx('big'); } else if (!p.bot) this.load(st, p); if (st.players.every((q) => q.fin)) this.over(st); },
   over(st) {
     const rank = (p) => (WS_M - p.lv) * 1e5 + p.time, best = Math.min(...st.players.map(rank)), ws = st.players.filter((p) => rank(p) === best).map((p) => p.seat), p = st.players[ws[0]];
     win(st, ws, st.players.length === 1 ? 'Total : ' + ctFmt(p.time) : pname(st, ws[0]) + ' : ' + (p.fin ? ctFmt(p.time) + ' au total' : p.lv + ' niveaux'), 4);
@@ -837,6 +843,7 @@ defGame({
   btns(p, v) { const L = p.lay, tall = L.cp === 2, av = v && v.avoid;
     if (!tall) return [{ x: 330, y: L.VH - 110, w: 280, h: 80, lab: '↶ Annuler', act: 'undo', fs: 38 }, { x: 670, y: L.VH - 110, w: 280, h: 80, lab: '⟲ Recommencer', act: 'reset', fs: 38 }];
     return [{ x: av ? 170 : 330, y: L.VH - 190, w: 210, h: 160, lab: '↶', act: 'undo', fs: 100 }, { x: av ? 420 : 670, y: L.VH - 190, w: 210, h: 160, lab: '⟲', act: 'reset', fs: 100 }]; },
+  isSolo(st) { return st.players.length === 1 && E.mode !== 'online'; },
   busy(p, i) { return p.an.some((a) => a.a === i || a.b === i); },
   inAir(p, i) { return p.an.some((a) => a.a === i); }, /* tube en train de verser */
   recv(p, i) { return p.an.some((a) => a.b === i); },  /* tube en train de recevoir */
@@ -861,7 +868,7 @@ defGame({
   update(st, dt, pr, held, taps, sticks, flicks, touch, raw) {
     if (st.phase !== 'play' || st.left === undefined) return;
     if (st.lvls.length < WS_M) st.lvls.push(wsGen(st.nums[st.lvls.length]));
-    st.left -= dt; const V = this.views(st);
+    if (!this.isSolo(st)) st.left -= dt; const V = this.views(st);
     for (const p of st.players) if (!p.bot && !p.T && !p.fin && st.lvls[p.lv]) this.load(st, p);
     for (const ev of raw || []) {
       if (ev.ty !== 'd') continue;
@@ -922,7 +929,7 @@ defGame({
     for (const b of this.btns(p, v)) { const ok = b.act !== 'undo' || p.hist.length > 0, bx = b.x, by = b.y, lab = b.lab; c.fillStyle = ok ? 'rgba(255,255,255,.18)' : 'rgba(255,255,255,.07)'; rr(c, bx - b.w / 2, by, b.w, b.h, Math.min(40, b.h / 2)); c.fill(); c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 3; c.stroke(); c.fillStyle = ok ? '#fff' : 'rgba(255,255,255,.4)'; c.font = `900 ${b.fs}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(lab, bx, by + b.h / 2 + 2); }
     if (p.wonT >= 0) { const u = Math.min(1, p.wonT / 0.35); c.save(); c.translate(500, L.VH * 0.42); c.scale(0.6 + 0.4 * u, 0.6 + 0.4 * u); c.globalAlpha = u; c.font = `900 110px ${FONT}`; c.textAlign = 'center'; c.lineWidth = 14; c.strokeStyle = 'rgba(0,0,0,.4)'; c.strokeText('Bravo !', 0, 0); c.fillStyle = '#ffe680'; c.fillText('Bravo !', 0, 0); c.restore(); }
     c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `900 ${L.cp === 2 ? 62 : L.cp ? 50 : 44}px ${FONT}`; c.fillStyle = '#fff';
-    c.fillText((L.cp ? pname(st, v.s) + '  ·  ' : '') + 'Niveau ' + st.nums[p.lv] + ' (' + (p.lv + 1) + '/' + WS_M + ')  ·  ⏱ ' + ctFmt(p.time), 500, L.cp ? 32 : 30);
+    c.fillText((L.cp ? pname(st, v.s) + '  ·  ' : '') + 'Niveau ' + st.nums[p.lv] + (this.isSolo(st) ? '' : ' (' + (p.lv + 1) + '/' + WS_M + ')') + '  ·  ⏱ ' + ctFmt(p.time), 500, L.cp ? 32 : 30);
     c.restore();
   },
   draw(c, st) {

@@ -30,20 +30,22 @@ defGame({
   id: 'mixeur', name: 'Mixeur de billes', icon: '🔮', cat: 'billes', min: 1, max: 4, target: 2, input: 'flick',
   grad: ['#7b5cff', '#ff6b9a'],
   tag: 'Pichenette sur 7 plateaux',
-  how: 'Chacun lance ses billes depuis son coin : pose le doigt sur ta bille, pousse-la et lâche-la d’un geste vif vers la table. Plus le geste est rapide, plus la bille va loin. 7 plateaux tirés au hasard à chaque manche : Cible, Galaxie, Monstre, Bowling, Billard, Étoiles et Banquise.',
+  how: 'Chacun lance ses billes depuis son coin : pose le doigt sur ta bille, pousse-la et lâche-la d’un geste vif vers la table. Plus le geste est rapide, plus la bille va loin. 7 plateaux : Cible, Galaxie, Monstre, Bowling, Billard, Étoiles et Banquise. Seul : tu enchaînes tous les plateaux, de plus en plus durs à chaque tour (moins de temps, moins de billes), jusqu’à faire 0 point sur un plateau ; tes points s’additionnent, bats ton record ! À plusieurs : plateaux au hasard.',
   // plein écran en portrait : la table occupe tout l'écran, chaque bille part juste au-dessus de la pastille de son joueur
   noCorners: true, // pas de pastilles : on pousse directement sa bille
-  init(st) { st.target = st.players.length === 1 ? 3 : 2; const H = stretchH(24, 2.2); if (H > 1000) st.H = H; },
+  init(st) { st.solo = st.players.length === 1; st.target = st.solo ? 1e9 : 2; st.si = 0; st.run = 0; const H = stretchH(24, 2.2); if (H > 1000) st.H = H; },
   // le joueur qui touche : celui dont la bille de départ est la plus proche du doigt
   flickSeat(st, x, y) { let best = -1, bd = 1e9; for (const p of st.players) { if (p.bot) continue; const [lx, ly] = this.launchPt(p.seat, st), d = dist(x, y, lx, ly); if (d < bd) { bd = d; best = p.seat; } } return bd < 420 ? best : -1; },
   // position de la bille tenue au doigt (limitée à sa zone de départ)
   held(st, s, x, y) { const [lx, ly] = this.launchPt(s, st), d = dist(x, y, lx, ly), k = d > MX_PUSH ? MX_PUSH / d : 1; return [clamp(lx + (x - lx) * k, MX_R, 1000 - MX_R), clamp(ly + (y - ly) * k, MX_R, (st.H || 1000) - MX_R)]; },
   cy(st) { return (st.H || 1000) / 2; },
   round(st) {
-    if (!st.bag || !st.bag.length) st.bag = shuffle(MX_MODES.map((_, i) => i)); // chaque plateau une fois avant de revoir le même
-    const m = MX_MODES[st.bag.pop()]; st.mode = m.k; st.mname = m.n; st.mdesc = m.d;
-    st.ms = []; st.t = 40; st.fx = []; st.mo = { a: 0, open: 0, ot: 0 };
-    st.players.forEach((p) => { p.left = m.k === 'cible' || m.k === 'glace' ? 5 : 999; p.cd = 0; p.pts = 0; p._bt = rnd(0.8, 1.6); });
+    let m;
+    if (st.solo) { /* solo : tous les plateaux à la suite, de plus en plus durs à chaque tour, jusqu'à faire 0 point */ m = MX_MODES[st.si % MX_MODES.length]; st.lap = Math.floor(st.si / MX_MODES.length); }
+    else { if (!st.bag || !st.bag.length) st.bag = shuffle(MX_MODES.map((_, i) => i)); m = MX_MODES[st.bag.pop()]; st.lap = 0; } // chaque plateau une fois avant de revoir le même
+    st.mode = m.k; st.mname = m.n + (st.solo ? ' · tour ' + (st.lap + 1) : ''); st.mdesc = m.d;
+    st.ms = []; st.t = Math.max(22, 40 - st.lap * 6); st.fx = []; st.mo = { a: 0, open: 0, ot: 0 };
+    st.players.forEach((p) => { p.left = m.k === 'cible' || m.k === 'glace' ? Math.max(3, 5 - st.lap) : 999; p.cd = 0; p.pts = 0; p._bt = rnd(0.8, 1.6); });
     const H0 = st.H || 1000, cy0 = H0 / 2;
     if (m.k === 'bowling') this.rack(st, 'pin');
     if (m.k === 'billard') this.rack(st, 'ball');
@@ -88,14 +90,14 @@ defGame({
     const v = Math.sqrt(2 * this.dec(st) * d) * (st.mode === 'monstre' ? 1.15 : st.mode === 'bowling' || st.mode === 'billard' ? 1.35 : 1);
     return [Math.cos(ang) * v, Math.sin(ang) * v];
   },
-  dec(st) { return st.mode === 'glace' ? 95 : st.mode === 'billard' ? 330 : MX_DEC; },
+  dec(st) { return st.mode === 'glace' ? 120 : st.mode === 'billard' ? 330 : MX_DEC; },
   update(st, dt, pr, held, taps, sticks, flicks) {
     if (st.mode !== 'cible' && st.mode !== 'glace') st.t -= dt;
     for (const p of st.players) {
       p.cd = Math.max(0, p.cd - dt);
       if (p.bot && p.left > 0 && p.cd <= 0) { p._bt -= dt; if (p._bt <= 0) { const [vx, vy] = this.botAim(st, p); this.launch(st, p.seat, vx, vy); p._bt = st.mode === 'cible' ? rnd(1.2, 2.4) : rnd(0.7, 1.4); } }
     }
-    for (const f of flicks) this.launch(st, f.seat, f.vx, f.vy, f.px, f.py);
+    for (const f of flicks) { const k = st.mode === 'glace' ? 0.62 : 1; this.launch(st, f.seat, f.vx * k, f.vy * k, f.px, f.py); } /* sur la glace, la pichenette est adoucie */
     // monstre
     const mo = st.mo; mo.a += dt * 0.9; mo.ot += dt; if (mo.ot > (mo.open ? 1.6 : 1.1)) { mo.open = 1 - mo.open; mo.ot = 0; }
     const cy = this.cy(st), H = st.H || 1000, mx = 500 + Math.cos(mo.a) * 160, my = cy + Math.sin(mo.a) * 160;
@@ -156,7 +158,10 @@ defGame({
     const done = st.mode === 'cible' || st.mode === 'glace' ? st.players.every((p) => p.left <= 0) && st.ms.every((m) => m.vx === 0 && m.vy === 0) : st.t <= 0;
     if (done) {
       const best = Math.max(...st.players.map((p) => p.pts)), ws = st.players.filter((p) => p.pts === best).map((p) => p.seat);
-      win(st, ws, st.players.length === 1 ? st.mname + ' : ' + best + ' points' : ws.length === 1 ? pname(st, ws[0]) + ' : ' + best + ' points !' : 'Égalité à ' + best + ' !', 2.6);
+      if (st.solo) { const p = st.players[0];
+        if (best > 0) { st.run += best; st.si++; win(st, [p.seat], st.mname + ' : ' + best + ' pts · total ' + st.run, 2.6, false); }
+        else { const run = st.run; let rec = ''; try { if (run > (DB.mixRec || 0)) { DB.mixRec = run; saveDB(); rec = ' · nouveau record !'; } else rec = ' · record ' + (DB.mixRec || 0); } catch (e) {} st.si = 0; st.run = 0; win(st, [], '0 point… Partie finie : ' + run + ' pts au total' + rec + ' · on repart de zéro !', 3.2, false); }
+      } else win(st, ws, ws.length === 1 ? pname(st, ws[0]) + ' : ' + best + ' points !' : 'Égalité à ' + best + ' !', 2.6);
     }
   },
   draw(c, st) {
@@ -224,7 +229,7 @@ defGame({
       else drawMarble(c, m.x, m.y, MX_R, MB_COL[m.o]);
     }
     for (const f of st.fx) { c.globalAlpha = Math.min(1, f.t * 2); if (f.c) { c.font = `900 44px ${FONT}`; c.textAlign = 'center'; c.fillStyle = f.c; c.strokeStyle = '#000a'; c.lineWidth = 6; c.strokeText(f.e, f.x, f.y - (0.8 - f.t) * 60); c.fillText(f.e, f.x, f.y - (0.8 - f.t) * 60); } else emoji(c, f.e, f.x, f.y, 70); c.globalAlpha = 1; }
-    if (st.phase === 'count') { say(c, st.mname, 140, 48, '#ffd84a'); }
+    if (st.phase === 'count') { say(c, st.mname, 140, 48, '#ffd84a'); if (st.solo && st.run) say(c, 'Total : ' + st.run + ' pts' + (DB.mixRec ? ' · record ' + DB.mixRec : ''), 200, 30, '#fff'); }
     if (st.phase === 'play' && st.mode !== 'cible' && st.mode !== 'glace') say(c, '⏱ ' + Math.max(0, Math.ceil(st.t)), -(H / 2 - 60), 36, '#fff', { single: true });
   },
 });
@@ -312,8 +317,9 @@ defGame({
   tag: '40 plateaux, dont des plateaux à deux billes',
   onlineOnly: 'Ici en solo. Pour faire la course à plusieurs, chacun sur son appareil : menu En ligne.',
   how: 'Penche ton téléphone ou ta tablette : le gyroscope fait rouler la bille (touche l’écran pour remettre l’horizon à zéro ; sinon, choisis le stick) jusqu’au drapeau 🏁 sans tomber dans les trous. Les fanions 🚩 sont des points de reprise. 40 plateaux de plus en plus durs : seul, tu reprends là où tu t’étais arrêté. Sur les plateaux « Duo », tu diriges DEUX billes en même temps : chacune doit rejoindre son drapeau !',
-  init(st) { const start = Math.max(0, Math.min(LAB_N - 1, DB.labLv || 0)); st.plan = st.players.length === 1 ? [0, 1, 2, 3, 4].map((k) => (start + k < LAB_N ? start + k : ri(6, LAB_N - 1))) : [ri(0, 9), ri(10, 24), ri(25, LAB_N - 1)]; st.target = st.plan.length; },
+  init(st) { const start = Math.max(0, Math.min(LAB_N - 1, DB.labLv || 0)); st.solo = st.players.length === 1; st.plan = st.solo ? [start] : [ri(0, 9), ri(10, 24), ri(25, LAB_N - 1)]; st.target = st.solo ? 1e9 : st.plan.length; },
   round(st) {
+    if (st.solo) { const r = st.round || 0; while (st.plan.length <= r) { const last = st.plan[st.plan.length - 1]; st.plan.push(last + 1 < LAB_N ? last + 1 : ri(10, LAB_N - 1)); } } /* seul : on enchaîne tous les plateaux */
     st.lv = st.plan[(st.round || 0) % st.plan.length]; const L = labLevel(st.lv); st.lname = L.n; st.t = 0;
     const S = []; L.g.forEach((row, r) => [...row].forEach((ch, c) => { if (ch === 'S') S.push([c * LB_C + 25, r * LB_C + 25]); }));
     if (!S.length) S.push([75, 75]);
