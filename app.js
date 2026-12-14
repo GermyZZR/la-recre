@@ -13568,6 +13568,19 @@ function txLevel(n) { /* construction à l'envers : chaque nouvel animal doit av
   }
   return (TX_CACHE[n] = { n, C, R: Rw, A, obs });
 }
+/* cris d'animaux synthétisés (aucun fichier son) */
+function txVox(f0, f1, dur, vib, depth, type, fq, q, vol, am) { const a = au(); if (!a || !SOUND) return; const t = a.currentTime, o = a.createOscillator(), l = a.createOscillator(), lg = a.createGain(), f = a.createBiquadFilter(), g = a.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.linearRampToValueAtTime(f1, t + dur); l.frequency.value = vib; lg.gain.value = depth; l.connect(lg); lg.connect(o.frequency);
+  f.type = 'bandpass'; f.frequency.value = fq; f.Q.value = q; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.03); g.gain.setValueAtTime(vol, t + dur * 0.75); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  if (am) { const m = a.createOscillator(), mg = a.createGain(); m.frequency.value = am; mg.gain.value = vol * 0.9; m.connect(mg); mg.connect(g.gain); m.start(t); m.stop(t + dur + 0.05); }
+  o.connect(f); f.connect(g); g.connect(a.destination); o.start(t); l.start(t); o.stop(t + dur + 0.05); l.stop(t + dur + 0.05); }
+const TX_CRI = {
+  '🐑': () => { const p = rnd(0.9, 1.15); txVox(330 * p, 290 * p, 0.55, 11, 22, 'sawtooth', 1100, 2.5, 0.22); txVox(660 * p, 580 * p, 0.55, 11, 40, 'sawtooth', 2400, 4, 0.06); },
+  '🐐': () => { const p = rnd(0.95, 1.1); txVox(470 * p, 420 * p, 0.45, 15, 40, 'sawtooth', 1500, 3, 0.2); },
+  '🐥': () => { for (let i = 0; i < 2; i++) setTimeout(() => txVox(2300, 3400, 0.09, 0, 0, 'sine', 2800, 1, 0.12), i * 120); },
+  '🐷': () => { txVox(140, 105, 0.32, 0, 0, 'sawtooth', 500, 3, 0.25, 28); noise(0.2, 0.05, 700); },
+  '🐄': () => { txVox(125, 105, 0.9, 4, 3, 'sawtooth', 420, 2, 0.28); txVox(250, 205, 0.9, 4, 6, 'triangle', 700, 3, 0.06); },
+};
 function txCells(a) { if (!a.big) return [[a.x, a.y]]; const [dx, dy] = TX_D[a.dir]; return [[a.x, a.y], [a.x - dx, a.y - dy]]; }
 const TX_VH = [1400, 900, 1800];
 defGame({
@@ -13586,7 +13599,7 @@ defGame({
   tapA(st, p, a) {
     if (a.out || a.mv || p.stun > 0 || p.done) return; const L = txLevel(st.lv), [dx, dy] = TX_D[a.dir]; let x = a.x + dx, y = a.y + dy, steps = 0, hit = null;
     while (x >= 0 && y >= 0 && x < L.C && y < L.R) { const o = this.occ(st, p, x, y, a.i); if (o) { hit = o; break; } x += dx; y += dy; steps++; }
-    p.moves++;
+    p.moves++; if (!p.bot || st.players.every((q) => q.bot)) (TX_CRI[a.e] || TX_CRI['🐑'])();
     if (!hit) { a.mv = { t: 0, ok: 1, dist: steps + 2 + (a.big ? 1 : 0) }; a.out = 1; p.left--; fx('swish'); const now = st.dt0; p.combo = p.combo.filter((t) => now - t < 2.2); p.combo.push(now);
       if (!st.solo && p.combo.length >= 3) { p.combo = []; this.sendHay(st, p); }
       if (p.left === 0) { p.done = 1; p.ft = st.dt0; } }
@@ -13641,7 +13654,8 @@ defGame({
       c.fillStyle = 'rgba(0,0,0,.15)'; c.beginPath(); c.ellipse(x, y + G.cs * 0.32, G.cs * (a.big && dx ? 0.8 : 0.36), G.cs * (a.big && dy ? 0.7 : 0.12), 0, 0, TAU); c.fill();
       if (a.mv && a.mv.ok) for (let i = 1; i < 4; i++) { c.fillStyle = `rgba(255,255,255,${0.35 - i * 0.08})`; c.beginPath(); c.arc(x - dx * i * G.cs * 0.25, y - dy * i * G.cs * 0.25 + G.cs * 0.2, G.cs * 0.12, 0, TAU); c.fill(); }
       c.save(); c.translate(x, y - bob); if (a.big && dy) c.rotate(dy > 0 ? -Math.PI / 2 : Math.PI / 2); else if (dx > 0) c.scale(-1, 1); emoji(c, a.e, 0, 0, sz, !a.big && dy ? dy * 0.15 : 0); if (seaKey()) { c.translate(0, -sz * 0.05); seaHat(c, '', sz * 0.85, true); } c.restore();
-      /* flèche */ const ax = x + dx * G.cs * 0.36 * (a.big ? 1.4 : 1), ay = y + dy * G.cs * 0.36 * (a.big ? 1.4 : 1); c.save(); c.translate(ax, ay); c.rotate(Math.atan2(dy, dx)); c.fillStyle = '#ffffff'; c.strokeStyle = 'rgba(0,0,0,.5)'; c.lineWidth = 3; const s = G.cs * 0.16; c.beginPath(); c.moveTo(s, 0); c.lineTo(-s * 0.6, -s * 0.8); c.lineTo(-s * 0.6, s * 0.8); c.closePath(); c.fill(); c.stroke(); c.restore();
+      /* flèche centrée sur l'animal, bien détourée */ c.save(); c.translate(x, y - bob + G.cs * 0.05); c.rotate(Math.atan2(dy, dx)); const s = G.cs * (a.big ? 0.3 : 0.26), path = () => { c.beginPath(); c.moveTo(s, 0); c.lineTo(s * 0.05, -s * 0.72); c.lineTo(s * 0.05, -s * 0.3); c.lineTo(-s * 0.85, -s * 0.3); c.lineTo(-s * 0.85, s * 0.3); c.lineTo(s * 0.05, s * 0.3); c.lineTo(s * 0.05, s * 0.72); c.closePath(); };
+      c.lineJoin = 'round'; path(); c.strokeStyle = 'rgba(20,20,40,.9)'; c.lineWidth = Math.max(5, G.cs * 0.09); c.stroke(); path(); c.fillStyle = a.mv && !a.mv.ok ? '#ff6b6b' : '#ffffff'; c.fill(); path(); c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 1.5; c.stroke(); c.restore();
       if (a.mv && !a.mv.ok && a.mv.t < 0.12 * a.mv.dist + 0.5 && a.mv.t > 0.12 * a.mv.dist) spTxt(c, '💫', x, y - G.cs * 0.5, G.cs * 0.4, '#fff', false);
     }
     /* infos */
