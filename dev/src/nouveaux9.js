@@ -33,7 +33,7 @@ function mdLevel(n) { if (MD_CACHE[n]) return MD_CACHE[n]; const str = MD_DATA[M
 /* ------------------------- Miaoudoku : jeu ------------------------- */
 const MD_VH = [1400, 900, 1800];
 defGame({
-  id: 'miaoudoku', name: 'Miaoudoku', icon: '🐱', cat: 'strategie', min: 1, max: 4, target: 3, input: 'raw', layout: 'full', noCorners: true, fixedView: true,
+  id: 'miaoudoku', name: 'Miaoudoku', icon: '🐱', cat: 'strategie', min: 1, max: 4, target: 3, netHz: 12, input: 'raw', layout: 'full', noCorners: true, fixedView: true,
   grad: ['#ffd1dc', '#b28dff'], tag: '100 grilles de chats à placer',
   how: 'Place un chat 🐱 dans chaque ligne, chaque colonne et chaque zone de couleur. Les chats sont susceptibles : deux chats ne doivent jamais se toucher, même en diagonale ! Deux taps rapides posent un chat, un tap pose une croix ✖ pour noter une case impossible (glisse le doigt pour en mettre plusieurs). Un chat mal placé coûte un cœur ❤️ (3 par grille). Sur les 2 premières grilles, les cases interdites par un chat se marquent d’un point pour apprendre ; ensuite, à toi de poser tes croix. Astuce pour démarrer : regarde les plus petites zones, et les zones coincées dans une seule ligne ou colonne. Seul, tu as droit à un 💡 indice par grille. Seul : 100 grilles de plus en plus grandes, ta progression est gardée. À plusieurs : la même grille tirée au hasard pour tout le monde, le premier qui la termine gagne la manche.',
   init(st) { st.H = stretchH(16, 2.0); st.solo = st.players.length === 1 && E.mode !== 'online'; if (st.solo) st.target = 1e9; },
@@ -56,8 +56,8 @@ defGame({
   update(st, dt, pr, held, taps, sticks, flicks, touch, raw) {
     if (st.phase !== 'play' || !st.players[0].cats) return; st.t0 += dt; const L = mdLevel(st.lv), V = this.views(st);
     spRaw(st, raw, V, MD_VH, (p, x, y, ev, v) => { const G0 = this.geo(L, v.VH); if (ev.ty === 'd' && st.solo && p.hint && Math.abs(x - 830) < 110 && Math.abs(y - (G0.y0 + G0.sz + 70)) < 50) { this.useHint(st, p); return; } const G = G0, c = Math.floor((x - G.x0) / G.cs), r = Math.floor((y - G.y0) / G.cs), inside = c >= 0 && r >= 0 && c < L.N && r < L.N, i = r * L.N + c;
-      if (ev.ty === 'd') { if (!inside) return; const D = p.last; if (D && D.i === i && st.t0 - D.t < 0.38) { p.last = null; this.mark(p, i, D.prev); this.place(st, p, i); p.drag = null; return; }
-        p.last = { i, t: st.t0, prev: !!p.marks[i] }; this.mark(p, i); fx('tap'); p.drag = { set: !!p.marks[i], cells: { [i]: 1 } }; return; }
+      if (ev.ty === 'd') { if (!inside) return; const D = p.last, now = ev.tm || st.t0 * 1000; if (D && D.i === i && now - D.tm < 400) { p.last = null; this.mark(p, i, D.prev); this.place(st, p, i); p.drag = null; return; }
+        p.last = { i, tm: now, prev: !!p.marks[i] }; this.mark(p, i); fx('tap'); p.drag = { set: !!p.marks[i], cells: { [i]: 1 } }; return; }
       if (ev.ty === 'm' && p.drag && inside && !p.drag.cells[i]) { p.drag.cells[i] = 1; this.mark(p, i, p.drag.set); p.last = null; return; }
       if (ev.ty === 'u') p.drag = null; });
     for (const p of st.players) { for (const f of p.fx) f.t -= dt; p.fx = p.fx.filter((f) => f.t > 0); if (p.shake) { p.shake.t -= dt; if (p.shake.t <= 0) p.shake = null; }
@@ -123,7 +123,7 @@ function suLevel(n) {
 /* ------------------------- Sudoku : jeu ------------------------- */
 const SU_VH = [1400, 900, 1800];
 defGame({
-  id: 'sudoku', name: 'Sudoku', icon: '🔢', cat: 'strategie', min: 1, max: 4, target: 3, input: 'raw', layout: 'full', noCorners: true, fixedView: true,
+  id: 'sudoku', name: 'Sudoku', icon: '🔢', cat: 'strategie', min: 1, max: 4, target: 3, netHz: 12, input: 'raw', layout: 'full', noCorners: true, fixedView: true,
   grad: ['#89f7fe', '#66a6ff'], tag: '50 grilles, de débutant à intermédiaire',
   how: 'Remplis la grille : chaque ligne, chaque colonne et chaque carré de 3×3 contient tous les chiffres de 1 à 9, une seule fois. Touche une case, puis un chiffre en bas. ✏️ active les petites notes, ⌫ efface. Une erreur s’affiche en rouge et coûte un cœur (3 par grille). Seul : 50 grilles de plus en plus difficiles, ta progression est gardée. À plusieurs : la même grille pour tout le monde, le premier qui la termine gagne la manche.',
   init(st) { st.H = stretchH(16, 2.0); st.solo = st.players.length === 1 && E.mode !== 'online'; if (st.solo) st.target = 1e9; },

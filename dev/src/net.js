@@ -15,7 +15,10 @@ function netSend(d) { if (NET.hostConn && NET.hostConn.open) NET.hostConn.send(d
 function netBroadcast(d) { for (const c of NET.conns) if (c.open) try { c.send(d); } catch (e) {} }
 function netBroadcastState(st, ev) {
   const s = JSON.stringify(st, (k, v) => (k[0] === '_' ? undefined : v));
-  netBroadcast({ t: 's', s, ev: ev.slice() });
+  for (const c of NET.conns) { if (!c.open) continue;
+    /* réseau saturé : on saute cette image (les sons sont gardés pour la suivante) au lieu d'empiler un retard qui fige l'autre téléphone */
+    const dc = c.dataChannel; if (dc && dc.bufferedAmount > 120000) { c._pev = (c._pev || []).concat(ev); continue; }
+    try { c.send({ t: 's', s, ev: (c._pev || []).concat(ev) }); c._pev = []; } catch (e) {} }
 }
 function myIdentity() {
   const p = DB.me && prof(DB.me);
@@ -209,11 +212,11 @@ function guestData(d) {
     closeSheet();
     if (GMAP[d.gid] && GMAP[d.gid].tilt && DB.tilt !== false) tiltStart(); else tiltStop();
     CUR = { gid: d.gid, players: d.players, mode: 'guest' };
-    E.st = null;
+    E.st = null; E.lastS = performance.now();
     startEngine(GMAP[d.gid], null, 'guest', { mySeat: d.seat });
   } else if (d.t === 's') {
     if (!E.running || E.mode !== 'guest') return;
-    try { E.st = JSON.parse(d.s); } catch (e) { return; }
+    try { E.st = JSON.parse(d.s); E.lastS = performance.now(); } catch (e) { return; }
     if (d.ev) d.ev.forEach(playSfx);
   } else if (d.t === 'over') {
     if (E.mode === 'guest') onlineOver(d.rk, false, d.tour);

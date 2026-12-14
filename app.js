@@ -210,7 +210,7 @@ function loop(now) {
     if (E.ev.length) { E.ev.forEach(playSfx); }
     if (E.mode === 'host') {
       E.sendT += dt;
-      if (E.sendT >= 1 / 30 || E.ev.length || E.st.phase === 'over') {
+      if (E.sendT >= 1 / (E.g.netHz || 30) || E.ev.length || E.st.phase === 'over') {
         E.sendT = 0; netBroadcastState(E.st, E.ev);
       }
     }
@@ -307,6 +307,7 @@ function render() {
   if (E.OY) { c.fillStyle = g.bandBg || (g.grad ? g.grad[1] : '#111'); c.fillRect(0, 0, E.BW, E.BH); }
   c.save(); if (E.OY) c.translate(0, E.OY); E.inDraw = true;
   try { g.draw(c, st, E.view); } catch (e) { console.error(e); }
+  if (E.mode === 'guest' && E.lastS && performance.now() - E.lastS > 4000) { /* plus de nouvelles de l'hôte : on le dit au lieu de rester figé */ c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(0, 0, c.canvas.width, c.canvas.height); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `900 ${Math.round(c.canvas.width / 16)}px ${FONT}`; c.fillText('📡 L’hôte ne répond plus…', c.canvas.width / 2, c.canvas.height / 2 - 20); c.font = `700 ${Math.round(c.canvas.width / 26)}px ${FONT}`; c.fillText('Pause chez l’hôte ou connexion coupée · ⏸ pour quitter', c.canvas.width / 2, c.canvas.height / 2 + 30); c.restore(); }
   E.inDraw = false; c.restore();
   if (typeof seasonGameFx === 'function') try { seasonGameFx(c, BW, BH); } catch (e) {}
   // surcouches
@@ -468,8 +469,8 @@ function sendTouch(s, force) {
   if (force || now - E.sendS > 33) { E.sendS = now; const t = E.touch[s]; netSend({ t: 'in', k: 'p', x: Math.round(t.x), y: Math.round(t.y), on: t.on }); }
 }
 function rawEv(ty, id, x, y, force) {
-  if (E.mode === 'guest') { const now = performance.now(); if (ty === 'm' && !force && now - E.sendS < 30) return; E.sendS = now; netSend({ t: 'in', k: 'r', ty, id, x: Math.round(x), y: Math.round(y) }); return; }
-  E.raw.push({ seat: E.mode === 'local' ? -1 : E.mySeat, ty, id, x, y });
+  if (E.mode === 'guest') { const now = performance.now(); if (ty === 'm' && !force && now - E.sendS < 30) return; if (ty !== 'm') E.sendS = now - 30; else E.sendS = now; netSend({ t: 'in', k: 'r', ty, id, x: Math.round(x), y: Math.round(y), tm: Math.round(now) }); return; }
+  E.raw.push({ seat: E.mode === 'local' ? -1 : E.mySeat, ty, id, x, y, tm: performance.now() }); /* tm : heure du toucher sur l'appareil du joueur (double tap fiable même en ligne) */
 }
 function pMove(x, y, id) {
   if (E.g && E.g.input === 'raw') { if (E.ptr[id] !== undefined) { const [bx, by] = toBoard(x, y); (E.lp = E.lp || {})[id] = [bx, by]; rawEv('m', id, bx, by); } return; }
@@ -506,7 +507,7 @@ function hostInput(seat, d) {
   if (d.k === 'd') { E.held[seat] = 1; E.presses.push(seat); }
   else if (d.k === 'u') E.held[seat] = 0;
   else if (d.k === 't') E.taps.push({ seat, x: +d.x, y: +d.y });
-  else if (d.k === 'r') { const ty = String(d.ty); E.raw.push({ seat, ty, id: ty[0] === 'k' ? String(d.id) : 'n' + d.id, x: +d.x || 0, y: +d.y || 0 }); }
+  else if (d.k === 'r') { const ty = String(d.ty); E.raw.push({ seat, ty, id: ty[0] === 'k' ? String(d.id) : 'n' + d.id, x: +d.x || 0, y: +d.y || 0, tm: +d.tm || performance.now() }); }
   else if (d.k === 'p') E.touch[seat] = { x: clamp(+d.x || 0, -500, 1500), y: clamp(+d.y || 0, -500, 1500), on: d.on ? 1 : 0 };
   else if (d.k === 'f') E.flicks.push({ seat, vx: clamp(+d.x || 0, -1500, 1500), vy: clamp(+d.y || 0, -1500, 1500), px: +d.px, py: +d.py, sx: +d.sx, sy: +d.sy });
   else if (d.k === 's') { const x = clamp(+d.x || 0, -1, 1), y = clamp(+d.y || 0, -1, 1); E.stick[seat] = { x, y, m: Math.min(1, Math.hypot(x, y)) }; }
@@ -13691,7 +13692,7 @@ function mdLevel(n) { if (MD_CACHE[n]) return MD_CACHE[n]; const str = MD_DATA[M
 /* ------------------------- Miaoudoku : jeu ------------------------- */
 const MD_VH = [1400, 900, 1800];
 defGame({
-  id: 'miaoudoku', name: 'Miaoudoku', icon: '🐱', cat: 'strategie', min: 1, max: 4, target: 3, input: 'raw', layout: 'full', noCorners: true, fixedView: true,
+  id: 'miaoudoku', name: 'Miaoudoku', icon: '🐱', cat: 'strategie', min: 1, max: 4, target: 3, netHz: 12, input: 'raw', layout: 'full', noCorners: true, fixedView: true,
   grad: ['#ffd1dc', '#b28dff'], tag: '100 grilles de chats à placer',
   how: 'Place un chat 🐱 dans chaque ligne, chaque colonne et chaque zone de couleur. Les chats sont susceptibles : deux chats ne doivent jamais se toucher, même en diagonale ! Deux taps rapides posent un chat, un tap pose une croix ✖ pour noter une case impossible (glisse le doigt pour en mettre plusieurs). Un chat mal placé coûte un cœur ❤️ (3 par grille). Sur les 2 premières grilles, les cases interdites par un chat se marquent d’un point pour apprendre ; ensuite, à toi de poser tes croix. Astuce pour démarrer : regarde les plus petites zones, et les zones coincées dans une seule ligne ou colonne. Seul, tu as droit à un 💡 indice par grille. Seul : 100 grilles de plus en plus grandes, ta progression est gardée. À plusieurs : la même grille tirée au hasard pour tout le monde, le premier qui la termine gagne la manche.',
   init(st) { st.H = stretchH(16, 2.0); st.solo = st.players.length === 1 && E.mode !== 'online'; if (st.solo) st.target = 1e9; },
@@ -13714,8 +13715,8 @@ defGame({
   update(st, dt, pr, held, taps, sticks, flicks, touch, raw) {
     if (st.phase !== 'play' || !st.players[0].cats) return; st.t0 += dt; const L = mdLevel(st.lv), V = this.views(st);
     spRaw(st, raw, V, MD_VH, (p, x, y, ev, v) => { const G0 = this.geo(L, v.VH); if (ev.ty === 'd' && st.solo && p.hint && Math.abs(x - 830) < 110 && Math.abs(y - (G0.y0 + G0.sz + 70)) < 50) { this.useHint(st, p); return; } const G = G0, c = Math.floor((x - G.x0) / G.cs), r = Math.floor((y - G.y0) / G.cs), inside = c >= 0 && r >= 0 && c < L.N && r < L.N, i = r * L.N + c;
-      if (ev.ty === 'd') { if (!inside) return; const D = p.last; if (D && D.i === i && st.t0 - D.t < 0.38) { p.last = null; this.mark(p, i, D.prev); this.place(st, p, i); p.drag = null; return; }
-        p.last = { i, t: st.t0, prev: !!p.marks[i] }; this.mark(p, i); fx('tap'); p.drag = { set: !!p.marks[i], cells: { [i]: 1 } }; return; }
+      if (ev.ty === 'd') { if (!inside) return; const D = p.last, now = ev.tm || st.t0 * 1000; if (D && D.i === i && now - D.tm < 400) { p.last = null; this.mark(p, i, D.prev); this.place(st, p, i); p.drag = null; return; }
+        p.last = { i, tm: now, prev: !!p.marks[i] }; this.mark(p, i); fx('tap'); p.drag = { set: !!p.marks[i], cells: { [i]: 1 } }; return; }
       if (ev.ty === 'm' && p.drag && inside && !p.drag.cells[i]) { p.drag.cells[i] = 1; this.mark(p, i, p.drag.set); p.last = null; return; }
       if (ev.ty === 'u') p.drag = null; });
     for (const p of st.players) { for (const f of p.fx) f.t -= dt; p.fx = p.fx.filter((f) => f.t > 0); if (p.shake) { p.shake.t -= dt; if (p.shake.t <= 0) p.shake = null; }
@@ -13781,7 +13782,7 @@ function suLevel(n) {
 /* ------------------------- Sudoku : jeu ------------------------- */
 const SU_VH = [1400, 900, 1800];
 defGame({
-  id: 'sudoku', name: 'Sudoku', icon: '🔢', cat: 'strategie', min: 1, max: 4, target: 3, input: 'raw', layout: 'full', noCorners: true, fixedView: true,
+  id: 'sudoku', name: 'Sudoku', icon: '🔢', cat: 'strategie', min: 1, max: 4, target: 3, netHz: 12, input: 'raw', layout: 'full', noCorners: true, fixedView: true,
   grad: ['#89f7fe', '#66a6ff'], tag: '50 grilles, de débutant à intermédiaire',
   how: 'Remplis la grille : chaque ligne, chaque colonne et chaque carré de 3×3 contient tous les chiffres de 1 à 9, une seule fois. Touche une case, puis un chiffre en bas. ✏️ active les petites notes, ⌫ efface. Une erreur s’affiche en rouge et coûte un cœur (3 par grille). Seul : 50 grilles de plus en plus difficiles, ta progression est gardée. À plusieurs : la même grille pour tout le monde, le premier qui la termine gagne la manche.',
   init(st) { st.H = stretchH(16, 2.0); st.solo = st.players.length === 1 && E.mode !== 'online'; if (st.solo) st.target = 1e9; },
@@ -14185,7 +14186,10 @@ function netSend(d) { if (NET.hostConn && NET.hostConn.open) NET.hostConn.send(d
 function netBroadcast(d) { for (const c of NET.conns) if (c.open) try { c.send(d); } catch (e) {} }
 function netBroadcastState(st, ev) {
   const s = JSON.stringify(st, (k, v) => (k[0] === '_' ? undefined : v));
-  netBroadcast({ t: 's', s, ev: ev.slice() });
+  for (const c of NET.conns) { if (!c.open) continue;
+    /* réseau saturé : on saute cette image (les sons sont gardés pour la suivante) au lieu d'empiler un retard qui fige l'autre téléphone */
+    const dc = c.dataChannel; if (dc && dc.bufferedAmount > 120000) { c._pev = (c._pev || []).concat(ev); continue; }
+    try { c.send({ t: 's', s, ev: (c._pev || []).concat(ev) }); c._pev = []; } catch (e) {} }
 }
 function myIdentity() {
   const p = DB.me && prof(DB.me);
@@ -14379,11 +14383,11 @@ function guestData(d) {
     closeSheet();
     if (GMAP[d.gid] && GMAP[d.gid].tilt && DB.tilt !== false) tiltStart(); else tiltStop();
     CUR = { gid: d.gid, players: d.players, mode: 'guest' };
-    E.st = null;
+    E.st = null; E.lastS = performance.now();
     startEngine(GMAP[d.gid], null, 'guest', { mySeat: d.seat });
   } else if (d.t === 's') {
     if (!E.running || E.mode !== 'guest') return;
-    try { E.st = JSON.parse(d.s); } catch (e) { return; }
+    try { E.st = JSON.parse(d.s); E.lastS = performance.now(); } catch (e) { return; }
     if (d.ev) d.ev.forEach(playSfx);
   } else if (d.t === 'over') {
     if (E.mode === 'guest') onlineOver(d.rk, false, d.tour);

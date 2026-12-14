@@ -200,7 +200,7 @@ function loop(now) {
     if (E.ev.length) { E.ev.forEach(playSfx); }
     if (E.mode === 'host') {
       E.sendT += dt;
-      if (E.sendT >= 1 / 30 || E.ev.length || E.st.phase === 'over') {
+      if (E.sendT >= 1 / (E.g.netHz || 30) || E.ev.length || E.st.phase === 'over') {
         E.sendT = 0; netBroadcastState(E.st, E.ev);
       }
     }
@@ -297,6 +297,7 @@ function render() {
   if (E.OY) { c.fillStyle = g.bandBg || (g.grad ? g.grad[1] : '#111'); c.fillRect(0, 0, E.BW, E.BH); }
   c.save(); if (E.OY) c.translate(0, E.OY); E.inDraw = true;
   try { g.draw(c, st, E.view); } catch (e) { console.error(e); }
+  if (E.mode === 'guest' && E.lastS && performance.now() - E.lastS > 4000) { /* plus de nouvelles de l'hôte : on le dit au lieu de rester figé */ c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(0, 0, c.canvas.width, c.canvas.height); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `900 ${Math.round(c.canvas.width / 16)}px ${FONT}`; c.fillText('📡 L’hôte ne répond plus…', c.canvas.width / 2, c.canvas.height / 2 - 20); c.font = `700 ${Math.round(c.canvas.width / 26)}px ${FONT}`; c.fillText('Pause chez l’hôte ou connexion coupée · ⏸ pour quitter', c.canvas.width / 2, c.canvas.height / 2 + 30); c.restore(); }
   E.inDraw = false; c.restore();
   if (typeof seasonGameFx === 'function') try { seasonGameFx(c, BW, BH); } catch (e) {}
   // surcouches
@@ -458,8 +459,8 @@ function sendTouch(s, force) {
   if (force || now - E.sendS > 33) { E.sendS = now; const t = E.touch[s]; netSend({ t: 'in', k: 'p', x: Math.round(t.x), y: Math.round(t.y), on: t.on }); }
 }
 function rawEv(ty, id, x, y, force) {
-  if (E.mode === 'guest') { const now = performance.now(); if (ty === 'm' && !force && now - E.sendS < 30) return; E.sendS = now; netSend({ t: 'in', k: 'r', ty, id, x: Math.round(x), y: Math.round(y) }); return; }
-  E.raw.push({ seat: E.mode === 'local' ? -1 : E.mySeat, ty, id, x, y });
+  if (E.mode === 'guest') { const now = performance.now(); if (ty === 'm' && !force && now - E.sendS < 30) return; if (ty !== 'm') E.sendS = now - 30; else E.sendS = now; netSend({ t: 'in', k: 'r', ty, id, x: Math.round(x), y: Math.round(y), tm: Math.round(now) }); return; }
+  E.raw.push({ seat: E.mode === 'local' ? -1 : E.mySeat, ty, id, x, y, tm: performance.now() }); /* tm : heure du toucher sur l'appareil du joueur (double tap fiable même en ligne) */
 }
 function pMove(x, y, id) {
   if (E.g && E.g.input === 'raw') { if (E.ptr[id] !== undefined) { const [bx, by] = toBoard(x, y); (E.lp = E.lp || {})[id] = [bx, by]; rawEv('m', id, bx, by); } return; }
@@ -496,7 +497,7 @@ function hostInput(seat, d) {
   if (d.k === 'd') { E.held[seat] = 1; E.presses.push(seat); }
   else if (d.k === 'u') E.held[seat] = 0;
   else if (d.k === 't') E.taps.push({ seat, x: +d.x, y: +d.y });
-  else if (d.k === 'r') { const ty = String(d.ty); E.raw.push({ seat, ty, id: ty[0] === 'k' ? String(d.id) : 'n' + d.id, x: +d.x || 0, y: +d.y || 0 }); }
+  else if (d.k === 'r') { const ty = String(d.ty); E.raw.push({ seat, ty, id: ty[0] === 'k' ? String(d.id) : 'n' + d.id, x: +d.x || 0, y: +d.y || 0, tm: +d.tm || performance.now() }); }
   else if (d.k === 'p') E.touch[seat] = { x: clamp(+d.x || 0, -500, 1500), y: clamp(+d.y || 0, -500, 1500), on: d.on ? 1 : 0 };
   else if (d.k === 'f') E.flicks.push({ seat, vx: clamp(+d.x || 0, -1500, 1500), vy: clamp(+d.y || 0, -1500, 1500), px: +d.px, py: +d.py, sx: +d.sx, sy: +d.sy });
   else if (d.k === 's') { const x = clamp(+d.x || 0, -1, 1), y = clamp(+d.y || 0, -1, 1); E.stick[seat] = { x, y, m: Math.min(1, Math.hypot(x, y)) }; }
