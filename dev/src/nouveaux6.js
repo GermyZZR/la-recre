@@ -547,12 +547,12 @@ defGame({
       if (P.words.every((q) => st.found[q.w] !== undefined)) { p.pts += 3; fx('big'); this.endGrid(st); return true; }
       if (false) { const best = Math.max(...st.players.map((q) => q.pts)), ws = st.players.filter((q) => q.pts === best).map((q) => q.seat); win(st, ws, ws.length === 1 ? pname(st, ws[0]) + ' remporte la grille (' + best + ' pts)' : 'Égalité à ' + best + ' points', 3); }
       return true; }
-    if ((P.bonus.includes(w) || (w.length >= 3 && typeof mfOk === 'function' && mfOk(w) && wwFits(w, st.letters))) && !st.bonusF[w] && st.found[w] === undefined) { st.bonusF[w] = s; p.pts += 1; st.msg = { t: 0, txt: w + ' : mot bonus +1', s }; fx('pop'); return true; } /* tout vrai mot formé avec la roue (conjugaisons, pluriels…) compte en bonus */
+    if ((P.bonus.includes(w) || (w.length >= 3 && typeof mfOk === 'function' && mfOk(w) && wwFits(w, st.letters))) && st.bonusF[w] === undefined && st.found[w] === undefined) { st.bonusF[w] = s; p.pts += 1; st.msg = { t: 0, txt: w + ' : mot bonus +1', s }; fx('pop'); return true; } /* tout vrai mot formé avec la roue (conjugaisons, pluriels…) compte en bonus */
     st.msg = { t: 0, txt: st.found[w] !== undefined || st.bonusF[w] !== undefined ? w + ' : déjà trouvé' : w.length > 1 ? w + ' ✗' : '', s, bad: 1 }; if (w.length > 1) fx('bad'); return false;
   },
   update(st, dt, pr, held, taps, sticks, flicks, touch, raw) {
     if (st.phase !== 'play' || !st.puz) return;
-    if (st.msg) { st.msg.t += dt; if (st.msg.t > 1.6) st.msg = null; }
+    if (st.msg) { st.msg.t += dt; if (st.msg.t > 1.1) st.msg = null; }
     if (st.solo) { st.tl -= dt; if (st.tl <= 0) { const P = st.puz, nf = P.words.filter((q) => st.found[q.w] !== undefined).length; win(st, [], '⏰ Temps écoulé ! ' + nf + '/' + P.words.length + ' mots · on rejoue la grille ' + st.lvl, 2.8, false); return; } }
     const W = this.wheel(st), cur = st.players[st.turn];
     for (const ev of raw || []) {
@@ -585,7 +585,7 @@ defGame({
     st.letters.forEach((ch, i) => { const [x, y] = this.lpos(st, i), on = d && d.path.includes(i); c.fillStyle = 'rgba(0,0,0,.2)'; c.beginPath(); c.arc(x + 3, y + 5, 58, 0, TAU); c.fill(); c.fillStyle = on ? (vs >= 0 ? SEATS[vs].c : '#ff8a00') : '#fff'; c.beginPath(); c.arc(x, y, 58, 0, TAU); c.fill(); c.fillStyle = on ? '#fff' : '#2c3e66'; c.font = `900 66px ${FONT}`; c.fillText(ch, x, y + 3); });
     c.fillStyle = 'rgba(255,255,255,.85)'; c.beginPath(); c.arc(W.cx, W.cy, 46, 0, TAU); c.fill(); emoji(c, '🔀', W.cx, W.cy, 44, 0);
     if (d && d.path.length) { const w = d.path.map((i) => st.letters[i]).join(''); c.font = `900 56px ${FONT}`; const tw = c.measureText(w).width + 50; c.fillStyle = SEATS[vs].c; rr(c, 500 - tw / 2, W.cy - W.R - 140, tw, 80, 40); c.fill(); c.fillStyle = '#fff'; c.fillText(w, 500, W.cy - W.R - 98); }
-    else if (st.msg && st.msg.txt) { c.font = `900 46px ${FONT}`; const tw = c.measureText(st.msg.txt).width + 50; c.fillStyle = st.msg.bad ? 'rgba(60,20,30,.75)' : SEATS[st.players[st.msg.s].seat].c; c.globalAlpha = Math.min(1, (1.6 - st.msg.t) * 3); rr(c, 500 - tw / 2, W.cy - W.R - 136, tw, 72, 36); c.fill(); c.fillStyle = '#fff'; c.fillText(st.msg.txt, 500, W.cy - W.R - 98); c.globalAlpha = 1; }
+    if (st.msg && st.msg.txt) { /* message discret qui s'envole sur le côté : il ne gêne jamais la saisie du mot suivant */ const u = st.msg.t / 1.1; c.font = `900 34px ${FONT}`; const tw = c.measureText(st.msg.txt).width + 40, my = W.cy - W.R - 190 - u * 50; c.fillStyle = st.msg.bad ? 'rgba(60,20,30,.75)' : SEATS[st.players[st.msg.s].seat].c; c.globalAlpha = Math.min(1, (1 - u) * 3); rr(c, 500 - tw / 2, my - 28, tw, 56, 28); c.fill(); c.fillStyle = '#fff'; c.fillText(st.msg.txt, 500, my + 2); c.globalAlpha = 1; }
     const nf = P.words.filter((q) => st.found[q.w] !== undefined).length; c.font = `800 28px ${FONT}`; c.fillStyle = '#fff'; c.fillText((st.solo ? 'Grille ' + st.lvl + '  ·  ⏳ ' + Math.max(0, Math.ceil(st.tl)) + ' s  ·  ' : 'Grille ' + ((st.gi || 0) + 1) + '/5  ·  ') + nf + ' / ' + P.words.length + ' mots' + (P.bonus.length ? '  ·  ' + P.bonus.length + ' bonus' : ''), 500, 190);
     hudPills(c, st, (p) => p.pts + ' pts', 100);
     if (st.turnMode && st.phase === 'play') { const cur = st.players[st.turn]; c.font = `900 32px ${FONT}`; c.fillStyle = SEATS[cur.seat].c; c.fillText((cur.bot ? '🤖 ' : cur.emo + ' ') + cur.name + ', à toi !', 500, H - 40); }
