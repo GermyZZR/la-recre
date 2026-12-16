@@ -12355,6 +12355,13 @@ const WW = [
  ['ACEIMNS', 'CINEMAS MANIES CASE SCIE MINE MAIS NICE'],
  ['EILRTV', 'LIVRET RIVET LIVRE TIRE VERT VIL'],
 ];
+function wwFits(w, letters) { const c = {}; for (const ch of letters) c[ch] = (c[ch] || 0) + 1; for (const ch of w) { if (!c[ch]) return false; c[ch]--; } return true; }
+function wwGen() { /* nouvelle roue : un mot courant de 6-7 lettres et les mots courants qu'on peut écrire avec ses lettres */
+  const OK = (w) => !MF_DICT || MF_DICT.has(w), base = MF_BOT.filter((w) => (w.length === 6 || w.length === 7) && (w.match(/[AEIOUY]/g) || []).length >= 2 && OK(w));
+  for (let t = 0; t < 60; t++) { const b = base[Math.floor(Math.random() * base.length)], L = b.split(''), subs = MF_BOT.filter((w) => w.length >= 3 && w !== b && OK(w) && wwFits(w, L));
+    if (subs.length < 5) continue; subs.sort((a, c) => c.length - a.length || Math.random() - 0.5); const pick2 = [b, ...subs.slice(0, 9)]; return [b, pick2.join(' ')]; }
+  return WW[0];
+}
 function wwMake(ws) { /* place les mots en croisillons ; ceux qui ne rentrent pas deviennent des mots bonus */
   let best = null;
   for (let att = 0; att < 40; att++) {
@@ -12378,8 +12385,10 @@ defGame({
   how: 'Fais glisser ton doigt sur les lettres de la roue pour former un mot, puis lâche. S’il est dans la grille, il s’affiche à ta couleur et te rapporte autant de points que de lettres (+3 pour le dernier mot de la grille). Certains mots valent un petit bonus même s’ils ne sont pas dans la grille. 🔀 mélange les lettres. Sur une même tablette, on joue chacun son tour (on garde la main tant qu’on trouve) ; sur plusieurs téléphones, c’est une course !',
   init(st) { st.H = stretchH(16, 2.1); },
   round(st) {
-    st.used = st.used || []; let i; do i = ri(0, WW.length - 1); while (st.used.includes(i) && st.used.length < WW.length); st.used.push(i);
-    const [L, ws] = WW[i]; st.puz = wwMake(ws.split(' ')); st.letters = shuffle(L.split('')); st.found = {}; st.bonusF = {}; st.dr = {}; st.fl = []; st.msg = null;
+    st.used = st.used || []; let L, ws;
+    if (Math.random() < 0.6 && typeof MF_BOT !== 'undefined') { const G = wwGen(); L = G[0]; ws = G[1]; } /* grille fabriquée avec le dictionnaire partagé */
+    else { let i; do i = ri(0, WW.length - 1); while (st.used.includes(i) && st.used.length < WW.length); st.used.push(i); [L, ws] = WW[i]; }
+    st.puz = wwMake(ws.split(' ')); st.letters = shuffle(L.split('')); st.found = {}; st.bonusF = {}; st.dr = {}; st.fl = []; st.msg = null;
     st.turnMode = E.mode === 'local' && humansLocal(st) > 1; st.turn = st.round % st.players.length;
     st.players.forEach((p) => { p.pts = 0; p._t = rnd(...[[0, 0], [9, 15], [6, 10], [3.5, 6]][p.bot || 0]); }); st._bt = 1.5;
   },
@@ -12391,7 +12400,7 @@ defGame({
     if (q && !st.found[w]) { st.found[w] = s; p.pts += w.length; st.msg = { t: 0, txt: w + ' +' + w.length, s }; fx('good');
       if (P.words.every((q) => st.found[q.w] !== undefined)) { p.pts += 3; fx('big'); const best = Math.max(...st.players.map((q) => q.pts)), ws = st.players.filter((q) => q.pts === best).map((q) => q.seat); win(st, ws, ws.length === 1 ? pname(st, ws[0]) + ' remporte la grille (' + best + ' pts)' : 'Égalité à ' + best + ' points', 3); }
       return true; }
-    if (P.bonus.includes(w) && !st.bonusF[w]) { st.bonusF[w] = s; p.pts += 1; st.msg = { t: 0, txt: w + ' : mot bonus +1', s }; fx('pop'); return true; }
+    if ((P.bonus.includes(w) || (w.length >= 3 && typeof mfOk === 'function' && mfOk(w) && wwFits(w, st.letters))) && !st.bonusF[w] && st.found[w] === undefined) { st.bonusF[w] = s; p.pts += 1; st.msg = { t: 0, txt: w + ' : mot bonus +1', s }; fx('pop'); return true; } /* tout vrai mot formé avec la roue (conjugaisons, pluriels…) compte en bonus */
     st.msg = { t: 0, txt: st.found[w] !== undefined || st.bonusF[w] !== undefined ? w + ' : déjà trouvé' : w.length > 1 ? w + ' ✗' : '', s, bad: 1 }; if (w.length > 1) fx('bad'); return false;
   },
   update(st, dt, pr, held, taps, sticks, flicks, touch, raw) {
@@ -13194,7 +13203,7 @@ const MF_COMMON = 'LES EST DES QUE PAS UNE POUR DANS QUI SUR PAR PLUS AVEC MAIS 
    ===================================================================== */
 const MF_BOT = MF_COMMON.split(' '), MF_SET = new Set(MF_BOT); let MF_DICT = null, MF_LOADING = 0;
 function mfLoad() { if (MF_DICT || MF_LOADING) return; MF_LOADING = 1; try { fetch('mots.txt').then((r) => (r.ok ? r.text() : '')).then((t) => { if (t) MF_DICT = new Set(t.split('\n')); else MF_LOADING = 0; }).catch(() => { MF_LOADING = 0; }); } catch (e) { MF_LOADING = 0; } } /* ~280 000 mots : noms, adjectifs, pluriels, féminins et toutes les conjugaisons */
-function mfOk(w) { return w.length >= 3 && (MF_SET.has(w) || (MF_DICT && MF_DICT.has(w))); }
+function mfOk(w) { return w.length >= 3 && (MF_DICT ? MF_DICT.has(w) : MF_SET.has(w)); } /* dictionnaire partagé par les jeux de mots (Mots en folie, Roue des mots) */
 const MF_W = { E: 15, A: 9, I: 8, S: 8, N: 7, R: 7, T: 7, O: 6, L: 5, U: 6, D: 3, C: 3, M: 3, P: 3, G: 2, B: 2, V: 2, H: 2, F: 2, Q: 0.7, J: 0.6, X: 0.5, Y: 0.5, Z: 0.5, K: 0.3, W: 0.2 };
 const MF_VOW = 'AEIOUY', MF_PTS = [0, 0, 0, 3, 5, 8, 12, 17, 23, 30, 38, 47, 57], MF_T = 60;
 const MF_VAL = { A: 1, E: 1, I: 1, N: 1, O: 1, R: 1, S: 1, T: 1, U: 1, L: 1, D: 2, G: 2, M: 2, B: 3, C: 3, P: 3, F: 4, H: 4, V: 4, J: 8, Q: 8, K: 10, W: 10, X: 10, Y: 10, Z: 10 };

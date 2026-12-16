@@ -387,7 +387,7 @@ const MF_COMMON = 'LES EST DES QUE PAS UNE POUR DANS QUI SUR PAR PLUS AVEC MAIS 
    ===================================================================== */
 const MF_BOT = MF_COMMON.split(' '), MF_SET = new Set(MF_BOT); let MF_DICT = null, MF_LOADING = 0;
 function mfLoad() { if (MF_DICT || MF_LOADING) return; MF_LOADING = 1; try { fetch('mots.txt').then((r) => (r.ok ? r.text() : '')).then((t) => { if (t) MF_DICT = new Set(t.split('\n')); else MF_LOADING = 0; }).catch(() => { MF_LOADING = 0; }); } catch (e) { MF_LOADING = 0; } } /* ~280 000 mots : noms, adjectifs, pluriels, féminins et toutes les conjugaisons */
-function mfOk(w) { return w.length >= 3 && (MF_SET.has(w) || (MF_DICT && MF_DICT.has(w))); }
+function mfOk(w) { return w.length >= 3 && (MF_DICT ? MF_DICT.has(w) : MF_SET.has(w)); } /* dictionnaire partagé par les jeux de mots (Mots en folie, Roue des mots) */
 const MF_W = { E: 15, A: 9, I: 8, S: 8, N: 7, R: 7, T: 7, O: 6, L: 5, U: 6, D: 3, C: 3, M: 3, P: 3, G: 2, B: 2, V: 2, H: 2, F: 2, Q: 0.7, J: 0.6, X: 0.5, Y: 0.5, Z: 0.5, K: 0.3, W: 0.2 };
 const MF_VOW = 'AEIOUY', MF_PTS = [0, 0, 0, 3, 5, 8, 12, 17, 23, 30, 38, 47, 57], MF_T = 60;
 const MF_VAL = { A: 1, E: 1, I: 1, N: 1, O: 1, R: 1, S: 1, T: 1, U: 1, L: 1, D: 2, G: 2, M: 2, B: 3, C: 3, P: 3, F: 4, H: 4, V: 4, J: 8, Q: 8, K: 10, W: 10, X: 10, Y: 10, Z: 10 };

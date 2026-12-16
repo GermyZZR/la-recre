@@ -492,6 +492,13 @@ const WW = [
  ['ACEIMNS', 'CINEMAS MANIES CASE SCIE MINE MAIS NICE'],
  ['EILRTV', 'LIVRET RIVET LIVRE TIRE VERT VIL'],
 ];
+function wwFits(w, letters) { const c = {}; for (const ch of letters) c[ch] = (c[ch] || 0) + 1; for (const ch of w) { if (!c[ch]) return false; c[ch]--; } return true; }
+function wwGen() { /* nouvelle roue : un mot courant de 6-7 lettres et les mots courants qu'on peut écrire avec ses lettres */
+  const OK = (w) => !MF_DICT || MF_DICT.has(w), base = MF_BOT.filter((w) => (w.length === 6 || w.length === 7) && (w.match(/[AEIOUY]/g) || []).length >= 2 && OK(w));
+  for (let t = 0; t < 60; t++) { const b = base[Math.floor(Math.random() * base.length)], L = b.split(''), subs = MF_BOT.filter((w) => w.length >= 3 && w !== b && OK(w) && wwFits(w, L));
+    if (subs.length < 5) continue; subs.sort((a, c) => c.length - a.length || Math.random() - 0.5); const pick2 = [b, ...subs.slice(0, 9)]; return [b, pick2.join(' ')]; }
+  return WW[0];
+}
 function wwMake(ws) { /* place les mots en croisillons ; ceux qui ne rentrent pas deviennent des mots bonus */
   let best = null;
   for (let att = 0; att < 40; att++) {
@@ -515,8 +522,10 @@ defGame({
   how: 'Fais glisser ton doigt sur les lettres de la roue pour former un mot, puis lâche. S’il est dans la grille, il s’affiche à ta couleur et te rapporte autant de points que de lettres (+3 pour le dernier mot de la grille). Certains mots valent un petit bonus même s’ils ne sont pas dans la grille. 🔀 mélange les lettres. Sur une même tablette, on joue chacun son tour (on garde la main tant qu’on trouve) ; sur plusieurs téléphones, c’est une course !',
   init(st) { st.H = stretchH(16, 2.1); },
   round(st) {
-    st.used = st.used || []; let i; do i = ri(0, WW.length - 1); while (st.used.includes(i) && st.used.length < WW.length); st.used.push(i);
-    const [L, ws] = WW[i]; st.puz = wwMake(ws.split(' ')); st.letters = shuffle(L.split('')); st.found = {}; st.bonusF = {}; st.dr = {}; st.fl = []; st.msg = null;
+    st.used = st.used || []; let L, ws;
+    if (Math.random() < 0.6 && typeof MF_BOT !== 'undefined') { const G = wwGen(); L = G[0]; ws = G[1]; } /* grille fabriquée avec le dictionnaire partagé */
+    else { let i; do i = ri(0, WW.length - 1); while (st.used.includes(i) && st.used.length < WW.length); st.used.push(i); [L, ws] = WW[i]; }
+    st.puz = wwMake(ws.split(' ')); st.letters = shuffle(L.split('')); st.found = {}; st.bonusF = {}; st.dr = {}; st.fl = []; st.msg = null;
     st.turnMode = E.mode === 'local' && humansLocal(st) > 1; st.turn = st.round % st.players.length;
     st.players.forEach((p) => { p.pts = 0; p._t = rnd(...[[0, 0], [9, 15], [6, 10], [3.5, 6]][p.bot || 0]); }); st._bt = 1.5;
   },
@@ -528,7 +537,7 @@ defGame({
     if (q && !st.found[w]) { st.found[w] = s; p.pts += w.length; st.msg = { t: 0, txt: w + ' +' + w.length, s }; fx('good');
       if (P.words.every((q) => st.found[q.w] !== undefined)) { p.pts += 3; fx('big'); const best = Math.max(...st.players.map((q) => q.pts)), ws = st.players.filter((q) => q.pts === best).map((q) => q.seat); win(st, ws, ws.length === 1 ? pname(st, ws[0]) + ' remporte la grille (' + best + ' pts)' : 'Égalité à ' + best + ' points', 3); }
       return true; }
-    if (P.bonus.includes(w) && !st.bonusF[w]) { st.bonusF[w] = s; p.pts += 1; st.msg = { t: 0, txt: w + ' : mot bonus +1', s }; fx('pop'); return true; }
+    if ((P.bonus.includes(w) || (w.length >= 3 && typeof mfOk === 'function' && mfOk(w) && wwFits(w, st.letters))) && !st.bonusF[w] && st.found[w] === undefined) { st.bonusF[w] = s; p.pts += 1; st.msg = { t: 0, txt: w + ' : mot bonus +1', s }; fx('pop'); return true; } /* tout vrai mot formé avec la roue (conjugaisons, pluriels…) compte en bonus */
     st.msg = { t: 0, txt: st.found[w] !== undefined || st.bonusF[w] !== undefined ? w + ' : déjà trouvé' : w.length > 1 ? w + ' ✗' : '', s, bad: 1 }; if (w.length > 1) fx('bad'); return false;
   },
   update(st, dt, pr, held, taps, sticks, flicks, touch, raw) {
