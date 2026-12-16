@@ -493,10 +493,10 @@ const WW = [
  ['EILRTV', 'LIVRET RIVET LIVRE TIRE VERT VIL'],
 ];
 function wwFits(w, letters) { const c = {}; for (const ch of letters) c[ch] = (c[ch] || 0) + 1; for (const ch of w) { if (!c[ch]) return false; c[ch]--; } return true; }
-function wwGen() { /* nouvelle roue : un mot courant de 6-7 lettres et les mots courants qu'on peut écrire avec ses lettres */
-  const OK = (w) => !MF_DICT || MF_DICT.has(w), base = MF_BOT.filter((w) => (w.length === 6 || w.length === 7) && (w.match(/[AEIOUY]/g) || []).length >= 2 && OK(w));
+function wwGen(len, maxW) { /* nouvelle roue : un mot courant de 6-7 lettres et les mots courants qu'on peut écrire avec ses lettres */
+  const OK = (w) => !MF_DICT || MF_DICT.has(w), base = MF_BOT.filter((w) => (len ? w.length === len : w.length === 6 || w.length === 7) && (w.match(/[AEIOUY]/g) || []).length >= 2 && OK(w));
   for (let t = 0; t < 60; t++) { const b = base[Math.floor(Math.random() * base.length)], L = b.split(''), subs = MF_BOT.filter((w) => w.length >= 3 && w !== b && OK(w) && wwFits(w, L));
-    if (subs.length < 5) continue; subs.sort((a, c) => c.length - a.length || Math.random() - 0.5); const pick2 = [b, ...subs.slice(0, 9)]; return [b, pick2.join(' ')]; }
+    if (subs.length < 5) continue; subs.sort((a, c) => c.length - a.length || Math.random() - 0.5); const pick2 = [b, ...subs.slice(0, (maxW || 10) - 1)]; return [b, pick2.join(' ')]; }
   return WW[0];
 }
 function wwMake(ws) { /* place les mots en croisillons ; ceux qui ne rentrent pas deviennent des mots bonus */
@@ -519,11 +519,13 @@ defGame({
   id: 'rouemots', name: 'Roue des mots', icon: '🔤', cat: 'strategie', min: 1, max: 4, target: 2, input: 'raw', layout: 'full', noCorners: true, fixedView: true,
   grad: ['#ffcf71', '#2376ae'],
   tag: 'Relie les lettres, remplis la grille',
-  how: 'Fais glisser ton doigt sur les lettres de la roue pour former un mot, puis lâche. S’il est dans la grille, il s’affiche à ta couleur et te rapporte autant de points que de lettres (+3 pour le dernier mot de la grille). Certains mots valent un petit bonus même s’ils ne sont pas dans la grille. 🔀 mélange les lettres. Sur une même tablette, on joue chacun son tour (on garde la main tant qu’on trouve) ; sur plusieurs téléphones, c’est une course !',
-  init(st) { st.H = stretchH(16, 2.1); },
+  how: 'À plusieurs : 5 grilles tirées au hasard, tous les points s’additionnent (mots bonus compris) et le plus gros total gagne. Seul : des grilles sans fin, de plus en plus grosses, avec un chrono de plus en plus court ; si le temps est écoulé, tu rejoues la même grille (ta progression est gardée). Fais glisser ton doigt sur les lettres de la roue pour former un mot, puis lâche. S’il est dans la grille, il s’affiche à ta couleur et te rapporte autant de points que de lettres (+3 pour le dernier mot de la grille). Certains mots valent un petit bonus même s’ils ne sont pas dans la grille. 🔀 mélange les lettres. Sur une même tablette, on joue chacun son tour (on garde la main tant qu’on trouve) ; sur plusieurs téléphones, c’est une course !',
+  init(st) { st.H = stretchH(16, 2.1); st.solo = st.players.length === 1 && E.mode !== 'online'; st.target = 1e9; st.gi = 0; st.players.forEach((p) => (p.tot = 0)); }, /* à plusieurs : 5 grilles, les points s'additionnent (mots bonus compris) */
+  sLvl(n) { return { len: n <= 4 ? 5 : n <= 12 ? 6 : n <= 25 ? 7 : 8, words: Math.min(14, 5 + Math.floor(n / 3)), time: Math.max(75, 200 - n * 4) }; }, /* seul : grilles de plus en plus grosses, chrono de plus en plus court */
   round(st) {
     st.used = st.used || []; let L, ws;
-    if (Math.random() < 0.6 && typeof MF_BOT !== 'undefined') { const G = wwGen(); L = G[0]; ws = G[1]; } /* grille fabriquée avec le dictionnaire partagé */
+    if (st.solo && typeof MF_BOT !== 'undefined') { st.lvl = Math.max(1, (DB.roue && DB.roue.lv) || 1); const S = this.sLvl(st.lvl), G = wwGen(S.len, S.words); L = G[0]; ws = G[1]; st.tl = S.time; st.endT = 0; }
+    else if (Math.random() < 0.6 && typeof MF_BOT !== 'undefined') { const G = wwGen(); L = G[0]; ws = G[1]; } /* grille fabriquée avec le dictionnaire partagé */
     else { let i; do i = ri(0, WW.length - 1); while (st.used.includes(i) && st.used.length < WW.length); st.used.push(i); [L, ws] = WW[i]; }
     st.puz = wwMake(ws.split(' ')); st.letters = shuffle(L.split('')); st.found = {}; st.bonusF = {}; st.dr = {}; st.fl = []; st.msg = null;
     st.turnMode = E.mode === 'local' && humansLocal(st) > 1; st.turn = st.round % st.players.length;
@@ -532,10 +534,18 @@ defGame({
   wheel(st) { const H = st.H || 1000; return { cx: 500, cy: H - (H > 1300 ? 330 : 250), R: H > 1300 ? 220 : 175 }; },
   lpos(st, i) { const W = this.wheel(st), n = st.letters.length, a = -Math.PI / 2 + (i / n) * TAU; return [W.cx + Math.cos(a) * W.R, W.cy + Math.sin(a) * W.R]; },
   gridGeo(st) { const P = st.puz, W = this.wheel(st), top = 210, bot = W.cy - W.R - 110, cs = Math.min(110, 940 / P.W, (bot - top) / P.H); return { cs, x0: 500 - (cs * P.W) / 2, y0: top + (bot - top - cs * P.H) / 2 }; },
+  endGrid(st) { /* fin d'une grille à plusieurs : on cumule, et après 5 grilles le total décide */
+    st.players.forEach((q) => (q.tot = (q.tot || 0) + q.pts)); st.gi++;
+    const bestG = Math.max(...st.players.map((q) => q.pts)), wg = st.players.filter((q) => q.pts === bestG).map((q) => q.seat);
+    if (st.gi >= 5) { const tb = Math.max(...st.players.map((q) => q.tot)), ws = st.players.filter((q) => q.tot === tb).map((q) => q.seat); st.over = true; win(st, ws, (ws.length === 1 ? pname(st, ws[0]) + ' gagne' : 'Égalité') + ' avec ' + tb + ' points au total !', 3.2, true); }
+    else win(st, wg, 'Grille ' + st.gi + '/5 : ' + (wg.length === 1 ? pname(st, wg[0]) : 'égalité') + ' (' + bestG + ' pts) · totaux ' + st.players.map((q) => q.tot).join(' / '), 3, false);
+  },
   submit(st, s, w) {
     const p = st.players[s], P = st.puz, q = P.words.find((q) => q.w === w);
     if (q && !st.found[w]) { st.found[w] = s; p.pts += w.length; st.msg = { t: 0, txt: w + ' +' + w.length, s }; fx('good');
-      if (P.words.every((q) => st.found[q.w] !== undefined)) { p.pts += 3; fx('big'); const best = Math.max(...st.players.map((q) => q.pts)), ws = st.players.filter((q) => q.pts === best).map((q) => q.seat); win(st, ws, ws.length === 1 ? pname(st, ws[0]) + ' remporte la grille (' + best + ' pts)' : 'Égalité à ' + best + ' points', 3); }
+      if (P.words.every((q) => st.found[q.w] !== undefined) && st.solo) { p.pts += 3; fx('big'); const D = (DB.roue = DB.roue || { lv: 1 }); D.lv = st.lvl + 1; saveDB(); win(st, [p.seat], 'Grille ' + st.lvl + ' réussie ! ' + p.pts + ' pts · ' + Math.ceil(st.tl) + ' s d’avance', 2.6, false); return true; }
+      if (P.words.every((q) => st.found[q.w] !== undefined)) { p.pts += 3; fx('big'); this.endGrid(st); return true; }
+      if (false) { const best = Math.max(...st.players.map((q) => q.pts)), ws = st.players.filter((q) => q.pts === best).map((q) => q.seat); win(st, ws, ws.length === 1 ? pname(st, ws[0]) + ' remporte la grille (' + best + ' pts)' : 'Égalité à ' + best + ' points', 3); }
       return true; }
     if ((P.bonus.includes(w) || (w.length >= 3 && typeof mfOk === 'function' && mfOk(w) && wwFits(w, st.letters))) && !st.bonusF[w] && st.found[w] === undefined) { st.bonusF[w] = s; p.pts += 1; st.msg = { t: 0, txt: w + ' : mot bonus +1', s }; fx('pop'); return true; } /* tout vrai mot formé avec la roue (conjugaisons, pluriels…) compte en bonus */
     st.msg = { t: 0, txt: st.found[w] !== undefined || st.bonusF[w] !== undefined ? w + ' : déjà trouvé' : w.length > 1 ? w + ' ✗' : '', s, bad: 1 }; if (w.length > 1) fx('bad'); return false;
@@ -543,6 +553,7 @@ defGame({
   update(st, dt, pr, held, taps, sticks, flicks, touch, raw) {
     if (st.phase !== 'play' || !st.puz) return;
     if (st.msg) { st.msg.t += dt; if (st.msg.t > 1.6) st.msg = null; }
+    if (st.solo) { st.tl -= dt; if (st.tl <= 0) { const P = st.puz, nf = P.words.filter((q) => st.found[q.w] !== undefined).length; win(st, [], '⏰ Temps écoulé ! ' + nf + '/' + P.words.length + ' mots · on rejoue la grille ' + st.lvl, 2.8, false); return; } }
     const W = this.wheel(st), cur = st.players[st.turn];
     for (const ev of raw || []) {
       let s = ev.seat; if (s < 0) { if (st.turnMode) s = cur.seat; else { const h = st.players.find((p) => !p.bot); s = h ? h.seat : -1; } }
@@ -575,7 +586,7 @@ defGame({
     c.fillStyle = 'rgba(255,255,255,.85)'; c.beginPath(); c.arc(W.cx, W.cy, 46, 0, TAU); c.fill(); emoji(c, '🔀', W.cx, W.cy, 44, 0);
     if (d && d.path.length) { const w = d.path.map((i) => st.letters[i]).join(''); c.font = `900 56px ${FONT}`; const tw = c.measureText(w).width + 50; c.fillStyle = SEATS[vs].c; rr(c, 500 - tw / 2, W.cy - W.R - 140, tw, 80, 40); c.fill(); c.fillStyle = '#fff'; c.fillText(w, 500, W.cy - W.R - 98); }
     else if (st.msg && st.msg.txt) { c.font = `900 46px ${FONT}`; const tw = c.measureText(st.msg.txt).width + 50; c.fillStyle = st.msg.bad ? 'rgba(60,20,30,.75)' : SEATS[st.players[st.msg.s].seat].c; c.globalAlpha = Math.min(1, (1.6 - st.msg.t) * 3); rr(c, 500 - tw / 2, W.cy - W.R - 136, tw, 72, 36); c.fill(); c.fillStyle = '#fff'; c.fillText(st.msg.txt, 500, W.cy - W.R - 98); c.globalAlpha = 1; }
-    const nf = P.words.filter((q) => st.found[q.w] !== undefined).length; c.font = `800 28px ${FONT}`; c.fillStyle = '#fff'; c.fillText(nf + ' / ' + P.words.length + ' mots' + (P.bonus.length ? '  ·  ' + P.bonus.length + ' bonus' : ''), 500, 190);
+    const nf = P.words.filter((q) => st.found[q.w] !== undefined).length; c.font = `800 28px ${FONT}`; c.fillStyle = '#fff'; c.fillText((st.solo ? 'Grille ' + st.lvl + '  ·  ⏳ ' + Math.max(0, Math.ceil(st.tl)) + ' s  ·  ' : 'Grille ' + ((st.gi || 0) + 1) + '/5  ·  ') + nf + ' / ' + P.words.length + ' mots' + (P.bonus.length ? '  ·  ' + P.bonus.length + ' bonus' : ''), 500, 190);
     hudPills(c, st, (p) => p.pts + ' pts', 100);
     if (st.turnMode && st.phase === 'play') { const cur = st.players[st.turn]; c.font = `900 32px ${FONT}`; c.fillStyle = SEATS[cur.seat].c; c.fillText((cur.bot ? '🤖 ' : cur.emo + ' ') + cur.name + ', à toi !', 500, H - 40); }
   },
@@ -679,9 +690,9 @@ defGame({
   id: 'coupecorde', name: 'Coupe la corde', icon: '🍭', cat: 'strategie', min: 1, max: 4, target: 1, input: 'raw', layout: 'full', noCorners: true, fixedView: true,
   grad: ['#f6d365', '#c97b3a'],
   tag: 'Nourris le petit monstre, au plus vite',
-  how: 'Le bonbon pend à des cordes : coupe-les d’un coup de doigt (glisse à travers) pour le faire tomber dans la bouche du petit monstre. Ramasse les étoiles au passage ! Une bulle fait remonter le bonbon : touche-le pour l’éclater. Les cercles en pointillés attrapent le bonbon avec une nouvelle corde. Seul : enchaîne les niveaux, avec de moins en moins de temps pour chacun, jusqu’à ce que le temps soit écoulé (bats ton record !). Raté ? La manche recommence (le chrono continue). 5 manches, toutes différentes et tirées au hasard, les mêmes pour tout le monde : le temps total le plus court gagne.',
+  how: 'Le bonbon pend à des cordes : coupe-les d’un coup de doigt (glisse à travers) pour le faire tomber dans la bouche du petit monstre. Ramasse les étoiles au passage ! Une bulle fait remonter le bonbon : touche-le pour l’éclater. Les cercles en pointillés attrapent le bonbon avec une nouvelle corde. Seul : enchaîne les niveaux, avec de moins en moins de temps pour chacun ; si le temps est écoulé, tu rejoues ce niveau (ta progression est gardée). Raté ? La manche recommence (le chrono continue). 5 manches, toutes différentes et tirées au hasard, les mêmes pour tout le monde : le temps total le plus court gagne.',
   init(st) { st.H = stretchH(16, 2.0); if (st.players.length === 1 && E.mode !== 'online') st.target = 1e9; },
-  round(st) { st.lvls = [ctGen()]; st.left = 420; st.ptr = {}; st.players.forEach((p) => { Object.assign(p, { lv: 0, stars: 0, fin: 0, time: 0, acc: 0, sim: null, trail: [], lt: 0, _t: this.botT(p) }); }); },
+  round(st) { const base = this.solo(st) ? Math.max(0, DB.ctLv || 0) : 0; st.lvls = []; st.lvls[base] = ctGen(); st.left = 420; st.ptr = {}; st.players.forEach((p) => { Object.assign(p, { lv: base, stars: 0, fin: 0, time: 0, acc: 0, sim: null, trail: [], lt: 0, _t: this.botT(p) }); }); }, /* seul : on reprend au niveau où l'on a perdu */
   solo(st) { return st.players.length === 1 && E.mode !== 'online'; },
   lim(lv) { return Math.max(14, 45 - lv * 2.5); }, /* seul : temps maximum par niveau, de plus en plus court */
   botT(p) { return rnd(...[[0, 0], [18, 32], [12, 21], [9, 15]][p.bot || 0]); },
@@ -692,7 +703,7 @@ defGame({
   },
   finishLv(st, p, got) {
     p.stars += got; p.lv++; p.trail = []; p.lt = 0;
-    if (this.solo(st)) { while (st.lvls.length <= p.lv) st.lvls.push(ctGen()); p.sim = ctNew(st.lvls[p.lv]); return; }
+    if (this.solo(st)) { if (!st.lvls[p.lv]) st.lvls[p.lv] = ctGen(); try { DB.ctLv = p.lv; saveDB(); } catch (e) {} p.sim = ctNew(st.lvls[p.lv]); return; }
     if (p.lv >= CT_M) { p.fin = 1; fx('big'); }
     else p.sim = p.bot ? null : ctNew(st.lvls[p.lv]);
     if (st.players.every((q) => q.fin)) this.over(st);
@@ -704,7 +715,7 @@ defGame({
   update(st, dt, pr, held, taps, sticks, flicks, touch, raw) {
     if (st.phase !== 'play' || st.left === undefined) return;
     if (st.lvls.length < CT_M) st.lvls.push(ctGen()); /* une manche de plus préparée à chaque image */
-    if (this.solo(st)) { const p = st.players[0]; if (p.sim) p.lt += dt; if (p.lt > this.lim(p.lv)) { const n = p.lv; let rec = ''; try { if (n > (DB.ctRec || 0)) { DB.ctRec = n; saveDB(); rec = ' · nouveau record !'; } else rec = ' · record ' + (DB.ctRec || 0); } catch (e) {} p.sim = null; st.left = undefined; win(st, [], '⏰ Temps écoulé ! ' + n + ' niveau' + (n > 1 ? 'x' : '') + ' réussi' + (n > 1 ? 's' : '') + ', ' + p.stars + ' ⭐' + rec, 3.4, false); return; } }
+    if (this.solo(st)) { const p = st.players[0]; if (p.sim) p.lt += dt; if (p.lt > this.lim(p.lv)) { const n = p.lv; let rec = ''; try { if (n > (DB.ctRec || 0)) { DB.ctRec = n; saveDB(); rec = ' · nouveau record !'; } else rec = ' · record ' + (DB.ctRec || 0); } catch (e) {} p.sim = null; st.left = undefined; win(st, [], '⏰ Temps écoulé au niveau ' + (n + 1) + ' · on le rejoue' + rec, 3.4, false); return; } }
     else st.left -= dt; const V = this.views(st);
     for (const p of st.players) if (!p.bot && !p.sim && !p.fin && st.lvls[p.lv]) p.sim = ctNew(st.lvls[p.lv]);
     for (const ev of raw || []) {

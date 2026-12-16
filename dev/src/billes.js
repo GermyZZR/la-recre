@@ -30,10 +30,10 @@ defGame({
   id: 'mixeur', name: 'Mixeur de billes', icon: '🔮', cat: 'billes', min: 1, max: 4, target: 2, input: 'flick',
   grad: ['#7b5cff', '#ff6b9a'],
   tag: 'Pichenette sur 7 plateaux',
-  how: 'Chacun lance ses billes depuis son coin : pose le doigt sur ta bille, pousse-la et lâche-la d’un geste vif vers la table. Plus le geste est rapide, plus la bille va loin. 7 plateaux : Cible, Galaxie, Monstre, Bowling, Billard, Étoiles et Banquise. Seul : tu enchaînes tous les plateaux, de plus en plus durs à chaque tour (moins de temps, moins de billes), jusqu’à faire 0 point sur un plateau ; tes points s’additionnent, bats ton record ! À plusieurs : plateaux au hasard.',
+  how: 'Chacun lance ses billes depuis son coin : pose le doigt sur ta bille, pousse-la et lâche-la d’un geste vif vers la table. Plus le geste est rapide, plus la bille va loin. 7 plateaux : Cible, Galaxie, Monstre, Bowling, Billard, Étoiles et Banquise. Seul : tu enchaînes tous les plateaux, de plus en plus durs à chaque tour (moins de temps, moins de billes), si tu fais 0 point sur un plateau, tu le rejoues (ta progression est gardée) ; bats ton record de points d’affilée ! À plusieurs : plateaux au hasard.',
   // plein écran en portrait : la table occupe tout l'écran, chaque bille part juste au-dessus de la pastille de son joueur
   noCorners: true, // pas de pastilles : on pousse directement sa bille
-  init(st) { st.solo = st.players.length === 1; st.target = st.solo ? 1e9 : 2; st.si = 0; st.run = 0; const H = stretchH(24, 2.2); if (H > 1000) st.H = H; },
+  init(st) { st.solo = st.players.length === 1; st.target = st.solo ? 1e9 : 2; st.si = st.solo ? Math.max(0, DB.mixSi || 0) : 0; st.run = 0; /* seul : on reprend au plateau où l'on a perdu */ const H = stretchH(24, 2.2); if (H > 1000) st.H = H; },
   // le joueur qui touche : celui dont la bille de départ est la plus proche du doigt
   flickSeat(st, x, y) { let best = -1, bd = 1e9; for (const p of st.players) { if (p.bot) continue; const [lx, ly] = this.launchPt(p.seat, st), d = dist(x, y, lx, ly); if (d < bd) { bd = d; best = p.seat; } } return bd < 420 ? best : -1; },
   // position de la bille tenue au doigt (limitée à sa zone de départ)
@@ -159,8 +159,8 @@ defGame({
     if (done) {
       const best = Math.max(...st.players.map((p) => p.pts)), ws = st.players.filter((p) => p.pts === best).map((p) => p.seat);
       if (st.solo) { const p = st.players[0];
-        if (best > 0) { st.run += best; st.si++; win(st, [p.seat], st.mname + ' : ' + best + ' pts · total ' + st.run, 2.6, false); }
-        else { const run = st.run; let rec = ''; try { if (run > (DB.mixRec || 0)) { DB.mixRec = run; saveDB(); rec = ' · nouveau record !'; } else rec = ' · record ' + (DB.mixRec || 0); } catch (e) {} st.si = 0; st.run = 0; win(st, [], '0 point… Partie finie : ' + run + ' pts au total' + rec + ' · on repart de zéro !', 3.2, false); }
+        if (best > 0) { st.run += best; st.si++; try { DB.mixSi = st.si; saveDB(); } catch (e) {} win(st, [p.seat], st.mname + ' : ' + best + ' pts · total ' + st.run, 2.6, false); }
+        else { const run = st.run; let rec = ''; try { if (run > (DB.mixRec || 0)) { DB.mixRec = run; saveDB(); rec = ' · nouveau record !'; } else rec = ' · record ' + (DB.mixRec || 0); } catch (e) {} st.run = 0; win(st, [], '0 point… ' + run + ' pts sur cette série' + rec + ' · on rejoue ce plateau !', 3.2, false); }
       } else win(st, ws, ws.length === 1 ? pname(st, ws[0]) + ' : ' + best + ' points !' : 'Égalité à ' + best + ' !', 2.6);
     }
   },
