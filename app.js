@@ -12387,10 +12387,11 @@ defGame({
   sLvl(n) { return { len: n <= 4 ? 5 : n <= 12 ? 6 : n <= 25 ? 7 : 8, words: Math.min(14, 5 + Math.floor(n / 3)), time: Math.max(75, 200 - n * 4) }; }, /* seul : grilles de plus en plus grosses, chrono de plus en plus court */
   round(st) {
     st.used = st.used || []; let L, ws;
-    if (st.solo && typeof MF_BOT !== 'undefined') { st.lvl = Math.max(1, (DB.roue && DB.roue.lv) || 1); const S = this.sLvl(st.lvl), G = wwGen(S.len, S.words); L = G[0]; ws = G[1]; st.tl = S.time; st.endT = 0; }
+    if (st.solo && typeof MF_BOT !== 'undefined') { st.lvl = Math.max(1, (DB.roue && DB.roue.lv) || 1); const S = this.sLvl(st.lvl), R = DB.roue && DB.roue.g && DB.roue.g.lvl === st.lvl ? DB.roue.g : null, G = R ? [R.L, ''] : wwGen(S.len, S.words); L = G[0]; ws = G[1]; st.tl = S.time; st.endT = 0; st.keepPuz = R ? R.puz : null; } /* la grille en cours est gardée : après un échec on rejoue exactement la même */
     else if (Math.random() < 0.6 && typeof MF_BOT !== 'undefined') { const G = wwGen(); L = G[0]; ws = G[1]; } /* grille fabriquée avec le dictionnaire partagé */
     else { let i; do i = ri(0, WW.length - 1); while (st.used.includes(i) && st.used.length < WW.length); st.used.push(i); [L, ws] = WW[i]; }
-    st.puz = wwMake(ws.split(' ')); st.letters = shuffle(L.split('')); st.found = {}; st.bonusF = {}; st.dr = {}; st.fl = []; st.msg = null;
+    st.puz = st.keepPuz || wwMake(ws.split(' ')); st.keepPuz = null; st.letters = shuffle(L.split(''));
+    if (st.solo) try { DB.roue = DB.roue || { lv: 1 }; DB.roue.g = { lvl: st.lvl, L, puz: st.puz }; saveDB(); } catch (e) {} /* la grille en cours est gardée : après un échec on rejoue exactement la même */ st.found = {}; st.bonusF = {}; st.dr = {}; st.fl = []; st.msg = null;
     st.turnMode = E.mode === 'local' && humansLocal(st) > 1; st.turn = st.round % st.players.length;
     st.players.forEach((p) => { p.pts = 0; p._t = rnd(...[[0, 0], [9, 15], [6, 10], [3.5, 6]][p.bot || 0]); }); st._bt = 1.5;
   },
@@ -12406,7 +12407,7 @@ defGame({
   submit(st, s, w) {
     const p = st.players[s], P = st.puz, q = P.words.find((q) => q.w === w);
     if (q && st.found[w] === undefined) { st.found[w] = s; p.pts += w.length; st.msg = { t: 0, txt: w + ' +' + w.length, s }; fx('good');
-      if (P.words.every((q) => st.found[q.w] !== undefined) && st.solo) { p.pts += 3; fx('big'); const D = (DB.roue = DB.roue || { lv: 1 }); D.lv = st.lvl + 1; saveDB(); win(st, [p.seat], 'Grille ' + st.lvl + ' réussie ! ' + p.pts + ' pts · ' + Math.ceil(st.tl) + ' s d’avance', 2.6, false); return true; }
+      if (P.words.every((q) => st.found[q.w] !== undefined) && st.solo) { p.pts += 3; fx('big'); const D = (DB.roue = DB.roue || { lv: 1 }); D.lv = st.lvl + 1; D.g = null; saveDB(); win(st, [p.seat], 'Grille ' + st.lvl + ' réussie ! ' + p.pts + ' pts · ' + Math.ceil(st.tl) + ' s d’avance', 2.6, false); return true; }
       if (P.words.every((q) => st.found[q.w] !== undefined)) { p.pts += 3; fx('big'); this.endGrid(st); return true; }
       if (false) { const best = Math.max(...st.players.map((q) => q.pts)), ws = st.players.filter((q) => q.pts === best).map((q) => q.seat); win(st, ws, ws.length === 1 ? pname(st, ws[0]) + ' remporte la grille (' + best + ' pts)' : 'Égalité à ' + best + ' points', 3); }
       return true; }
@@ -12555,7 +12556,7 @@ defGame({
   tag: 'Nourris le petit monstre, au plus vite',
   how: 'Le bonbon pend à des cordes : coupe-les d’un coup de doigt (glisse à travers) pour le faire tomber dans la bouche du petit monstre. Ramasse les étoiles au passage ! Une bulle fait remonter le bonbon : touche-le pour l’éclater. Les cercles en pointillés attrapent le bonbon avec une nouvelle corde. Seul : enchaîne les niveaux, avec de moins en moins de temps pour chacun ; si le temps est écoulé, tu rejoues ce niveau (ta progression est gardée). Raté ? La manche recommence (le chrono continue). 5 manches, toutes différentes et tirées au hasard, les mêmes pour tout le monde : le temps total le plus court gagne.',
   init(st) { st.H = stretchH(16, 2.0); if (st.players.length === 1 && E.mode !== 'online') st.target = 1e9; },
-  round(st) { const base = this.solo(st) ? Math.max(0, DB.ctLv || 0) : 0; st.lvls = []; st.lvls[base] = ctGen(); st.left = 420; st.ptr = {}; st.players.forEach((p) => { Object.assign(p, { lv: base, stars: 0, fin: 0, time: 0, acc: 0, sim: null, trail: [], lt: 0, _t: this.botT(p) }); }); }, /* seul : on reprend au niveau où l'on a perdu */
+  round(st) { const base = this.solo(st) ? Math.max(0, DB.ctLv || 0) : 0, keep = st.lvls && st.lvls[base]; st.lvls = []; st.lvls[base] = this.solo(st) && keep ? keep : ctGen(); /* seul : après un échec, exactement le même niveau */ st.left = 420; st.ptr = {}; st.players.forEach((p) => { Object.assign(p, { lv: base, stars: 0, fin: 0, time: 0, acc: 0, sim: null, trail: [], lt: 0, _t: this.botT(p) }); }); }, /* seul : on reprend au niveau où l'on a perdu */
   solo(st) { return st.players.length === 1 && E.mode !== 'online'; },
   lim(lv) { return Math.max(14, 45 - lv * 2.5); }, /* seul : temps maximum par niveau, de plus en plus court */
   botT(p) { return rnd(...[[0, 0], [18, 32], [12, 21], [9, 15]][p.bot || 0]); },
