@@ -424,6 +424,7 @@ defGame({
   btns(v) { const L = this.lay(v.VH), av = v.avoid; return { no: { x: av ? 150 : 170, y: L.cy, r: 70 * L.bs }, ok: { x: av ? 420 : 830, y: L.cy, r: 85 * L.bs } }; },
   pos(st, l, L) { const u = this.u(st, l); return [l.xf * 1000 + Math.sin((st.mt + l.id) * 1.5) * 12 * l.w * 3, -L.ts + u * (L.FA + L.ts * 0.5)]; },
   submit(st, p) { const w = p.word.map((q) => q.ch).join(''); if (!w) return;
+    if (p.found.includes(w)) { p.msg = { txt: w + ' : mot déjà trouvé !', col: '#ffd84a', t: 0 }; p.shake = 0.3; fx('bad'); return; }
     if (mfOk(w)) { const pts = MF_PTS[Math.min(12, w.length)]; p.pts += pts; p.found.push(w); p.word = []; p.msg = { txt: '+' + pts + '  ' + w, col: '#7dff8a', t: 0 }; fx(w.length >= 6 ? 'big' : 'word'); }
     else if (!MF_DICT && w.length >= 3) { p.msg = { txt: 'Dictionnaire en chargement… réessaie', col: '#ffd84a', t: 0 }; mfLoad(); }
     else { p.msg = { txt: w.length < 3 ? '3 lettres minimum' : 'Mot inconnu 🤔', col: '#ff8a8a', t: 0 }; p.shake = 0.4; fx('bad'); } },

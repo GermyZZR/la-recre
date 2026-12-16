@@ -12405,13 +12405,13 @@ defGame({
   },
   submit(st, s, w) {
     const p = st.players[s], P = st.puz, q = P.words.find((q) => q.w === w);
-    if (q && !st.found[w]) { st.found[w] = s; p.pts += w.length; st.msg = { t: 0, txt: w + ' +' + w.length, s }; fx('good');
+    if (q && st.found[w] === undefined) { st.found[w] = s; p.pts += w.length; st.msg = { t: 0, txt: w + ' +' + w.length, s }; fx('good');
       if (P.words.every((q) => st.found[q.w] !== undefined) && st.solo) { p.pts += 3; fx('big'); const D = (DB.roue = DB.roue || { lv: 1 }); D.lv = st.lvl + 1; saveDB(); win(st, [p.seat], 'Grille ' + st.lvl + ' réussie ! ' + p.pts + ' pts · ' + Math.ceil(st.tl) + ' s d’avance', 2.6, false); return true; }
       if (P.words.every((q) => st.found[q.w] !== undefined)) { p.pts += 3; fx('big'); this.endGrid(st); return true; }
       if (false) { const best = Math.max(...st.players.map((q) => q.pts)), ws = st.players.filter((q) => q.pts === best).map((q) => q.seat); win(st, ws, ws.length === 1 ? pname(st, ws[0]) + ' remporte la grille (' + best + ' pts)' : 'Égalité à ' + best + ' points', 3); }
       return true; }
     if ((P.bonus.includes(w) || (w.length >= 3 && typeof mfOk === 'function' && mfOk(w) && wwFits(w, st.letters))) && st.bonusF[w] === undefined && st.found[w] === undefined) { st.bonusF[w] = s; p.pts += 1; st.msg = { t: 0, txt: w + ' : mot bonus +1', s }; fx('pop'); return true; } /* tout vrai mot formé avec la roue (conjugaisons, pluriels…) compte en bonus */
-    st.msg = { t: 0, txt: st.found[w] !== undefined || st.bonusF[w] !== undefined ? w + ' : déjà trouvé' : w.length > 1 ? w + ' ✗' : '', s, bad: 1 }; if (w.length > 1) fx('bad'); return false;
+    st.msg = { t: 0, txt: st.found[w] !== undefined || st.bonusF[w] !== undefined ? w + ' : mot déjà trouvé !' : w.length > 1 ? w + ' ✗' : '', s, bad: 1 }; if (w.length > 1) fx('bad'); return false;
   },
   update(st, dt, pr, held, taps, sticks, flicks, touch, raw) {
     if (st.phase !== 'play' || !st.puz) return;
@@ -13251,6 +13251,7 @@ defGame({
   btns(v) { const L = this.lay(v.VH), av = v.avoid; return { no: { x: av ? 150 : 170, y: L.cy, r: 70 * L.bs }, ok: { x: av ? 420 : 830, y: L.cy, r: 85 * L.bs } }; },
   pos(st, l, L) { const u = this.u(st, l); return [l.xf * 1000 + Math.sin((st.mt + l.id) * 1.5) * 12 * l.w * 3, -L.ts + u * (L.FA + L.ts * 0.5)]; },
   submit(st, p) { const w = p.word.map((q) => q.ch).join(''); if (!w) return;
+    if (p.found.includes(w)) { p.msg = { txt: w + ' : mot déjà trouvé !', col: '#ffd84a', t: 0 }; p.shake = 0.3; fx('bad'); return; }
     if (mfOk(w)) { const pts = MF_PTS[Math.min(12, w.length)]; p.pts += pts; p.found.push(w); p.word = []; p.msg = { txt: '+' + pts + '  ' + w, col: '#7dff8a', t: 0 }; fx(w.length >= 6 ? 'big' : 'word'); }
     else if (!MF_DICT && w.length >= 3) { p.msg = { txt: 'Dictionnaire en chargement… réessaie', col: '#ffd84a', t: 0 }; mfLoad(); }
     else { p.msg = { txt: w.length < 3 ? '3 lettres minimum' : 'Mot inconnu 🤔', col: '#ff8a8a', t: 0 }; p.shake = 0.4; fx('bad'); } },
