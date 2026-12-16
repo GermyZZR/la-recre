@@ -13193,10 +13193,10 @@ const MF_COMMON = 'LES EST DES QUE PAS UNE POUR DANS QUI SUR PAR PLUS AVEC MAIS 
    MOTS EN FOLIE
    ===================================================================== */
 const MF_BOT = MF_COMMON.split(' '), MF_SET = new Set(MF_BOT); let MF_DICT = null, MF_LOADING = 0;
-function mfLoad() { if (MF_DICT || MF_LOADING) return; MF_LOADING = 1; try { fetch('mots.txt').then((r) => (r.ok ? r.text() : '')).then((t) => { if (t) MF_DICT = new Set(t.split('\n')); }).catch(() => {}); } catch (e) {} }
+function mfLoad() { if (MF_DICT || MF_LOADING) return; MF_LOADING = 1; try { fetch('mots.txt').then((r) => (r.ok ? r.text() : '')).then((t) => { if (t) MF_DICT = new Set(t.split('\n')); else MF_LOADING = 0; }).catch(() => { MF_LOADING = 0; }); } catch (e) { MF_LOADING = 0; } } /* ~280 000 mots : noms, adjectifs, pluriels, féminins et toutes les conjugaisons */
 function mfOk(w) { return w.length >= 3 && (MF_SET.has(w) || (MF_DICT && MF_DICT.has(w))); }
 const MF_W = { E: 15, A: 9, I: 8, S: 8, N: 7, R: 7, T: 7, O: 6, L: 5, U: 6, D: 3, C: 3, M: 3, P: 3, G: 2, B: 2, V: 2, H: 2, F: 2, Q: 0.7, J: 0.6, X: 0.5, Y: 0.5, Z: 0.5, K: 0.3, W: 0.2 };
-const MF_VOW = 'AEIOUY', MF_PTS = [0, 0, 0, 3, 5, 8, 12, 17, 23, 30], MF_T = 60;
+const MF_VOW = 'AEIOUY', MF_PTS = [0, 0, 0, 3, 5, 8, 12, 17, 23, 30, 38, 47, 57], MF_T = 60;
 const MF_VAL = { A: 1, E: 1, I: 1, N: 1, O: 1, R: 1, S: 1, T: 1, U: 1, L: 1, D: 2, G: 2, M: 2, B: 3, C: 3, P: 3, F: 4, H: 4, V: 4, J: 8, Q: 8, K: 10, W: 10, X: 10, Y: 10, Z: 10 };
 function mfPick(st) { const rec = st.rec || (st.rec = []), nv = rec.filter((ch) => MF_VOW.includes(ch)).length; let ch;
   if (rec.length >= 5 && nv < 2) ch = 'AEIOUE'[ri(0, 5)]; else { let tot = 0; for (const k in MF_W) tot += MF_W[k]; let r = Math.random() * tot; for (const k in MF_W) { r -= MF_W[k]; if (r <= 0) { ch = k; break; } } ch = ch || 'E'; }
@@ -13219,7 +13219,7 @@ function mfTile(c, x, y, s, ch, k, T, dim) {
 defGame({
   id: 'motsfolie', name: 'Mots en folie', icon: '🔠', cat: 'strategie', min: 1, max: 4, target: 3, input: 'raw', layout: 'full', noCorners: true, fixedView: true,
   grad: ['#a18cd1', '#fbc2eb'], tag: 'Attrape les lettres, forme des mots !',
-  how: 'Des lettres tombent du ciel : touche-les pour construire un mot, puis valide avec ✔. Plus le mot est long, plus il rapporte (3 lettres = 3 pts… 7 lettres = 17 pts !). Une lettre qui touche le sol est perdue. ✖ vide ton mot, et toucher une lettre de ton mot la retire. Tout le monde a les mêmes lettres : le plus de points en 1 minute gagne la manche.',
+  how: 'Des lettres tombent du ciel : touche-les pour construire un mot, puis valide avec ✔. Plus le mot est long, plus il rapporte (3 lettres = 3 pts… 7 lettres = 17 pts, jusqu’à 12 lettres !). Le dictionnaire connaît les pluriels, les féminins et les verbes conjugués.. Une lettre qui touche le sol est perdue. ✖ vide ton mot, et toucher une lettre de ton mot la retire. Tout le monde a les mêmes lettres : le plus de points en 1 minute gagne la manche.',
   init(st) { st.H = stretchH(16, 2.0); mfLoad(); },
   round(st) { mfLoad(); st.mt = 0; st.L = []; st.nid = 0; st.spawn = 0; st.rec = []; st.lastX = [0.5, 0.5];
     for (let i = 0; i < 8; i++) this.add(st, -i * 0.55 - 0.3);
@@ -13231,7 +13231,8 @@ defGame({
   btns(v) { const L = this.lay(v.VH), av = v.avoid; return { no: { x: av ? 150 : 170, y: L.cy, r: 70 * L.bs }, ok: { x: av ? 420 : 830, y: L.cy, r: 85 * L.bs } }; },
   pos(st, l, L) { const u = this.u(st, l); return [l.xf * 1000 + Math.sin((st.mt + l.id) * 1.5) * 12 * l.w * 3, -L.ts + u * (L.FA + L.ts * 0.5)]; },
   submit(st, p) { const w = p.word.map((q) => q.ch).join(''); if (!w) return;
-    if (mfOk(w)) { const pts = MF_PTS[Math.min(9, w.length)]; p.pts += pts; p.found.push(w); p.word = []; p.msg = { txt: '+' + pts + '  ' + w, col: '#7dff8a', t: 0 }; fx(w.length >= 6 ? 'big' : 'word'); }
+    if (mfOk(w)) { const pts = MF_PTS[Math.min(12, w.length)]; p.pts += pts; p.found.push(w); p.word = []; p.msg = { txt: '+' + pts + '  ' + w, col: '#7dff8a', t: 0 }; fx(w.length >= 6 ? 'big' : 'word'); }
+    else if (!MF_DICT && w.length >= 3) { p.msg = { txt: 'Dictionnaire en chargement… réessaie', col: '#ffd84a', t: 0 }; mfLoad(); }
     else { p.msg = { txt: w.length < 3 ? '3 lettres minimum' : 'Mot inconnu 🤔', col: '#ff8a8a', t: 0 }; p.shake = 0.4; fx('bad'); } },
   update(st, dt, pr, held, taps, sticks, flicks, touch, raw) {
     if (st.phase !== 'play' || !st.L) return; st.mt += dt; st.spawn += dt;
@@ -13243,10 +13244,10 @@ defGame({
       if (Math.hypot(x - B.no.x, y - B.no.y) < B.no.r + 15) { if (p.word.length) { p.word = []; fx('tap'); } return; }
       if (y > L.by && y < L.by + L.bh) { const ws = Math.min(L.ts * 0.8, 900 / Math.max(1, p.word.length)), x0 = 500 - (p.word.length - 1) * ws / 2, i = Math.round((x - x0) / ws); if (i >= 0 && i < p.word.length) { p.word.splice(i, 1); fx('tap'); } return; }
       let best = null, bd = L.ts * 0.75; for (const l of st.L) { if (p.used[l.id] || this.u(st, l) >= 1 || this.u(st, l) < 0) continue; const [lx, ly] = this.pos(st, l, L), d = Math.hypot(x - lx, y - ly); if (d < bd) { bd = d; best = l; } }
-      if (best && p.word.length < 9) { p.used[best.id] = 1; p.word.push({ ch: best.ch, id: best.id, t: 0 }); fx('letter'); } });
+      if (best && p.word.length < 12) { p.used[best.id] = 1; p.word.push({ ch: best.ch, id: best.id, t: 0 }); fx('letter'); } });
     for (const p of st.players) { if (p.msg) { p.msg.t += dt; if (p.msg.t > 1.6) p.msg = null; } p.shake = Math.max(0, p.shake - dt); for (const q of p.word) q.t += dt;
       if (!p.bot) continue;
-      if (p.bjob) { if (st.mt >= p.bjob.at) { const ok = p.bjob.ids.every((id) => { const l = st.L.find((q) => q.id === id); return l && this.u(st, l) < 1; }); if (ok) { const pts = MF_PTS[Math.min(9, p.bjob.w.length)]; p.pts += pts; p.found.push(p.bjob.w); } p.bjob = null; p.bnext = st.mt + rnd(2, 4.5) * [0, 1.6, 1.2, 0.9][p.bot]; } continue; }
+      if (p.bjob) { if (st.mt >= p.bjob.at) { const ok = p.bjob.ids.every((id) => { const l = st.L.find((q) => q.id === id); return l && this.u(st, l) < 1; }); if (ok) { const pts = MF_PTS[Math.min(12, p.bjob.w.length)]; p.pts += pts; p.found.push(p.bjob.w); } p.bjob = null; p.bnext = st.mt + rnd(2, 4.5) * [0, 1.6, 1.2, 0.9][p.bot]; } continue; }
       if (st.mt < p.bnext) continue; p.bnext = st.mt + rnd(1, 2);
       const avail = st.L.filter((l) => !p.used[l.id] && this.u(st, l) > 0.03 && this.u(st, l) < 0.45), cnt = {}; for (const l of avail) cnt[l.ch] = (cnt[l.ch] || 0) + 1;
       const maxL = [0, 4, 5, 7][p.bot]; let bw = null;
