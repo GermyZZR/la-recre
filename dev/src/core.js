@@ -544,7 +544,7 @@ const KB = {
   down(code) {
     const f = KB.find(code); if (!f) return false; const s = KB.seatOf(f.k); if (s < 0 || !E.st || !E.st.players[s] || E.st.players[s].bot) return true;
     KB.kd[code] = 1; const g = E.g;
-    if (g.input === 'raw') { const a = f.t === 'dir' ? (f.v[0] < 0 ? 'left' : f.v[0] > 0 ? 'right' : f.v[1] < 0 ? 'jump' : 'act') : f.t === 'btn' ? 'act' : 'jump'; rawEv('kd', f.k + ':' + a, 0, 0, 1); return true; }
+    if (g.input === 'raw') { const a = g.rawKeys ? (f.t === 'dir' ? (f.v[0] < 0 ? 'left' : f.v[0] > 0 ? 'right' : f.v[1] < 0 ? 'up' : 'down') : f.t) : f.t === 'dir' ? (f.v[0] < 0 ? 'left' : f.v[0] > 0 ? 'right' : f.v[1] < 0 ? 'jump' : 'act') : f.t === 'btn' ? 'act' : 'jump'; rawEv('kd', f.k + ':' + a, 0, 0, 1); return true; }
     if (f.t === 'btn' || f.t === 'act') {
       if (g.input === 'button') { E.ptr['k' + code] = s; E.held[s] = 1; if (E.mode === 'guest') netSend({ t: 'in', k: 'd' }); else E.presses.push(s); playSfx('tap'); }
       return true;
@@ -553,7 +553,7 @@ const KB = {
   },
   up(code) {
     const f = KB.find(code); if (!f || !KB.kd[code]) return; delete KB.kd[code]; const s = KB.seatOf(f.k);
-    if (E.g.input === 'raw') { const a = f.t === 'dir' ? (f.v[0] < 0 ? 'left' : f.v[0] > 0 ? 'right' : f.v[1] < 0 ? 'jump' : 'act') : f.t === 'btn' ? 'act' : 'jump'; rawEv('ku', f.k + ':' + a, 0, 0, 1); return; }
+    if (E.g.input === 'raw') { const a = E.g.rawKeys ? (f.t === 'dir' ? (f.v[0] < 0 ? 'left' : f.v[0] > 0 ? 'right' : f.v[1] < 0 ? 'up' : 'down') : f.t) : f.t === 'dir' ? (f.v[0] < 0 ? 'left' : f.v[0] > 0 ? 'right' : f.v[1] < 0 ? 'jump' : 'act') : f.t === 'btn' ? 'act' : 'jump'; rawEv('ku', f.k + ':' + a, 0, 0, 1); return; }
     if (f.t !== 'dir') { if (E.ptr['k' + code] !== undefined) pUp('k' + code); return; }
     if (s >= 0) KB.sync(s);
   },

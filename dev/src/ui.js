@@ -4,6 +4,7 @@ const STORE_KEY = 'larecre-v1';
 const AVATARS = ['🦊', '🐼', '🐯', '🐸', '🐵', '🦁', '🐨', '🐷', '🐙', '🦄', '🐲', '🐧', '🦖', '🐰', '🐻', '🐶', '🐱', '🦉', '👑', '🚀', '⚡', '🌈', '🍕', '🎸'];
 const BOT_NAMES = ['Robo', 'Bip', 'Zorg', 'Pixel'];
 const CATS = [
+  { id: 'baston', n: 'Baston', e: '🥋', soon: [] },
   { id: 'reflexes', n: 'Réflexes & rapidité', e: '⚡', soon: [] },
   { id: 'agilite', n: 'Agilité', e: '🎯', soon: [] },
   { id: 'sports', n: 'Sports', e: '🏅', soon: [] },
