@@ -147,9 +147,9 @@ defGame({
   tag: 'Inverse la gravité au bon moment',
   how: 'Ton coureur avance tout seul. Appuie pour inverser la gravité : il tombe vers le plafond, puis vers le sol au prochain appui. Il faut toujours atterrir sur une plateforme ! Celui qui tombe dans le vide est éliminé ; ça accélère petit à petit. Le dernier en course gagne.',
   round(st) {
-    st.cam = 0; st.v = 380; st.floor = [[-400, 900]]; st.ceil = [[-400, 600]]; st.gen = 900;
+    st.cam = 0; st.v = 540; st.floor = [[-400, 900]]; st.ceil = [[-400, 600]]; st.gen = 900;
     this.extend(st);
-    st.players.forEach((p, i) => { p.x = 360 - i * 50; p.y = GR_FLOOR - 26; p.vy = 0; p.g = 1; p.alive = 1; p.dist = 0; p._r = rnd(0, 1); });
+    st.players.forEach((p, i) => { p.x = 360 - i * 50; p.y = GR_FLOOR - 26; p.vy = 0; p.g = 1; p.alive = 1; p.dist = 0; p.fall = 0; p._r = rnd(0, 1); });
   },
   extend(st) {
     while (st.gen < st.cam + 2400) {
@@ -163,19 +163,22 @@ defGame({
   on(segs, x) { return segs.some(([a, b]) => x >= a - 14 && x <= b + 14); },
   update(st, dt, pr) {
     if (st.cam === undefined || st.phase !== 'play') return;
-    st.v += dt * 16; st.cam += st.v * dt; this.extend(st);
+    st.v += dt * 26; st.cam += st.v * dt; this.extend(st);
     for (const p of st.players) {
       if (!p.alive) continue;
-      const wx = st.cam + p.x, ground = p.g > 0 ? p.y >= GR_FLOOR - 26 - 0.5 && this.on(st.floor, wx) : p.y <= GR_CEIL + 26 + 0.5 && this.on(st.ceil, wx);
+      const wx = st.cam + p.x;
+      /* passé sous le niveau du sol (ou au-dessus du plafond) : il est dans le trou, plus aucun appui possible */
+      if ((p.g > 0 && p.y > GR_FLOOR - 26 + 3) || (p.g < 0 && p.y < GR_CEIL + 26 - 3)) p.fall = 1;
+      const ground = !p.fall && (p.g > 0 ? Math.abs(p.y - (GR_FLOOR - 26)) < 0.6 && this.on(st.floor, wx) : Math.abs(p.y - (GR_CEIL + 26)) < 0.6 && this.on(st.ceil, wx));
       let flip = pr.includes(p.seat);
       if (p.bot && ground) { // regarde devant : si sa voie s'arrête bientôt, il change
         const ahead = wx + st.v * [0, 0.12, 0.22, 0.32][p.bot] + 40, mine = p.g > 0 ? st.floor : st.ceil, oth = p.g > 0 ? st.ceil : st.floor;
         if (!this.on(mine, ahead) && this.on(oth, ahead + 60) && Math.random() < [0, 0.5, 0.75, 0.9][p.bot]) flip = true;
       }
       if (flip && ground) { p.g = -p.g; fx('flip'); }
-      p.vy += p.g * 2600 * dt; p.y += p.vy * dt;
-      if (p.g > 0 && p.y >= GR_FLOOR - 26 && p.y - p.vy * dt <= GR_FLOOR - 26 + 2 && this.on(st.floor, wx)) { p.y = GR_FLOOR - 26; p.vy = 0; }
-      if (p.g < 0 && p.y <= GR_CEIL + 26 && p.y - p.vy * dt >= GR_CEIL + 26 - 2 && this.on(st.ceil, wx)) { p.y = GR_CEIL + 26; p.vy = 0; }
+      p.vy += p.g * 3600 * dt; p.y += p.vy * dt;
+      if (!p.fall && p.g > 0 && p.y >= GR_FLOOR - 26 && p.y - p.vy * dt <= GR_FLOOR - 26 + 2 && this.on(st.floor, wx)) { p.y = GR_FLOOR - 26; p.vy = 0; }
+      if (!p.fall && p.g < 0 && p.y <= GR_CEIL + 26 && p.y - p.vy * dt >= GR_CEIL + 26 - 2 && this.on(st.ceil, wx)) { p.y = GR_CEIL + 26; p.vy = 0; }
       if (p.y > 980 || p.y < -80) { p.alive = 0; fx('fall'); }
       if (p.alive) p.dist = Math.floor(st.cam / 10);
     }
