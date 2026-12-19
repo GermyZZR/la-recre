@@ -122,7 +122,7 @@ defGame({
 });
 
 /* ---------- 18. AIR HOCKEY ---------- */
-const AH_A = [-Math.PI / 2, Math.PI / 2, 0, Math.PI], AH_GR = 215, AH_ZONE = 470, AH_MR = 62, AH_PR = 46, AH_GW = 190;
+const AH_A = [-Math.PI / 2, Math.PI / 2, 0, Math.PI], AH_GR = 215, AH_ZONE = 470, AH_MR = 84, AH_PR = 46, AH_GW = 190;
 defGame({
   id: 'hockey', name: 'Air hockey', icon: '🏒', cat: 'agilite', min: 2, max: 4, target: 7, input: 'touch',
   seatRot(s) { return E.st && E.st.players.length === 2 ? (s === 0 ? 0 : Math.PI) : CORNER_ROT[s]; },

@@ -464,8 +464,8 @@ defGame({
   ballMask(s) { return 1 | 0x1e | (32 << s); },
   toLane(st, p) { const L = this.lay(st), s = p.seat; if (st._b[s]) MT.Composite.remove(st._w.world, st._b[s]);
     const b = MT.Bodies.circle(L.lane[0], L.lane[1], 18, { restitution: 0.45, friction: 0.005, frictionAir: 0.0015, density: 0.002, collisionFilter: { category: 2 << s, mask: this.ballMask(s) } }); b.plugin = { s };
-    st._b[s] = b; MT.Composite.add(st._w.world, b); p.q = 'lane'; st.lane = s; st.comp = 0; p.pull = null; p.idle = 0; p._pt = rnd(0.7, 1.4); p.bt = 0; p.trail = []; },
-  launch(st, p) { const L = this.lay(st), b = st._b[p.seat], v = L.two ? 17 + 24 * clamp(st.comp, 0, 1) : 12 + 21 * clamp(st.comp, 0, 1); MT.Body.setVelocity(b, { x: 0, y: -v }); b.frictionAir = 0; p.q = 'play'; p.save = 0; p.fresh = 1; st.lane = -1; st.comp = 0; p.pull = null; fx('swish'); },
+    b.collisionFilter.mask = 1 | (32 << s); /* dans le couloir de lancement, les billes se traversent : chacun lance quand il veut */ st._b[s] = b; MT.Composite.add(st._w.world, b); p.q = 'lane'; p.ghost = 1; p.comp = 0; p.pull = null; p.idle = 0; p._pt = rnd(0.7, 1.4); p.bt = 0; p.trail = []; },
+  launch(st, p) { const L = this.lay(st), b = st._b[p.seat], v = L.two ? 17 + 24 * clamp(p.comp, 0, 1) : 12 + 21 * clamp(p.comp, 0, 1); MT.Body.setVelocity(b, { x: 0, y: -v }); b.frictionAir = 0; p.q = 'play'; p.save = 0; p.fresh = 1; p.comp = 0; p.pull = null; fx('swish'); },
   flip(b, f, up) { const side = f.side, rest = side * 0.5, top = -side * 0.45, a = b.angle, tol = 0.03;
     const atLim = up ? (side > 0 ? a <= top + tol : a >= top - tol) : (side > 0 ? a >= rest - tol : a <= rest + tol);
     if (atLim) { const t = up ? top : rest; MT.Body.setAngle(b, t); MT.Body.setAngularVelocity(b, 0); MT.Body.setVelocity(b, { x: 0, y: 0 }); MT.Body.setPosition(b, { x: f.x + side * Math.cos(t) * f.L / 2, y: f.y + side * Math.sin(t) * f.L / 2 }); return; }
@@ -493,21 +493,23 @@ defGame({
     st._ptr = st._ptr || {};
     if (st.phase === 'play') for (const ev of raw || []) {
       if (ev.ty === 'kd' || ev.ty === 'ku') { const s = ev.seat >= 0 ? ev.seat : (st.players.find((p) => !p.bot) || {}).seat; const p = st.players[s]; if (!p || p.bot) continue; const a = String(ev.id).split(':')[1];
-        if (p.q === 'lane') { if (ev.ty === 'kd') p.kc = 1; else { p.kc = 0; if (st.comp > 0.05) this.launch(st, p); } continue; }
+        if (p.q === 'lane') { if (ev.ty === 'kd') p.kc = 1; else { p.kc = 0; if (p.comp > 0.05) this.launch(st, p); } continue; }
         const k = 'k' + s + a; if (ev.ty === 'ku') delete st._ptr[k]; else st._ptr[k] = { s, v: a === 'left' ? 'L' : a === 'right' ? 'R' : 'B' }; continue; }
       const key = ev.seat + ':' + ev.id;
       if (ev.ty === 'd') { const z = this.zone(st, ev); if (!z) continue; const p = st.players[z.s]; if (!p || p.bot || p.out) continue; if (p.q === 'lane') { p.pull = { y0: ev.y, key }; continue; } st._ptr[key] = { s: z.s, v: z.side }; fx('tick'); continue; }
       if (st._ptr[key] && ev.ty === 'u') { delete st._ptr[key]; continue; }
-      for (const p of st.players) if (p.pull && p.pull.key === key) { if (ev.ty === 'm') { st.comp = clamp((ev.y - p.pull.y0) / 260, 0, 1); p.idle = 0; } else if (ev.ty === 'u') { if (st.comp > 0.05) this.launch(st, p); else p.pull = null; } }
+      for (const p of st.players) if (p.pull && p.pull.key === key) { if (ev.ty === 'm') { p.comp = clamp((ev.y - p.pull.y0) / 260, 0, 1); p.idle = 0; } else if (ev.ty === 'u') { if (p.comp > 0.05) this.launch(st, p); else p.pull = null; } }
     }
     for (const p of st.players) { p.L = 0; p.R = 0; }
     for (const k in st._ptr) { const q = st._ptr[k], p = st.players[q.s]; if (!p) continue; if (q.v === 'L' || q.v === 'B') p.L = 1; if (q.v === 'R' || q.v === 'B') p.R = 1; }
     /* file d'attente du lanceur */
-    if (st.lane < 0) { const busy = st.players.some((p) => p.q === 'play' && st._b[p.seat] && st._b[p.seat].position.x > 862 && st._b[p.seat].position.y > 560); const nx = st.players.find((p) => p.q === 'wait' && !p.out); if (nx && !busy) this.toLane(st, nx); }
-    if (st.lane >= 0) { const p = st.players[st.lane], b = st._b[st.lane]; if (p.kc) st.comp = Math.min(1, st.comp + dt * 0.9);
-      if (p.bot) { p._pt -= dt; st.comp = Math.min(p._cmp || (p._cmp = rnd(0.8, 0.99)), st.comp + dt * 1.3); if (p._pt <= 0) { p._cmp = 0; this.launch(st, p); } }
-      else { p.idle = (p.idle || 0) + dt; if (p.idle > 12 && !p.pull) { st.comp = 0.9; this.launch(st, p); } }
-      if (p.q === 'lane') { MT.Body.setPosition(b, { x: L.lane[0], y: L.lane[1] + st.comp * 36 }); MT.Body.setVelocity(b, { x: 0, y: 0 }); } }
+    for (const p of st.players) if (p.q === 'wait' && !p.out) this.toLane(st, p); /* tout le monde peut lancer en même temps */
+    for (const p of st.players) { const b = st._b[p.seat]; if (!b) continue;
+      if (p.ghost && p.q === 'play' && (b.position.x < 862 || b.position.y < 560)) { b.collisionFilter.mask = this.ballMask(p.seat); p.ghost = 0; } /* sortie du couloir : les billes se cognent de nouveau */
+      if (p.q !== 'lane') continue; if (p.kc) p.comp = Math.min(1, p.comp + dt * 0.9);
+      if (p.bot) { p._pt -= dt; p.comp = Math.min(p._cmp || (p._cmp = rnd(0.8, 0.99)), p.comp + dt * 1.3); if (p._pt <= 0) { p._cmp = 0; this.launch(st, p); } }
+      else { p.idle = (p.idle || 0) + dt; if (p.idle > 12 && !p.pull) { p.comp = 0.9; this.launch(st, p); } }
+      if (p.q === 'lane') { MT.Body.setPosition(b, { x: L.lane[0], y: L.lane[1] + p.comp * 36 }); MT.Body.setVelocity(b, { x: 0, y: 0 }); } }
     /* robots : ils surveillent tous leurs flippers */
     for (const p of st.players) { if (!p.bot || p.q !== 'play') continue; const B = st._b[p.seat], b = B.position, v = B.velocity; if (B.speed < 2) { p._l = Math.min(p._l, 0); p._r = Math.min(p._r, 0); } const sk = [0, 0.3, 0.5, 0.7][p.bot];
       if (v.y > 1.5) for (const f of L.flips) { const x0 = Math.min(f.x, f.x + f.side * f.L) - 30, x1 = Math.max(f.x, f.x + f.side * f.L) + 30; if (b.x > x0 && b.x < x1 && b.y > f.y - 125 && b.y < f.y + 12 && Math.random() < sk) { if (f.side > 0) p._l = 0.25; else p._r = 0.25; } }
@@ -619,9 +621,9 @@ defGame({
       c.save(); c.translate(x, y - 4 + Math.sin(T * 8) * 3); c.scale(-d, 1); emoji(c, t.e, 0, 0, Math.max(t.w, t.h) * 0.62, 0); if (th.sea && typeof seaHat === 'function' && !SEA_FACES.has(t.e)) { c.translate(0, -Math.max(t.w, t.h) * 0.06); seaHat(c, '', Math.max(t.w, t.h) * 0.62, true); } c.restore(); c.font = `900 15px ${FONT}`; c.fillStyle = '#fff'; c.fillText('500', x, y + t.h / 2 + 14); });
     L.ramps.forEach((r, i) => { const [x, y] = r.e; c.fillStyle = 'rgba(0,0,0,.45)'; c.beginPath(); c.moveTo(x - 46, y + 22); c.lineTo(x - 34, y - 26); c.lineTo(x + 34, y - 26); c.lineTo(x + 46, y + 22); c.closePath(); c.fill(); fpLamp(c, x, y + 52, 14, A[i % 4], st.players.some((p) => p.ramp && p.ramp.i === i) || Math.floor(T * 3 + i) % 2, 'arrow');
       const sa = (st._ra = st._ra || {}); sa[i] = (sa[i] || 0) + st.rspin[i] * 0.016; const h = Math.abs(Math.cos(sa[i])) * 14; c.fillStyle = '#c8ced8'; rr(c, x - 30, y - 6 - h / 2, 60, Math.max(3, h), 2); c.fill(); fpPost(c, x - 38, y - 6, 5); fpPost(c, x + 38, y - 6, 5); });
-    { const pl = st.lane >= 0 ? st.comp * 36 : 0, x = 900, yb = HT - 78 + pl; c.strokeStyle = '#c8ced8'; c.lineWidth = 4; c.beginPath(); for (let k = 0; k <= 14; k++) c.lineTo(x + (k % 2 ? 14 : -14), yb + (k / 14) * (HT - 5 - yb)); c.stroke(); c.fillStyle = '#ff3b3b'; rr(c, x - 22, yb - 10, 44, 18, 8); c.fill();
-      if (st.lane >= 0) { const p = st.players[st.lane], yy = HT - 430; c.fillStyle = 'rgba(0,0,0,.5)'; rr(c, 870, yy, 60, 200, 10); c.fill(); const g = c.createLinearGradient(0, yy + 190, 0, yy + 10); g.addColorStop(0, '#7CFFB2'); g.addColorStop(0.6, '#ffd84a'); g.addColorStop(1, '#ff3b3b'); c.fillStyle = g; rr(c, 878, yy + 190 - 180 * st.comp, 44, 180 * st.comp, 6); c.fill(); emoji(c, p.bot ? '🤖' : p.emo, 900, yy - 30, 34, 0);
-        if (!p.bot && st.comp < 0.05) { c.save(); c.globalAlpha = 0.5 + 0.5 * Math.sin(T * 6); c.fillStyle = '#fff'; c.font = `900 40px ${FONT}`; c.fillText('⇩', 900, HT - 190 + Math.sin(T * 6) * 10); c.restore(); } } }
+    { const LP = st.players.filter((q) => q.q === 'lane'), mc = Math.max(0, ...LP.map((q) => q.comp || 0)), pl = mc * 36, x = 900, yb = HT - 78 + pl; c.strokeStyle = '#c8ced8'; c.lineWidth = 4; c.beginPath(); for (let k = 0; k <= 14; k++) c.lineTo(x + (k % 2 ? 14 : -14), yb + (k / 14) * (HT - 5 - yb)); c.stroke(); c.fillStyle = '#ff3b3b'; rr(c, x - 22, yb - 10, 44, 18, 8); c.fill();
+      LP.forEach((p, k) => { const gx = 900 - k * 72, yy = HT - 430; c.fillStyle = 'rgba(0,0,0,.5)'; rr(c, gx - 30, yy, 60, 200, 10); c.fill(); const g = c.createLinearGradient(0, yy + 190, 0, yy + 10); g.addColorStop(0, '#7CFFB2'); g.addColorStop(0.6, '#ffd84a'); g.addColorStop(1, '#ff3b3b'); c.fillStyle = g; rr(c, gx - 22, yy + 190 - 180 * p.comp, 44, 180 * p.comp, 6); c.fill(); c.strokeStyle = SEATS[p.seat].c; c.lineWidth = 4; rr(c, gx - 30, yy, 60, 200, 10); c.stroke(); emoji(c, p.bot ? '🤖' : p.emo, gx, yy - 30, 34, 0);
+        if (!p.bot && p.comp < 0.05 && k === 0) { c.save(); c.globalAlpha = 0.5 + 0.5 * Math.sin(T * 6); c.fillStyle = '#fff'; c.font = `900 40px ${FONT}`; c.fillText('⇩', 900, HT - 190 + Math.sin(T * 6) * 10); c.restore(); } }); }
     const order = st.players.filter((p) => !p.out).sort((a, b) => (a.seat === vs) - (b.seat === vs));
     for (const p of order) { const fl = st.fls && st.fls[p.seat]; if (!fl) continue; const mine = vs < 0 || p.seat === vs; c.save(); c.globalAlpha = mine ? 1 : 0.3;
       fl.forEach((f, i) => { const d = L.flips[i]; if (!d) return; c.save(); c.translate(f[0] + 4, f[1] + 8); c.rotate(f[2]); c.fillStyle = 'rgba(0,0,0,.45)'; rr(c, -d.L / 2, -14, d.L, 28, 14); c.fill(); c.restore();
@@ -675,13 +677,19 @@ defGame({
   draw(c, st) {
     const H = st.H || 1000; c.fillStyle = '#0b0618'; c.fillRect(0, 0, 1000, Math.max(H, 1000));
     if (st.pk === 'pick' || !st.bf) { this.drawPick(c, st); return; }
-    const th = this.th(st), L = this.lay(st), V = this.view(st); if (SOUND && typeof musicPlay === 'function' && AU.style !== th.mus) musicPlay(th.mus);
+    const th = this.th(st), L = this.lay(st), V = Object.assign({}, this.view(st)); if (SOUND && typeof musicPlay === 'function' && AU.style !== th.mus) musicPlay(th.mus);
     const vs = E.mode === 'local' && st.players.filter((p) => !p.bot).length > 1 ? -1 : pzViewSeat(st);
     /* caméra : suit ma bille (ou la plus basse) ; sur 2 écrans, bascule d'un écran à l'autre */
+    /* plusieurs joueurs sur le même écran : la caméra suit les billes EN JEU (pas celle qui attend au lanceur) ;
+       si elles sont sur les deux niveaux du plateau, on dézoome pour voir tout le monde */
+    const inPlay = st.players.filter((q) => q.q === 'play' && st.balls[q.seat]).map((q) => st.balls[q.seat]);
+    if (vs < 0 && L.HT > V.vh) { const spread = inPlay.some((b) => b[1] < L.upFY + 60) && inPlay.some((b) => b[1] > L.upFY + 120), now0 = performance.now(), d0 = Math.min(0.1, (now0 - (this._zt || now0)) / 1000); this._zt = now0;
+      this._z = (this._z || 0) + ((spread ? 1 : 0) - (this._z || 0)) * Math.min(1, d0 * 5);
+      if (this._z > 0.01) { const H0 = st.H || 1000, kf = (H0 - V.top - 6) / L.HT; V.k = V.k + (kf - V.k) * this._z; V.vh = Math.min(L.HT, (H0 - V.top - 6) / V.k); V.ox = (1000 - 1000 * V.k) / 2; V.oy = H0 - 6 - V.vh * V.k; } }
     let cam = 0; const maxCam = Math.max(0, L.HT - V.vh);
-    if (maxCam > 0) { const mine = vs >= 0 && st.balls[vs] ? st.balls[vs] : null, bl = mine || Object.values(st.balls || {}).sort((a, b) => b[1] - a[1])[0], now = performance.now(), dtc = Math.min(0.1, (now - (this._ct || now)) / 1000); this._ct = now;
+    if (maxCam > 0) { const mine = vs >= 0 && st.balls[vs] ? st.balls[vs] : null, bl = mine || inPlay.sort((a, b) => b[1] - a[1])[0], now = performance.now(), dtc = Math.min(0.1, (now - (this._ct || now)) / 1000); this._ct = now;
       if (this._cam === undefined || this._camT !== st.theme) { this._cam = maxCam; this._camT = st.theme; this._scr = 1; }
-      if (bl) { if (bl[1] < L.upFY + 60) this._scr = 0; else if (bl[1] > L.upFY + 120) this._scr = 1; } else if (st.lane >= 0) this._scr = 1;
+      if (bl) { if (bl[1] < L.upFY + 60) this._scr = 0; else if (bl[1] > L.upFY + 120) this._scr = 1; } else if (st.players.some((q) => q.q === 'lane')) this._scr = 1;
       this._cam += ((this._scr ? maxCam : 0) - this._cam) * Math.min(1, dtc * 7); cam = this._cam; }
     c.save(); c.beginPath(); c.rect(0, V.oy - 4, 1000, H - V.oy + 4); c.clip(); c.translate(V.ox, V.oy); c.scale(V.k, V.k); c.translate(0, -cam); c.textAlign = 'center'; c.textBaseline = 'middle'; this.drawTable(c, st, vs, cam, cam + V.vh); c.restore();
     if (maxCam > 0) { const k2 = cam / maxCam; c.fillStyle = 'rgba(255,255,255,.15)'; rr(c, 974, V.oy + 20, 14, H - V.oy - 40, 7); c.fill(); c.fillStyle = 'rgba(255,255,255,.7)'; rr(c, 974, V.oy + 20 + (H - V.oy - 40) * 0.55 * k2, 14, (H - V.oy - 40) * 0.45, 7); c.fill();

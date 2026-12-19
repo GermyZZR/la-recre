@@ -380,9 +380,10 @@ function matchOver(rk) {
 UI.pause = function () {
   if (!E.running) return;
   if (E.mode !== 'local') {
-    const s = sheet(`<h3 class="ttl">Partie en ligne</h3><div class="btns col"><button class="go" id="stay">Continuer</button><button class="ghost" id="rul">📖 Règles et contrôles</button><button class="ghost" id="quit">Quitter la partie</button></div>`, 'center');
+    const s = sheet(`<h3 class="ttl">Partie en ligne</h3><div class="btns col"><button class="go" id="stay">Continuer</button><button class="ghost" id="rul">📖 Règles et contrôles</button><button class="ghost" id="lg">${NET.host ? '↩️ Arrêter ce jeu (retour au salon)' : '↩️ Quitter ce jeu (rester dans la partie)'}</button><button class="ghost" id="quit">🚪 Quitter la partie en ligne</button></div>`, 'center');
     $('#stay', s).onclick = closeSheet;
     $('#rul', s).onclick = () => { closeSheet(); showRules(() => {}); };
+    $('#lg', s).onclick = () => { closeSheet(); netLeaveGame(); };
     $('#quit', s).onclick = () => { closeSheet(); netLeave(); };
     return;
   }

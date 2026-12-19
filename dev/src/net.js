@@ -30,6 +30,14 @@ function netLeave() {
   Object.assign(NET, { peer: null, host: false, code: '', conns: [], lobby: [], hostConn: null, inGame: false, tour: null });
   closeSheet(); renderHub();
 }
+function guestWait(msg) { /* invité hors du jeu mais toujours dans la partie en ligne */
+  const s = sheet(`<div class="sh-head" style="--a:#37c8ff;--b:#1b6fd1"><span class="he">🌐</span><div><h3>Partie ${esc(NET.code || '')}</h3><p>${msg}</p></div></div><div class="spin"></div><div class="btns"><button class="ghost" id="qx">Quitter la partie en ligne</button></div>`, 'center');
+  $('#qx', s).onclick = netLeave;
+}
+function netLeaveGame() { /* quitter le jeu en cours sans quitter la partie en ligne */
+  if (NET.host) { stopEngine(); NET.inGame = false; NET.tour = null; netBroadcast({ t: 'lobby', players: lobbyPublic(), code: NET.code }); hostLobby(); return; }
+  NET.left = true; try { NET.hostConn && NET.hostConn.send({ t: 'gquit' }); } catch (e) {} stopEngine(); guestWait('Tu as quitté ce jeu. Un robot te remplace ; tu rejoues au prochain jeu choisi par l’hôte.');
+}
 function netErr(msg) {
   const s = sheet(`<h3 class="ttl">Connexion impossible</h3><p class="how">${msg}</p><div class="btns"><button class="go" id="ok">OK</button></div>`, 'center');
   $('#ok', s).onclick = () => netLeave();
@@ -81,20 +89,35 @@ async function netHost() {
 function hostData(c, d) {
   if (!d || typeof d !== 'object') return;
   if (d.t === 'hello') {
+    /* même joueur (même profil ou même appareil) déjà dans la partie : on ne l'ajoute pas une seconde fois */
+    const same = NET.lobby.findIndex((x) => x.kind !== 'bot' && ((d.pid && x.pid === d.pid) || (x.conn && x.conn.peer === c.peer)));
+    if (same === 0) { c.send({ t: 'dup' }); setTimeout(() => c.close(), 300); return; } /* c'est le profil de l'hôte */
+    if (same > 0) { const old = NET.lobby[same]; if (old.conn && old.conn.open && old.conn !== c) { try { old.conn.send({ t: 'dup' }); old.conn.close(); } catch (e) {} } /* l'ancienne connexion est remplacée : pas de doublon */
+      NET.conns = NET.conns.filter((x) => x !== old.conn); NET.conns.push(c); old.conn = c; old.left = 0;
+      if (NET.inGame && E.st && E.st.players[same]) { E.st.players[same].bot = 0; E.st.players[same].name = old.name; c.send({ t: 'start', gid: CUR.gid, seat: same, players: CUR.players }); } else hostLobby();
+      playSfx('pop'); return; }
+    /* reprise d'une place tenue par un robot (joueur déconnecté pendant la partie) */
+    const back = d.pid ? NET.lobby.findIndex((x) => x.kind === 'bot' && x.pid === d.pid) : -1;
+    if (back > 0) { NET.conns.push(c); NET.lobby[back] = { kind: 'guest', name: String(d.name || 'Invité').slice(0, 12), emo: String(d.emo || '🙂').slice(0, 4), pid: d.pid, conn: c };
+      if (NET.inGame && E.st && E.st.players[back]) { E.st.players[back].bot = 0; E.st.players[back].name = NET.lobby[back].name; c.send({ t: 'start', gid: CUR.gid, seat: back, players: CUR.players }); } else hostLobby();
+      playSfx('pop'); return; }
     if (NET.inGame || NET.lobby.length >= 4) { c.send({ t: 'full' }); setTimeout(() => c.close(), 300); return; }
     NET.conns.push(c);
     NET.lobby.push({ kind: 'guest', name: String(d.name || 'Invité').slice(0, 12), emo: String(d.emo || '🙂').slice(0, 4), pid: d.pid, conn: c });
     playSfx('pop'); hostLobby();
   } else if (d.t === 'in') {
     const seat = NET.lobby.findIndex((x) => x.conn === c);
-    if (seat >= 0) hostInput(seat, d);
+    if (seat >= 0 && !NET.lobby[seat].left) hostInput(seat, d);
+  } else if (d.t === 'gquit') { /* un invité quitte ce jeu mais reste dans la partie en ligne : un robot le remplace jusqu'à la fin du jeu */
+    const seat = NET.lobby.findIndex((x) => x.conn === c);
+    if (seat > 0 && NET.inGame && E.st && E.st.players[seat]) { NET.lobby[seat].left = 1; E.st.players[seat].bot = 2; E.st.players[seat].name = NET.lobby[seat].name + ' (robot)'; }
   }
 }
 function hostDrop(c) {
   const i = NET.lobby.findIndex((x) => x.conn === c);
   NET.conns = NET.conns.filter((x) => x !== c);
   if (i < 0) return;
-  if (NET.inGame && E.st && E.st.players[i]) { E.st.players[i].bot = 2; E.st.players[i].name += ' (robot)'; NET.lobby[i] = { kind: 'bot', name: E.st.players[i].name, emo: '🤖', bot: 2 }; }
+  if (NET.inGame && E.st && E.st.players[i]) { E.st.players[i].bot = 2; E.st.players[i].name += ' (robot)'; NET.lobby[i] = { kind: 'bot', name: E.st.players[i].name, emo: '🤖', bot: 2, pid: NET.lobby[i].pid }; }
   else if (NET.tour) { NET.lobby[i] = { kind: 'bot', name: NET.lobby[i].name + ' (robot)', emo: '🤖', bot: 2 }; } // tournoi en cours : un robot prend sa place
   else { NET.lobby.splice(i, 1); hostLobby(); }
 }
@@ -156,7 +179,7 @@ function hostStart() {
   if (g.tilt && DB.tilt !== false) tiltStart(); else tiltStop();
   NET.inGame = true;
   CUR = { gid: g.id, players, mode: 'host' };
-  NET.lobby.forEach((x, i) => { if (x.conn) x.conn.send({ t: 'start', gid: g.id, seat: i, players }); });
+  NET.lobby.forEach((x, i) => { x.left = 0; if (x.conn) x.conn.send({ t: 'start', gid: g.id, seat: i, players }); });
   const st = newState(g, players);
   startEngine(g, st, 'host', { mySeat: 0, onOver: (rk) => onlineOver(rk, true) });
 }
@@ -185,6 +208,8 @@ function onlineOver(rk, isHost, tour) {
 
 /* ---------- Invité ---------- */
 async function netJoin(code) {
+  if (NET.joining) return; NET.joining = true; setTimeout(() => (NET.joining = false), 4000);
+  if (NET.peer) { try { NET.peer.destroy(); } catch (e) {} NET.peer = null; } /* jamais deux connexions à la fois depuis cet appareil */
   waitSheet('Connexion à la partie ' + code + '…');
   try { await loadPeer(); } catch (e) { return netErr('Le module en ligne n’a pas pu être chargé. Le jeu en ligne fonctionne dans la version installée (voir le fichier LISEZMOI).'); }
   const peer = new Peer(Object.assign({ debug: 0 }, window.PEER_OPTS || {})); NET.peer = peer; NET.host = false; NET.code = code;
@@ -202,14 +227,15 @@ async function netJoin(code) {
 function guestData(d) {
   if (!d || typeof d !== 'object') return;
   if (d.t === 'full') return netErr('Cette partie est complète ou déjà commencée.');
+  if (d.t === 'dup') return netErr('Tu es déjà dans cette partie (sur cet appareil ou sous le même profil).');
   if (d.t === 'lobby') {
-    if (E.running) stopEngine();
+    NET.left = false; if (E.running) stopEngine();
     const s = sheet(`<div class="sh-head" style="--a:#37c8ff;--b:#1b6fd1"><span class="he">🌐</span><div><h3>Partie ${esc(d.code)}</h3><p>Connecté ! L’hôte choisit le jeu…</p></div><button class="x" id="qx">✕</button></div>
       <div class="slots">${[0, 1, 2, 3].map((i) => { const p = d.players[i]; return p ? `<div class="slot" style="--c:${SEATS[i].c};--d:${SEATS[i].d}"><span>${p.emo}</span><b>${esc(p.name)}</b><small>${p.kind === 'host' ? 'hôte' : p.kind === 'bot' ? 'robot' : ''}</small></div>` : `<div class="slot empty" style="--c:${SEATS[i].c}"><span>⏳</span></div>`; }).join('')}</div>
       <div class="spin"></div>`);
     $('#qx', s).onclick = netLeave;
   } else if (d.t === 'start') {
-    closeSheet();
+    NET.left = false; closeSheet();
     if (GMAP[d.gid] && GMAP[d.gid].tilt && DB.tilt !== false) tiltStart(); else tiltStop();
     CUR = { gid: d.gid, players: d.players, mode: 'guest' };
     E.st = null; E.lastS = performance.now();
@@ -219,6 +245,7 @@ function guestData(d) {
     try { E.st = JSON.parse(d.s); E.lastS = performance.now(); } catch (e) { return; }
     if (d.ev) d.ev.forEach(playSfx);
   } else if (d.t === 'over') {
+    if (NET.left) { guestWait('Le jeu est terminé. L’hôte choisit la suite…'); return; }
     if (E.mode === 'guest') onlineOver(d.rk, false, d.tour);
   }
 }
