@@ -69,7 +69,7 @@ function njLevel(n) {
 
 defGame(Object.assign({}, BASTON_MOTEUR, {
   id: 'ninja', name: 'Ninja Baston', icon: '🥷', cat: 'baston', min: 1, max: 4, humans: [1, 2], target: 3, input: 'raw', rawKeys: true, layout: 'full', orient: 'landscape', board: [1600, 900],
-  fixedView: true, noCorners: true, noCount: true, music: 'baston',
+  fixedView: true, noCorners: true, noCount: true, music: 'baston', fit: true,
   grad: ['#ff3d5a', '#2a0f4a'],
   tag: 'Combats de stickmen : combos, armes et pièges',
   how: 'Joystick à gauche : ←→ pour bouger (à fond pour courir), ↑ pour sauter (encore ↑ en l’air pour le double saut), ↓ pour s’accroupir (reste appuyé sur une passerelle pour descendre). À droite : 👊 Poing et 🦶 Pied. Enchaîne vite les appuis pour des combos (👊👊👊, 🦶🦶🦶, 👊👊🦶, 🦶🦶👊) ; combine avec le joystick : ↓+👊 coup bas, ↓+🦶 balayette, en courant 👊 ou 🦶 coup élancé, en l’air ↑+👊 uppercut, ↓+🦶 coup de pied plongeant. Pour parer, ne touche à rien ou recule : la garde encaisse presque tout, mais le dernier coup d’un combo la brise. Passe sur une arme pour la ramasser, frappe avec 👊. Ramasse les bonus (❤️ vie, 🧪 soin, ⭐ invincible, ⚡ vitesse, 💪 force) et évite les pièges : le premier touché perd une vie. 3 vies par manche, 90 s par manche, le premier à 3 manches gagne. À 3 ou 4 : chacun pour soi ou en équipes. Seul : 50 niveaux contre des ninjas de plus en plus forts.',

@@ -129,7 +129,8 @@ function startEngine(g, st, mode, opts) {
 /* Pendant une partie, l'écran ne tourne plus (jeux à inclinaison, téléphone posé à plat…) */
 function lockOrient(g) {
   const so = screen.orientation; if (!so || !so.lock) return;
-  const want = g.orient === 'landscape' ? 'landscape' : (so.type || '').startsWith('landscape') ? 'landscape' : 'portrait';
+  const phone = Math.min(screen.width || 0, screen.height || 0) < 600, cur = (so.type || '').startsWith('landscape') ? 'landscape' : 'portrait';
+  const want = g.orient === 'landscape' ? 'landscape' : g.orient === 'any' || !phone ? cur : 'portrait'; /* téléphone : portrait imposé sauf jeux en paysage */
   const go = () => so.lock(so.type && so.type.startsWith(want) ? so.type : want).catch(() => {});
   const standalone = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
   if (!standalone && !document.fullscreenElement && document.documentElement.requestFullscreen && matchMedia('(pointer: coarse)').matches) {
@@ -234,13 +235,15 @@ function resize() {
   E.SY = 1;
   if (E.st && E.st.H) BH = E.st.H; // plateau réellement plus haut (choisi par l'hôte au début de la partie)
   if (g && g.stretch && !(E.st && E.st.H) && H > W * 1.08) { E.SY = clamp((H - 210) / (W - 12), 1, 1.9); BH = Math.round(1000 * E.SY); }
+  if (g && g.fit) { const asp = W / H; BW = g.board[0]; BH = g.board[1]; if (asp > BW / BH) BW = Math.round(Math.min(BH * asp, BW * 1.5)); else BH = Math.round(Math.min(BW / asp, BH * 1.5)); } /* tout l'écran, quel que soit le format */
   E.BW = BW; E.BH = BH;
   E.OY = g && g.vcenter && E.st && E.st.H ? (E.st.H - (g.board ? g.board[1] : 1000)) / 2 : 0; // plateau centré dans un écran plus haut
   cv.width = Math.round(rw * dpr); cv.height = Math.round(rh * dpr);
   cv.style.width = rw + 'px'; cv.style.height = rh + 'px';
   const m = Math.min(W, H), full = g && g.layout === 'full';
   let k;
-  if (full || (g && g.stretch) || BH !== BW) k = Math.min((W - 12) / BW, (H - 12) / BH);
+  if (g && (g.fit || full)) k = Math.min(W / BW, H / BH); /* jeux plein écran : pas de marge perdue */
+  else if (full || (g && g.stretch) || BH !== BW) k = Math.min((W - 12) / BW, (H - 12) / BH);
   else if (BW === BH) k = (m - 16) / BW;
   else k = Math.min((W - 16) / BW, (H - 16) / BH);
   const bw = BW * k, bh = BH * k, marg = (Math.max(W, H) - (W >= H ? bw : bh)) / 2;
@@ -459,8 +462,8 @@ function sendTouch(s, force) {
   if (force || now - E.sendS > 33) { E.sendS = now; const t = E.touch[s]; netSend({ t: 'in', k: 'p', x: Math.round(t.x), y: Math.round(t.y), on: t.on }); }
 }
 function rawEv(ty, id, x, y, force) {
-  if (E.mode === 'guest') { const now = performance.now(); if (ty === 'm' && !force && now - E.sendS < 30) return; if (ty !== 'm') E.sendS = now - 30; else E.sendS = now; netSend({ t: 'in', k: 'r', ty, id, x: Math.round(x), y: Math.round(y), tm: Math.round(now) }); return; }
-  E.raw.push({ seat: E.mode === 'local' ? -1 : E.mySeat, ty, id, x, y, tm: performance.now() }); /* tm : heure du toucher sur l'appareil du joueur (double tap fiable même en ligne) */
+  if (E.mode === 'guest') { const now = performance.now(); if (ty === 'm' && !force && now - E.sendS < 30) return; if (ty !== 'm') E.sendS = now - 30; else E.sendS = now; netSend({ t: 'in', k: 'r', ty, id, x: Math.round(x), y: Math.round(y), tm: Math.round(now), vw: E.BW, vh: E.BH }); return; }
+  E.raw.push({ seat: E.mode === 'local' ? -1 : E.mySeat, ty, id, x, y, tm: performance.now(), vw: E.BW, vh: E.BH }); /* tm : heure du toucher sur l'appareil du joueur (double tap fiable même en ligne) */
 }
 function pMove(x, y, id) {
   if (E.g && E.g.input === 'raw') { if (E.ptr[id] !== undefined) { const [bx, by] = toBoard(x, y); (E.lp = E.lp || {})[id] = [bx, by]; rawEv('m', id, bx, by); } return; }
@@ -497,7 +500,7 @@ function hostInput(seat, d) {
   if (d.k === 'd') { E.held[seat] = 1; E.presses.push(seat); }
   else if (d.k === 'u') E.held[seat] = 0;
   else if (d.k === 't') E.taps.push({ seat, x: +d.x, y: +d.y });
-  else if (d.k === 'r') { const ty = String(d.ty); E.raw.push({ seat, ty, id: ty[0] === 'k' ? String(d.id) : 'n' + d.id, x: +d.x || 0, y: +d.y || 0, tm: +d.tm || performance.now() }); }
+  else if (d.k === 'r') { const ty = String(d.ty); E.raw.push({ seat, ty, id: ty[0] === 'k' ? String(d.id) : 'n' + d.id, x: +d.x || 0, y: +d.y || 0, tm: +d.tm || performance.now(), vw: +d.vw || 0, vh: +d.vh || 0 }); /* vw/vh : taille de l'écran du joueur (jeux ajustés à l'écran) */ }
   else if (d.k === 'p') E.touch[seat] = { x: clamp(+d.x || 0, -500, 1500), y: clamp(+d.y || 0, -500, 1500), on: d.on ? 1 : 0 };
   else if (d.k === 'f') E.flicks.push({ seat, vx: clamp(+d.x || 0, -1500, 1500), vy: clamp(+d.y || 0, -1500, 1500), px: +d.px, py: +d.py, sx: +d.sx, sy: +d.sy });
   else if (d.k === 's') { const x = clamp(+d.x || 0, -1, 1), y = clamp(+d.y || 0, -1, 1); E.stick[seat] = { x, y, m: Math.min(1, Math.hypot(x, y)) }; }

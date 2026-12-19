@@ -40,14 +40,16 @@ const BASTON_MOTEUR = {
       bf: { s: 0, p: 0, i: 0 }, ix: 0, iy: 0, jq: 0, bq: [], jumps: 0, j2: 9, aa: 0, dd: 0, hd: 0, cnt: 0, cntT: 0, rot: 0, stun: 0, so: null, pP: 0, pK: 0, th: 0, sz: 1, boss: 0, ko: 0, kos: 0 }, o);
   },
   humansHere(st) { return E.mode === 'local' ? st.players.filter((p) => !p.bot).map((p) => p.seat) : [E.mySeat]; },
-  clusters(seats) { /* par joueur : joystick à gauche de sa zone, boutons à droite */
-    const n = seats.length || 1, w = 1600 / n;
-    return seats.map((s, i) => { const x0 = i * w, k = n > 1 ? 0.86 : 1; return { seat: s, x: x0, w, st: { x: x0 + 150, y: 768, r: 78 }, P: { x: x0 + w - 118 * k, y: 762, r: 74 * k }, K: { x: x0 + w - 285 * k, y: 812, r: 66 * k } }; });
+  /* décalage d'un écran plus large / plus haut que 1600×900 : les commandes restent collées aux bords */
+  offs(vw, vh) { return [((vw || 1600) - 1600) / 2, (vh || 900) - 900]; },
+  clusters(seats, ox) { /* par joueur : joystick à gauche de sa zone, boutons à droite */
+    ox = ox || 0; const n = seats.length || 1, w = (1600 + 2 * ox) / n;
+    return seats.map((s, i) => { const x0 = -ox + i * w, k = n > 1 ? 0.86 : 1; return { seat: s, x: x0, w, st: { x: x0 + 150, y: 768, r: 78 }, P: { x: x0 + w - 118 * k, y: 762, r: 74 * k }, K: { x: x0 + w - 285 * k, y: 812, r: 66 * k } }; });
   },
   fOf(st, seat) { return st.F && st.F.find((f) => f.seat === seat); },
   readIn(st, raw) {
     const here = this.humansHere(st);
-    for (const ev of raw || []) {
+    for (let ev of raw || []) {
       const key = ev.seat + ':' + ev.id;
       if (ev.ty === 'kd' || ev.ty === 'ku') {
         const [kset, a] = String(ev.id).split(':'), hs = here.filter((x) => st.players[x] && !st.players[x].bot);
@@ -58,10 +60,10 @@ const BASTON_MOTEUR = {
         else if (dn && (a === 'btn' || a === 'jump')) { f.bq.push(['P', 0]); f.pP = 0.12; } else if (dn && a === 'act') { f.bq.push(['K', 0]); f.pK = 0.12; }
         continue;
       }
-      const seats = ev.seat >= 0 ? [ev.seat] : here;
+      const seats = ev.seat >= 0 ? [ev.seat] : here, [ox, oy] = this.offs(ev.vw, ev.vh); ev = Object.assign({}, ev, { x: ev.x - ox, y: ev.y - oy });
       if (ev.ty === 'd') {
         if (st.tm === null) { this.pickTap(st, ev); continue; }
-        for (const C of this.clusters(seats)) {
+        for (const C of this.clusters(seats, ox)) {
           const f = this.fOf(st, C.seat); if (!f || f.bot) continue;
           if (ev.x < C.x || ev.x > C.x + C.w || ev.y < 250) continue;
           if (ev.x < C.x + C.w * 0.46) { st._pt[key] = { s: C.seat, ox: clamp(ev.x, C.x + 90, C.x + C.w * 0.46 - 40), oy: clamp(ev.y, 600, 830) }; f.so = [Math.round(st._pt[key].ox), Math.round(st._pt[key].oy)]; break; }

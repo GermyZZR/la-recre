@@ -244,20 +244,20 @@ function bmProj(c, p, T) {
   c.restore();
 }
 /* ---------- caméra ---------- */
-function bmCam(g, st, dt) {
-  const al = st.F.filter((f) => !f.out && f.s !== 'ko'), C = BMC.cam;
-  let tx = 800, ty = 450, tz = 1;
+function bmCam(g, st, dt, VW, VH) {
+  const al = st.F.filter((f) => !f.out && f.s !== 'ko'), C = BMC.cam, z0 = Math.max(VW / 1600, VH / 1010);
+  let tx = 800, ty = 450, tz = z0;
   if (al.length) { const xs = al.map((f) => f.x), ys = al.map((f) => f.y), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-    tz = clamp(Math.min(1560 / (x1 - x0 + 520), 860 / (y1 - y0 + 460)), 1.06, 1.24); if (st.slow > 0) tz = Math.min(1.32, tz + 0.08);
-    tx = clamp((x0 + x1) / 2, 800 / tz, 1600 - 800 / tz); ty = clamp((y0 + y1) / 2 - 60, 450 / tz, 900 - 450 / tz + 60 / tz); }
-  const a = 1 - Math.exp(-dt * 3.5); C.x += (tx - C.x) * a; C.y += (ty - C.y) * a; C.z += (tz - C.z) * a;
+    tz = z0 * clamp(Math.min(1560 / (x1 - x0 + 520), 860 / (y1 - y0 + 460)), 1.04, 1.2); if (st.slow > 0) tz *= 1.07;
+    tx = clamp((x0 + x1) / 2, VW / 2 / tz, 1600 - VW / 2 / tz); ty = clamp((y0 + y1) / 2 - 175, VH / 2 / tz, 1012 - VH / 2 / tz); } /* le sol reste visible en bas, sans écraser l'action */
+  const a = 1 - Math.exp(-dt * 3.5); C.x += (tx - C.x) * a; C.y += (ty - C.y) * a; C.z += (tz - C.z) * a; C.VW = VW; C.VH = VH;
   return C;
 }
 /* ---------- HUD ---------- */
-function bmHud(c, g, st, T, dt) {
-  const F = st.solo ? st.F : st.F.filter((f) => f.seat >= 0), n = F.length, w = Math.min(380, (1380 - (n - 1) * 14) / n), y = 12, h = 74;
+function bmHud(c, g, st, T, dt, VW) {
+  const F = st.solo ? st.F : st.F.filter((f) => f.seat >= 0), n = F.length, w = Math.min(400, (VW - 220 - (n - 1) * 14) / n), y = 12, h = 74;
   F.forEach((f, i) => {
-    const x = n === 2 && i === 1 ? 1540 - w : 160 + i * (w + 14), right = n === 2 && i === 1, out = f.out;
+    const x = n === 2 && i === 1 ? VW - 60 - w : 160 + i * (w + 14), right = n === 2 && i === 1, out = f.out;
     const tcol = st.tm === 'team' ? g.TEAM[f.team % 2].c : f.c;
     c.save(); c.globalAlpha = out ? 0.45 : 1;
     c.fillStyle = 'rgba(12,6,24,.72)'; rr(c, x, y, w, h, 16); c.fill(); c.strokeStyle = tcol; c.lineWidth = 3; rr(c, x, y, w, h, 16); c.stroke();
@@ -282,17 +282,17 @@ function bmHud(c, g, st, T, dt) {
     c.restore();
   });
   /* chrono */
-  const tx = 800, ty = n === 2 ? 50 : 120, sec = Math.ceil(st.clock), hot = st.clock <= 10 && st.clock > 0;
+  const tx = VW / 2, ty = n === 2 ? 50 : 120, sec = Math.ceil(st.clock), hot = st.clock <= 10 && st.clock > 0;
   c.save(); c.translate(tx, ty); const pul = hot ? 1 + 0.08 * Math.sin(T * 12) : 1; c.scale(pul, pul);
   c.fillStyle = 'rgba(12,6,24,.8)'; c.beginPath(); for (let i = 0; i < 6; i++) c.lineTo(Math.cos((i / 6) * TAU + Math.PI / 6) * 44, Math.sin((i / 6) * TAU + Math.PI / 6) * 44); c.closePath(); c.fill(); c.strokeStyle = hot ? '#ff3b4a' : '#ffd84a'; c.lineWidth = 4; c.stroke();
   c.font = `900 36px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = hot ? '#ff6a6a' : '#fff'; c.fillText(String(sec), 0, 2); c.restore();
-  if (st.solo) { c.font = `900 18px ${FONT}`; c.textAlign = 'center'; c.fillStyle = 'rgba(255,255,255,.85)'; c.fillText('NIVEAU ' + st.lv + ' · ' + g.AR[st.ar].n, 800, n === 2 ? 108 : 178); }
-  else { c.font = `900 18px ${FONT}`; c.textAlign = 'center'; c.fillStyle = 'rgba(255,255,255,.85)'; c.fillText('MANCHE ' + ((st.round || 0) + 1) + ' · ' + g.AR[st.ar].n, 800, n === 2 ? 108 : 178); }
+  if (st.solo) { c.font = `900 18px ${FONT}`; c.textAlign = 'center'; c.fillStyle = 'rgba(255,255,255,.85)'; c.fillText('NIVEAU ' + st.lv + ' · ' + g.AR[st.ar].n, VW / 2, n === 2 ? 108 : 178); }
+  else { c.font = `900 18px ${FONT}`; c.textAlign = 'center'; c.fillStyle = 'rgba(255,255,255,.85)'; c.fillText('MANCHE ' + ((st.round || 0) + 1) + ' · ' + g.AR[st.ar].n, VW / 2, n === 2 ? 108 : 178); }
 }
 /* ---------- commandes tactiles ---------- */
-function bmControls(c, g, st, T) {
+function bmControls(c, g, st, T, ox) {
   const here = g.humansHere(st).filter((s) => st.players[s] && !st.players[s].bot);
-  for (const C of g.clusters(here)) {
+  for (const C of g.clusters(here, ox)) {
     const f = g.fOf(st, C.seat); if (!f || f.out) continue;
     c.save();
     if (f.so) { const [ox, oy] = f.so; c.globalAlpha = 0.6; c.fillStyle = 'rgba(10,5,20,.45)'; c.beginPath(); c.arc(ox, oy, 78, 0, TAU); c.fill(); c.strokeStyle = f.c; c.lineWidth = 4; c.stroke();
@@ -310,7 +310,7 @@ function bmControls(c, g, st, T) {
 }
 /* ---------- écran de choix des équipes ---------- */
 function bmPick(c, g, st, T) {
-  c.fillStyle = 'rgba(8,4,18,.72)'; c.fillRect(0, 0, 1600, 900);
+  c.fillStyle = 'rgba(8,4,18,.72)'; c.fillRect(-600, -600, 2800, 2100);
   c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `900 54px ${FONT}`; c.fillStyle = '#fff'; c.fillText('Comment on se bat ?', 800, 230);
   const n = st.players.length, R = g.pickRects();
   [['Chacun pour soi', '🥷 🥷 🥷' + (n > 3 ? ' 🥷' : ''), 'Tout le monde tape tout le monde'], ['En équipes', n === 3 ? '🥷🥷 contre 🥷' : '🥷🥷 contre 🥷🥷', n === 3 ? 'Le joueur seul a plus de vie' : 'Rouges contre Bleus']].forEach((t, i) => {
@@ -324,7 +324,7 @@ function bmPick(c, g, st, T) {
 function bmIntro(c, g, st, T) {
   const k = 1.7 - st.intro, first = k < 0.95, s = first ? Math.min(1, k / 0.18) : Math.min(1, (k - 0.95) / 0.12);
   c.save(); c.translate(800, 430);
-  c.fillStyle = 'rgba(160,20,40,.88)'; c.save(); c.rotate(-0.04); c.scale(s, 1); c.beginPath(); c.moveTo(-760, -70); for (let x = -760; x <= 760; x += 40) c.lineTo(x, -70 + Math.sin(x * 0.07) * 8); c.lineTo(760, 70); for (let x = 760; x >= -760; x -= 40) c.lineTo(x, 70 + Math.sin(x * 0.05 + 2) * 10); c.closePath(); c.fill(); c.restore();
+  c.fillStyle = 'rgba(160,20,40,.88)'; c.save(); c.rotate(-0.04); c.scale(s, 1); c.beginPath(); c.moveTo(-1160, -70); for (let x = -1160; x <= 1160; x += 40) c.lineTo(x, -70 + Math.sin(x * 0.07) * 8); c.lineTo(1160, 70); for (let x = 1160; x >= -1160; x -= 40) c.lineTo(x, 70 + Math.sin(x * 0.05 + 2) * 10); c.closePath(); c.fill(); c.restore();
   const big = first ? (st.solo ? 'NIVEAU ' + st.lv : 'MANCHE ' + ((st.round || 0) + 1)) : 'COMBAT !';
   c.scale(first ? 1 : 0.6 + 0.4 * s + 0.15 * (1 - s), first ? 1 : 0.6 + 0.4 * s + 0.15 * (1 - s)); c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `900 ${first ? 92 : 118}px ${FONT}`; c.lineJoin = 'round'; c.lineWidth = 14; c.strokeStyle = BM_INK; c.strokeText(big, 0, 0); c.fillStyle = first ? '#fff' : '#ffd84a'; c.fillText(big, 0, 0);
   c.restore();
@@ -333,15 +333,16 @@ function bmIntro(c, g, st, T) {
 /* ---------- dessin principal ---------- */
 function bmDraw(c, st, g) {
   const now = performance.now(), dt = Math.min(0.05, (now - (BMC.lt || now)) / 1000); BMC.lt = now; const T = now / 1000;
-  if (!st.F) { c.fillStyle = '#120a22'; c.fillRect(0, 0, 1600, 900); return; }
+  const VW = E.BW || 1600, VH = E.BH || 900, [oxL, oyL] = g.offs(VW, VH);
+  if (!st.F) { c.fillStyle = '#120a22'; c.fillRect(0, 0, VW, VH); return; }
   if (BMC.sid !== st.sid) { BMC.sid = st.sid; BMC.fx = []; BMC.a = {}; BMC.koT = 0; BMC.hpg = {}; }
   for (const e of st.ev || []) if (e.i > BMC.last) { BMC.last = e.i; bmEvent(g, st, e); }
   if ((st.ev || []).length && st.ev[st.ev.length - 1].i < BMC.last - 100) BMC.last = 0;
   const slow = st.slow > 0 ? 0.35 : 1, fdt = dt * slow; bmFxStep(fdt); BMC.koT -= dt; BMC.flash -= dt;
-  const cam = bmCam(g, st, dt), sh = (st.shk || 0) * 16, ox = (Math.random() - 0.5) * sh, oy = (Math.random() - 0.5) * sh;
+  const cam = bmCam(g, st, dt, VW, VH), sh = (st.shk || 0) * 16, ox = (Math.random() - 0.5) * sh, oy = (Math.random() - 0.5) * sh;
   /* fond : fourni par le jeu (couches en parallaxe) */
   g.decor(c, st, T, cam, 'back');
-  c.save(); c.translate(800 + ox, 450 + oy); c.scale(cam.z, cam.z); c.translate(-cam.x, -cam.y);
+  c.save(); c.translate(VW / 2 + ox, VH / 2 + oy); c.scale(cam.z, cam.z); c.translate(-cam.x, -cam.y);
   g.decor(c, st, T, cam, 'world');
   for (const it of st.it || []) bmItem(c, g, it, T);
   if (g.trapDraw) for (const tr of st.tr || []) g.trapDraw(c, st, tr, T, 'warn');
@@ -375,12 +376,14 @@ function bmDraw(c, st, g) {
   c.restore();
   g.decor(c, st, T, cam, 'screen');
   /* ralenti et K.O. */
-  if (st.slow > 0) { const vg = c.createRadialGradient(800, 450, 300, 800, 450, 950); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.55)'); c.fillStyle = vg; c.fillRect(0, 0, 1600, 900); }
-  if (BMC.flash > 0) { c.fillStyle = `rgba(255,255,255,${BMC.flash * 2})`; c.fillRect(0, 0, 1600, 900); }
-  if (BMC.koT > 0) { const k = 1.2 - BMC.koT, s = k < 0.12 ? 2.4 - k * 12 : 1 + 0.03 * Math.sin(T * 20); c.save(); c.translate(800, 380); c.rotate(-0.06); c.scale(s, s); c.globalAlpha = Math.min(1, BMC.koT * 3); c.font = `900 150px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.lineWidth = 20; c.strokeStyle = BM_INK; c.strokeText('K.O.', 0, 0); const gr = c.createLinearGradient(0, -70, 0, 70); gr.addColorStop(0, '#fff6a0'); gr.addColorStop(1, '#ff6a1a'); c.fillStyle = gr; c.fillText('K.O.', 0, 0); c.restore(); }
-  if (st.endT > 0 && st.res === 'time' || (st.endT > 0 && st.clock <= 0)) { c.font = `900 90px ${FONT}`; c.textAlign = 'center'; c.lineWidth = 14; c.strokeStyle = BM_INK; c.strokeText('TEMPS !', 800, 400); c.fillStyle = '#ffd84a'; c.fillText('TEMPS !', 800, 400); }
-  bmHud(c, g, st, T, dt);
-  if (st.tm === null) { bmPick(c, g, st, T); return; }
-  if (st.intro > 0) bmIntro(c, g, st, T);
-  bmControls(c, g, st, T);
+  if (st.slow > 0) { const vg = c.createRadialGradient(VW / 2, VH / 2, 300, VW / 2, VH / 2, VW * 0.6); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.55)'); c.fillStyle = vg; c.fillRect(0, 0, VW, VH); }
+  if (BMC.flash > 0) { c.fillStyle = `rgba(255,255,255,${BMC.flash * 2})`; c.fillRect(0, 0, VW, VH); }
+  if (BMC.koT > 0) { const k = 1.2 - BMC.koT, s = k < 0.12 ? 2.4 - k * 12 : 1 + 0.03 * Math.sin(T * 20); c.save(); c.translate(VW / 2, VH * 0.42); c.rotate(-0.06); c.scale(s, s); c.globalAlpha = Math.min(1, BMC.koT * 3); c.font = `900 150px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.lineWidth = 20; c.strokeStyle = BM_INK; c.strokeText('K.O.', 0, 0); const gr = c.createLinearGradient(0, -70, 0, 70); gr.addColorStop(0, '#fff6a0'); gr.addColorStop(1, '#ff6a1a'); c.fillStyle = gr; c.fillText('K.O.', 0, 0); c.restore(); }
+  if (st.endT > 0 && st.res === 'time' || (st.endT > 0 && st.clock <= 0)) { c.font = `900 90px ${FONT}`; c.textAlign = 'center'; c.lineWidth = 14; c.strokeStyle = BM_INK; c.strokeText('TEMPS !', VW / 2, VH * 0.44); c.fillStyle = '#ffd84a'; c.fillText('TEMPS !', VW / 2, VH * 0.44); }
+  bmHud(c, g, st, T, dt, VW);
+  c.save(); c.translate(oxL, oyL); /* repère 1600×900 calé en bas et au centre de l'écran */
+  if (st.tm === null) { bmPick(c, g, st, T); c.restore(); return; }
+  if (st.intro > 0) { c.save(); c.translate(0, -oyL / 2); bmIntro(c, g, st, T); c.restore(); }
+  bmControls(c, g, st, T, oxL);
+  c.restore();
 }
