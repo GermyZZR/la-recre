@@ -38,6 +38,11 @@ const SPORT_MOTEUR = Object.assign({}, BASTON_MOTEUR, {
       (L.ally || []).forEach((o, k) => F.push(this.mk({ id: 20 + k, seat: -1, team: 0, name: o.name, emo: o.emo, c: o.c || '#4fd18a', d: shade(o.c || '#4fd18a', -0.45), sk: o.sk, bot: 1, mhp: this.MHP, lives: 99, tool: this.TOOL })));
       (L.foes || []).forEach((o, k) => F.push(this.mk({ id: 10 + k, seat: -1, team: 1, name: o.name, emo: o.emo, c: o.c, d: shade(o.c, -0.45), sk: o.sk, bot: 1, mhp: o.mhp || this.MHP, lives: 99, sz: o.sz || 1, boss: o.boss, tool: this.TOOL })));
     }
+    /* à plusieurs : des robots complètent les équipes trop petites (volley à 2, prisonniers à 3…) */
+    if (!st.solo && this.MINTEAM && st.tm === 'team') {
+      const MATES = [['Robo', '🤖', '#9aa6b8'], ['Robotte', '🦾', '#c8a0ff'], ['Bip', '👾', '#7ad1c8']]; let k = 0;
+      for (const t of [0, 1]) while (F.filter((f) => f.team === t).length < this.MINTEAM) { const M = MATES[k % 3]; F.push(this.mk({ id: 30 + k, seat: -1, team: t, name: M[0], emo: M[1], c: M[2], d: shade(M[2], -0.45), sk: 0.55, bot: 1, mhp: this.MHP, lives: 99, tool: this.TOOL })); k++; }
+    }
     this.kickoff(st, -1);
   },
   /* remise en jeu : chacun dans son camp, ballon au centre (ou au service) */
@@ -81,7 +86,7 @@ const SPORT_MOTEUR = Object.assign({}, BASTON_MOTEUR, {
     }
     if (res === null || res < 0) { win(st, [], 'Égalité !', 2.4, false); return; }
     const ws = st.F.filter((f) => f.team === res && f.seat >= 0).map((f) => f.seat);
-    win(st, ws, this.teamName(st, res) + ' gagne' + (ws.length > 1 ? 'nt' : '') + ' ' + Math.max(...st.sc) + ' à ' + Math.min(...st.sc) + ' !', 3);
+    win(st, ws, sbWins(this.teamName(st, res), ws.length) + ' ' + Math.max(...st.sc) + ' à ' + Math.min(...st.sc) + ' !', 3);
   },
   respawn(st, f) {
     const x = this.spawnX ? this.spawnX(st, f, 0) : f.team === 0 ? 300 : 1300;
@@ -238,3 +243,5 @@ function sbHud(c, g, st, T, dt, VW) {
   if (ffa) draw(list(0), 230, false);
   else { draw(list(0), 230, false); draw(list(1), VW - 120, true); }
 }
+
+function sbWins(name, n) { return name + (name.startsWith('Les ') || n > 1 ? ' gagnent' : ' gagne'); }

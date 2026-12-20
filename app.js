@@ -15427,6 +15427,11 @@ const SPORT_MOTEUR = Object.assign({}, BASTON_MOTEUR, {
       (L.ally || []).forEach((o, k) => F.push(this.mk({ id: 20 + k, seat: -1, team: 0, name: o.name, emo: o.emo, c: o.c || '#4fd18a', d: shade(o.c || '#4fd18a', -0.45), sk: o.sk, bot: 1, mhp: this.MHP, lives: 99, tool: this.TOOL })));
       (L.foes || []).forEach((o, k) => F.push(this.mk({ id: 10 + k, seat: -1, team: 1, name: o.name, emo: o.emo, c: o.c, d: shade(o.c, -0.45), sk: o.sk, bot: 1, mhp: o.mhp || this.MHP, lives: 99, sz: o.sz || 1, boss: o.boss, tool: this.TOOL })));
     }
+    /* à plusieurs : des robots complètent les équipes trop petites (volley à 2, prisonniers à 3…) */
+    if (!st.solo && this.MINTEAM && st.tm === 'team') {
+      const MATES = [['Robo', '🤖', '#9aa6b8'], ['Robotte', '🦾', '#c8a0ff'], ['Bip', '👾', '#7ad1c8']]; let k = 0;
+      for (const t of [0, 1]) while (F.filter((f) => f.team === t).length < this.MINTEAM) { const M = MATES[k % 3]; F.push(this.mk({ id: 30 + k, seat: -1, team: t, name: M[0], emo: M[1], c: M[2], d: shade(M[2], -0.45), sk: 0.55, bot: 1, mhp: this.MHP, lives: 99, tool: this.TOOL })); k++; }
+    }
     this.kickoff(st, -1);
   },
   /* remise en jeu : chacun dans son camp, ballon au centre (ou au service) */
@@ -15470,7 +15475,7 @@ const SPORT_MOTEUR = Object.assign({}, BASTON_MOTEUR, {
     }
     if (res === null || res < 0) { win(st, [], 'Égalité !', 2.4, false); return; }
     const ws = st.F.filter((f) => f.team === res && f.seat >= 0).map((f) => f.seat);
-    win(st, ws, this.teamName(st, res) + ' gagne' + (ws.length > 1 ? 'nt' : '') + ' ' + Math.max(...st.sc) + ' à ' + Math.min(...st.sc) + ' !', 3);
+    win(st, ws, sbWins(this.teamName(st, res), ws.length) + ' ' + Math.max(...st.sc) + ' à ' + Math.min(...st.sc) + ' !', 3);
   },
   respawn(st, f) {
     const x = this.spawnX ? this.spawnX(st, f, 0) : f.team === 0 ? 300 : 1300;
@@ -15628,6 +15633,8 @@ function sbHud(c, g, st, T, dt, VW) {
   else { draw(list(0), 230, false); draw(list(1), VW - 120, true); }
 }
 
+function sbWins(name, n) { return name + (name.startsWith('Les ') || n > 1 ? ' gagnent' : ' gagne'); }
+
 'use strict';
 /* =====================================================================
    SPORTS-BASTON : 8 jeux bâtis sur SPORT_MOTEUR (lui-même sur le moteur de baston)
@@ -15647,6 +15654,13 @@ function sbLevel(n, o) {
   for (let i = 0; i < k; i++) { const P = NJ_FOES[(n * 3 + i * 5) % NJ_FOES.length]; F.push({ name: P.n, emo: P.e, c: P.c, sk: clamp(sk - (k > 1 ? 0.07 * i : 0), 0.05, 0.95) }); }
   if (n % 10 === 0) { const B = NJ_BOSS[(n / 10 - 1) % NJ_BOSS.length]; F[0] = { name: B.n, emo: B.e, c: B.c, sk: Math.min(1, sk + 0.1), sz: 1.22, mhp: 160, boss: 1 }; }
   if (ally) A.push({ name: 'Coéquipier', emo: '😎', c: '#4fd18a', sk: Math.max(0.35, sk - 0.1) });
+  if (o.team) { /* jeux d'équipe : toujours des coéquipiers robots, et un adversaire de plus en fin de parcours */
+    F.length = 0; A.length = 0; const nf = o.team + (n >= 21 && n % 2 === 0 ? 1 : 0);
+    for (let i = 0; i < nf; i++) { const P = NJ_FOES[(n * 3 + i * 3) % NJ_FOES.length]; F.push({ name: P.n, emo: P.e, c: P.c, sk: clamp(sk - 0.05 * i, 0.05, 0.95) }); }
+    if (n % 10 === 0) { const B = NJ_BOSS[(n / 10 - 1) % NJ_BOSS.length]; F[0] = { name: B.n, emo: B.e, c: B.c, sk: Math.min(1, sk + 0.1), sz: 1.22, mhp: 160, boss: 1 }; }
+    const MATES = [['Coéquipier', '😎', '#4fd18a'], ['Coéquipière', '🤩', '#ffb43a'], ['Copain', '😄', '#b06bff']];
+    for (let i = 0; i < o.team - 1; i++) A.push({ name: MATES[i][0], emo: MATES[i][1], c: MATES[i][2], sk: clamp(0.35 + sk * 0.5, 0.3, 0.8) });
+  }
   return { foes: F, ally: A, goals: o.goals || 3, time: o.time || 90 };
 }
 const SB_BASE = { cat: 'baston', min: 1, max: 4, humans: [1, 2], target: 1, input: 'raw', rawKeys: true, layout: 'full', orient: 'landscape', board: [1600, 900], fixedView: true, noCorners: true, noCount: true, music: 'baston', fit: true,
@@ -15773,7 +15787,7 @@ sbGame({
   how: 'Chaque camp défend sa moitié. Ballon au sol dans ton camp = point pour l’adversaire. 👊 au sol = manchette (la balle monte), 🦶 au sol = lob par-dessus le filet, en l’air 🦶 ou 👊 = SMASH (si tu es assez haut). Un smash qui touche un joueur le renverse : BAM ! Reste en garde (sans bouger) près du filet pour faire un contre. Attention : le filet est électrique, et tous les 3 points la balle devient une bombe à mèche : là où elle explose, on perd le point. Bonus : balle de feu, balle géante, double balle, filet plus haut. Premier à 11 points. Seul : 30 niveaux.',
   BALL: 'volley', BR: 30, BG: 1250, REST: 0.8, BF: 0.5, GOALS: 11, TIME: 180, BHURT: 1050, ARS: [2, 6, 0, 4, 5], GOLD: 'POINT EN OR !', UNITS: 'premier à',
   PL: [[]],
-  level: (n) => sbLevel(n, { goals: 7, time: 150 }),
+  level: (n) => sbLevel(n, { goals: 7, time: 150, team: 2 }), MINTEAM: 2,
   itemPick: sbPick(['double', 'giant', 'fireb', 'net', 'speed', 'star']),
   bonusApply(st, f, k) { if (k === 'net') { st.netUp = 10; return true; } return sbBonus.call(this, st, f, k); },
   netTop(st) { return VB.NT - (st.netUp > 0 ? 110 : 0); },
@@ -15839,9 +15853,9 @@ sbGame({
 sbGame({
   id: 'prisonniers', name: 'Balle aux prisonniers', icon: '🔴', grad: ['#e8323c', '#3a0a1a'], tag: 'Lance, esquive, attrape… et libère les tiens',
   how: 'Chaque équipe reste dans son camp. Passe sur un ballon pour le prendre : 👊 lancer tendu, 🦶 lancer en cloche. Un adversaire touché par un ballon lancé (avant qu’il ne rebondisse) part en prison, derrière ton camp. Pour attraper un ballon et envoyer le lanceur en prison, mets-toi en garde face à lui (ne bouge pas). Depuis la prison, touche un adversaire pour te libérer ! L’équipe dont tous les joueurs sont en prison perd la manche. 2 manches gagnantes. Seul : 30 niveaux.',
-  BALL: 'dodge', BR: 22, BG: 1700, REST: 0.55, BF: 0.2, HOLD: 1, GRAB: 700, BHURT: 99999, TIME: 90, ARS: [0, 1, 5, 6, 4], target: 2, UNIT: 0,
+  BALL: 'dodge', BR: 22, BG: 1700, REST: 0.55, BF: 0.2, HOLD: 1, GRAB: 700, BHURT: 99999, TIME: 120, ARS: [0, 1, 5, 6, 4], target: 2, UNIT: 0,
   PL: [[]],
-  level: (n) => sbLevel(n, { goals: 1, time: 90, three: 1 }),
+  level: (n) => sbLevel(n, { goals: 1, time: 120, team: 3 }), MINTEAM: 3,
   itemPick: sbPick(['speed', 'star', 'power']),
   jailX(t) { return t === 0 ? [1470, 1570] : [30, 130]; }, /* zone de prison des joueurs de l'équipe t (derrière l'adversaire) */
   clampF(st, f) { if (f.jail) { const [a, b] = this.jailX(f.team); if (f.x < a) { f.x = a; f.vx = Math.max(0, f.vx); } if (f.x > b) { f.x = b; f.vx = Math.min(0, f.vx); } return; } if (f.team === 0) { if (f.x > 790) { f.x = 790; f.vx = Math.min(0, f.vx); } if (f.x < 150) { f.x = 150; f.vx = Math.max(0, f.vx); } } else { if (f.x < 810) { f.x = 810; f.vx = Math.max(0, f.vx); } if (f.x > 1450) { f.x = 1450; f.vx = Math.min(0, f.vx); } } },
@@ -15877,7 +15891,7 @@ sbGame({
   finish(st) {
     if (st.solo) return SPORT_MOTEUR.finish.call(this, st);
     const res = st.res; if (res < 0) { win(st, [], 'Égalité ! Manche à rejouer', 2.4, false); return; }
-    win(st, st.F.filter((f) => f.team === res && f.seat >= 0).map((f) => f.seat), this.teamName(st, res) + ' gagne' + (st.F.filter((f) => f.team === res && f.seat >= 0).length > 1 ? 'nt' : '') + ' la manche !', 2.6);
+    win(st, st.F.filter((f) => f.team === res && f.seat >= 0).map((f) => f.seat), sbWins(this.teamName(st, res), 0) + ' la manche !', 2.6);
   },
   holdAct(st, f, b, btn) {
     const foes = this.foes(st, f).filter((q) => !q.jail && !(q.jailT > 0)); if (!foes.length) return false;
@@ -15997,7 +16011,7 @@ sbGame({
     if (st.solo) return SPORT_MOTEUR.finish.call(this, st);
     if (st.res < 0 || st.res === null) { win(st, [], 'Égalité ! Manche à rejouer', 2.4, false); return; }
     const ws = st.F.filter((f) => f.team === st.res && f.seat >= 0).map((f) => f.seat);
-    win(st, ws, (st.tm === 'ffa' ? pname(st, ws[0]) : this.teamName(st, st.res)) + ' gagne' + (ws.length > 1 ? 'nt' : '') + ' la manche !', 2.6);
+    win(st, ws, sbWins(st.tm === 'ffa' ? pname(st, ws[0]) : this.teamName(st, st.res), ws.length) + ' la manche !', 2.6);
   },
   botPlan(st, f) {
     const R = this.ring(st), foes = this.foes(st, f); if (!foes.length) { f.ix = 0; return; }
