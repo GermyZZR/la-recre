@@ -123,7 +123,8 @@ function njAmb(c, kind, T, dt) {
   }
 }
 /* ---------- décor : appelé par le moteur pour chaque couche ---------- */
-function njDecor(c, st, T, cam, layer) {
+function njDecor(c, st, T, cam, layer, g) {
+  const PLS = (g && g.PL) || NJ_PL;
   const ar = NJ_AR[st.ar || 0].id, P = NJ_PAINT[ar], C = njLayers(ar), th = typeof seaTheme === 'function' ? seaTheme() : null;
   const now = performance.now(), dt = Math.min(0.05, (now - (NJD.lt || now)) / 1000); if (layer === 'back') NJD.lt = now;
   BMC.dust = P.dust;
@@ -153,7 +154,7 @@ function njDecor(c, st, T, cam, layer) {
     c.drawImage(C.g, 0, NJ.GY);
     if (ar === 'volcan' && P.cracks) { c.save(); c.translate(0, NJ.GY); c.strokeStyle = `rgba(255,200,80,${0.15 + 0.25 * Math.sin(T * 2.5)})`; c.lineWidth = 1.5; for (const pts of P.cracks) { c.beginPath(); pts.forEach((p, k) => (k ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.stroke(); } c.restore(); }
     if (th) { if (th.snow) seaSnowCap(c, 800, NJ.GY + 2, 1600, 14); emoji(c, th.deco, 90, NJ.GY - 34, 66, 0); emoji(c, th.deco, 1510, NJ.GY - 34, 66, 0); if (th.k === 'halloween') for (const x of [300, 1240]) emoji(c, '🎃', x, NJ.GY - 22, 44, 0); }
-    for (const [x0, x1, y] of NJ_PL[st.lay]) { P.plat(c, x0, x1, y, T); if (th && th.snow) seaSnowCap(c, (x0 + x1) / 2, y + 1, x1 - x0, 10); }
+    for (const [x0, x1, y] of PLS[st.lay] || []) { P.plat(c, x0, x1, y, T); if (th && th.snow) seaSnowCap(c, (x0 + x1) / 2, y + 1, x1 - x0, 10); }
     return;
   }
   if (layer === 'front') return;

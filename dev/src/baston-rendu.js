@@ -105,6 +105,8 @@ function bmWeapon(c, k, hand, ang, z, T, face) {
     const a = P(-16 * z), b = P(92 * z); bmLimb(c, a, b, 12 * z, BM_INK); bmLimb(c, a, b, 7 * z, '#8a5a2a');
     c.translate(b[0], b[1]); c.rotate(ang); c.fillStyle = BM_INK; rr(c, -18 * z, -34 * z, 36 * z, 68 * z, 8 * z); c.fill(); const gr = c.createLinearGradient(-16 * z, 0, 16 * z, 0); gr.addColorStop(0, '#5a6070'); gr.addColorStop(0.45, '#c8d0dc'); gr.addColorStop(1, '#4a5060'); c.fillStyle = gr; rr(c, -14 * z, -30 * z, 28 * z, 60 * z, 6 * z); c.fill(); c.restore(); return b;
   }
+  if (k === 'crosse') { const a = P(-30 * z), b = P(96 * z); bmLimb(c, a, b, 11 * z, BM_INK); bmLimb(c, a, b, 6.5 * z, '#d8a868'); const e = P(118 * z, 14 * z * face); bmLimb(c, b, e, 14 * z, BM_INK); bmLimb(c, b, e, 9 * z, '#2a2a2a'); c.restore(); return e; }
+  if (k === 'raquette') { const a = P(-6 * z), b = P(26 * z); bmLimb(c, a, b, 11 * z, BM_INK); bmLimb(c, a, b, 7 * z, '#c8955a'); const m = P(56 * z); c.translate(m[0], m[1]); c.rotate(ang); c.fillStyle = BM_INK; c.beginPath(); c.ellipse(0, 0, 36 * z, 30 * z, 0, 0, TAU); c.fill(); c.fillStyle = '#e8323c'; c.beginPath(); c.ellipse(0, 0, 32 * z, 26 * z, 0, 0, TAU); c.fill(); c.fillStyle = 'rgba(255,255,255,.3)'; c.beginPath(); c.ellipse(-8 * z, -8 * z, 12 * z, 8 * z, 0, 0, TAU); c.fill(); c.restore(); return m; }
   if (k === 'shur') { c.translate(hand[0], hand[1]); c.rotate(T * 8); bmStar(c, 15 * z); c.restore(); return hand; }
   if (k === 'bomb') { c.translate(hand[0], hand[1] - 6 * z); bmBomb(c, 15 * z, T); c.restore(); return hand; }
   c.restore(); return hand;
@@ -160,7 +162,7 @@ function bmStick(c, S, col, dk, z, flat, extra, f, T) {
   /* bras avant + poing */
   bmLimb2(c, S.sh, S.elF, S.haF, W + O, BM_INK); bmLimb2(c, S.sh, S.elF, S.haF, W, col);
   for (const [h, cc] of [[S.haF, col]]) { c.fillStyle = BM_INK; c.beginPath(); c.arc(h[0], h[1], 10.5 * z, 0, TAU); c.fill(); c.fillStyle = cc; c.beginPath(); c.arc(h[0], h[1], 7.5 * z, 0, TAU); c.fill(); }
-  if (f && f.w) { const ang = Math.atan2(S.haF[1] - S.elF[1], S.haF[0] - S.elF[0]); S.tip = bmWeapon(c, f.w, S.haF, ang, z, T, f.face); }
+  if (f && (f.w || f.tool)) { const ang = Math.atan2(S.haF[1] - S.elF[1], S.haF[0] - S.elF[0]); S.tip = bmWeapon(c, f.w || f.tool, S.haF, ang, z, T, f.face); }
 }
 function bmFoot(c, kn, ft, z, col) { const a = Math.atan2(ft[1] - kn[1], ft[0] - kn[0]); c.save(); c.translate(ft[0], ft[1]); c.rotate(a - Math.PI / 2); c.fillStyle = BM_INK; c.beginPath(); c.ellipse(0, 2 * z, 10 * z, 13 * z, 0, 0, TAU); c.fill(); c.fillStyle = col; c.beginPath(); c.ellipse(0, 2 * z, 7 * z, 10 * z, 0, 0, TAU); c.fill(); c.restore(); }
 /* rubans du bandeau : petite simulation à points (fluide) */
@@ -206,6 +208,9 @@ function bmEvent(g, st, e) {
   else if (e.k === 'rsp') bmP({ k: 'beam', x: e.x, y: 0, life: 0.7, s: 90 });
   else if (e.k === 'brk') { for (let i = 0; i < 10; i++) { const a = R(0, TAU), v = R(200, 500); bmP({ k: 'shard', x: e.x, y: e.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 150, g: 1600, life: 0.7, rot: R(0, 6), c: e.w === 'baton' ? '#a8692e' : '#c8d0dc', s: R(5, 10) }); } bmP({ k: 'word', x: e.x, y: e.y - 70, vy: -60, life: 0.9, txt: 'Cassé !', c: '#fff', s: 0.75 }); }
   else if (e.k === 'imm') { for (let i = 0; i < 8; i++) { const a = R(0, TAU); bmP({ k: 'glit', x: e.x, y: e.y, vx: Math.cos(a) * 300, vy: Math.sin(a) * 300, life: 0.4, c: '#ffd84a', s: 6 }); } }
+  else if (e.k === 'goal') { BMC.goal = { txt: e.txt, col: e.col, t: 0 }; BMC.flash = 0.18; for (let i = 0; i < 40; i++) { const a = R(-Math.PI, 0), v = R(400, 1100); bmP({ k: 'glit', x: e.x, y: e.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: 900, life: R(0.8, 1.4), c: pick([e.col, '#ffffff', '#ffd84a']), s: R(5, 10) }); } }
+  else if (e.k === 'bhit') { const n = e.p ? 10 : 5; for (let i = 0; i < n; i++) { const a = R(0, TAU), v = R(200, 600); bmP({ k: 'sp', x: e.x, y: e.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.18, c: e.p ? '#ffb43a' : '#ffffff', s: 3 }); } bmP({ k: 'ring', x: e.x, y: e.y, life: 0.2, s: e.p ? 40 : 24, c: e.p ? '#ffb43a' : '#ffffff' }); if (e.p) bmP({ k: 'word', x: e.x, y: e.y - 60, vy: -60, life: 0.7, txt: e.txt || pick(BM_WORDS), c: '#ffb43a', rot: R(-0.2, 0.2) }); }
+  else if (e.k === 'txt') { bmP({ k: 'word', x: e.x, y: e.y, vy: -50, life: 1.1, txt: e.txt, c: e.col || '#fff', s: e.s || 1, rot: 0 }); }
   else if (e.k === 'clk') { for (let i = 0; i < 5; i++) { const a = R(0, TAU); bmP({ k: 'sp', x: e.x, y: e.y, vx: Math.cos(a) * 300, vy: Math.sin(a) * 300, life: 0.12, c: '#ffffff', s: 2 }); } }
 }
 function bmPickTxt(g, e) { return e.k === 'pick' ? ((g.WPN[e.w] || {}).n || '') + ' !' : (g.BON[e.b] || {}).n || ''; }
@@ -247,7 +252,7 @@ function bmProj(c, p, T) {
 function bmCam(g, st, dt, VW, VH) {
   const al = st.F.filter((f) => !f.out && f.s !== 'ko'), C = BMC.cam, z0 = Math.max(VW / 1600, VH / 1010);
   let tx = 800, ty = 450, tz = z0;
-  if (al.length) { const xs = al.map((f) => f.x), ys = al.map((f) => f.y), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  if (al.length) { const xs = al.map((f) => f.x).concat((st.B || []).map((b) => b.x)), ys = al.map((f) => f.y).concat((st.B || []).map((b) => Math.max(b.y, 250))), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
     tz = z0 * clamp(Math.min(1560 / (x1 - x0 + 520), 860 / (y1 - y0 + 460)), 1.04, 1.2); if (st.slow > 0) tz *= 1.07;
     tx = clamp((x0 + x1) / 2, VW / 2 / tz, 1600 - VW / 2 / tz); ty = clamp((y0 + y1) / 2 - 175, VH / 2 / tz, 1012 - VH / 2 / tz); } /* le sol reste visible en bas, sans écraser l'action */
   const a = 1 - Math.exp(-dt * 3.5); C.x += (tx - C.x) * a; C.y += (ty - C.y) * a; C.z += (tz - C.z) * a; C.VW = VW; C.VH = VH;
@@ -344,6 +349,7 @@ function bmDraw(c, st, g) {
   g.decor(c, st, T, cam, 'back');
   c.save(); c.translate(VW / 2 + ox, VH / 2 + oy); c.scale(cam.z, cam.z); c.translate(-cam.x, -cam.y);
   g.decor(c, st, T, cam, 'world');
+  if (g.drawWorld) g.drawWorld(c, st, T);
   for (const it of st.it || []) bmItem(c, g, it, T);
   if (g.trapDraw) for (const tr of st.tr || []) g.trapDraw(c, st, tr, T, 'warn');
   /* combattants : animation côté écran */
@@ -370,6 +376,7 @@ function bmDraw(c, st, g) {
     if (f.seat >= 0 && A.S && !f.out && f.s !== 'ko') { const hy = A.S.head[1] - 40 * (f.sz || 1); c.fillStyle = f.c; c.beginPath(); c.moveTo(f.x - 11, hy - 14); c.lineTo(f.x + 11, hy - 14); c.lineTo(f.x, hy); c.closePath(); c.fill(); c.strokeStyle = BM_INK; c.lineWidth = 3; c.stroke(); }
   }
   for (const p of st.pj || []) bmProj(c, p, T);
+  if (g.drawFront) g.drawFront(c, st, T);
   if (g.trapDraw) for (const tr of st.tr || []) g.trapDraw(c, st, tr, T, 'obj');
   bmFxDraw(c);
   g.decor(c, st, T, cam, 'front');
@@ -380,7 +387,8 @@ function bmDraw(c, st, g) {
   if (BMC.flash > 0) { c.fillStyle = `rgba(255,255,255,${BMC.flash * 2})`; c.fillRect(0, 0, VW, VH); }
   if (BMC.koT > 0) { const k = 1.2 - BMC.koT, s = k < 0.12 ? 2.4 - k * 12 : 1 + 0.03 * Math.sin(T * 20); c.save(); c.translate(VW / 2, VH * 0.42); c.rotate(-0.06); c.scale(s, s); c.globalAlpha = Math.min(1, BMC.koT * 3); c.font = `900 150px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.lineWidth = 20; c.strokeStyle = BM_INK; c.strokeText('K.O.', 0, 0); const gr = c.createLinearGradient(0, -70, 0, 70); gr.addColorStop(0, '#fff6a0'); gr.addColorStop(1, '#ff6a1a'); c.fillStyle = gr; c.fillText('K.O.', 0, 0); c.restore(); }
   if (st.endT > 0 && st.res === 'time' || (st.endT > 0 && st.clock <= 0)) { c.font = `900 90px ${FONT}`; c.textAlign = 'center'; c.lineWidth = 14; c.strokeStyle = BM_INK; c.strokeText('TEMPS !', VW / 2, VH * 0.44); c.fillStyle = '#ffd84a'; c.fillText('TEMPS !', VW / 2, VH * 0.44); }
-  bmHud(c, g, st, T, dt, VW);
+  if (g.hud) g.hud(c, st, T, dt, VW); else bmHud(c, g, st, T, dt, VW);
+  if (BMC.goal) { const G = BMC.goal; G.t += dt; if (G.t > 1.6) BMC.goal = null; else { const k = G.t, sc = k < 0.15 ? 0.4 + k * 5 : 1 + 0.04 * Math.sin(T * 14); c.save(); c.translate(VW / 2, VH * 0.4); c.rotate(-0.05); c.scale(sc, sc); c.globalAlpha = Math.min(1, (1.6 - k) * 3); c.font = `900 130px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.lineWidth = 18; c.strokeStyle = BM_INK; c.strokeText(G.txt, 0, 0); c.fillStyle = G.col; c.fillText(G.txt, 0, 0); c.restore(); } }
   c.save(); c.translate(oxL, oyL); /* repère 1600×900 calé en bas et au centre de l'écran */
   if (st.tm === null) { bmPick(c, g, st, T); c.restore(); return; }
   if (st.intro > 0) { c.save(); c.translate(0, -oyL / 2); bmIntro(c, g, st, T); c.restore(); }

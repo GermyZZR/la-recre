@@ -95,6 +95,7 @@ const BASTON_MOTEUR = {
     this.readIn(st, raw);
     if (st.tm === null) { st.pkT = (st.pkT || 0) + dt; if (st.players.every((p) => p.bot) ? st.pkT > 1.5 : st.pkT > 14) this.pickSet(st, st.players.every((p) => p.bot) && Math.random() < 0.5 ? 'team' : 'ffa'); return; }
     if (st.intro > 0) { st.intro -= dt; for (const f of st.F) { f.t += dt; f.bq = []; f.jq = 0; } return; }
+    if (st.pause > 0) { st.pause -= dt; for (const f of st.F) { f.t += dt; f.bq = []; f.jq = 0; } if (st.pause <= 0) { st.pause = 0; if (this.afterPause) this.afterPause(st); } return; } /* célébration d'un but, d'un point… */
     let sdt = dt; if (st.slow > 0) { st.slow -= dt; sdt = dt * 0.32; }
     st.shk = Math.max(0, st.shk - dt * 2.6);
     if (!st.endT) st.clock = Math.max(0, st.clock - dt);
@@ -103,6 +104,7 @@ const BASTON_MOTEUR = {
     this.push(st);
     this.hits(st);
     this.proj(st, sdt); this.items(st, sdt); this.traps(st, sdt);
+    if (this.sportStep) this.sportStep(st, sdt);
     this.endCheck(st, dt);
     this.compact(st);
   },
@@ -111,6 +113,7 @@ const BASTON_MOTEUR = {
     const R1 = (v) => Math.round(v * 10) / 10, R3 = (v) => Math.round(v * 1000) / 1000;
     for (const f of st.F) { f.x = R1(f.x); f.y = R1(f.y); f.vx = R1(f.vx); f.vy = R1(f.vy); f.hp = R1(f.hp); f.t = R3(f.t); f.rot = R3(f.rot); f.ix = R3(f.ix); f.iy = R3(f.iy); if (f.atk) f.atk.t = R3(f.atk.t); f.j2 = R3(Math.min(f.j2, 9)); for (const k in f.bf) f.bf[k] = R3(f.bf[k]); f.inv = R3(f.inv); f.cntT = R3(f.cntT); }
     for (const p of st.pj) { p.x = R1(p.x); p.y = R1(p.y); p.r = R3(p.r); }
+    for (const b of st.B || []) { b.x = R1(b.x); b.y = R1(b.y); b.vx = R1(b.vx); b.vy = R1(b.vy); b.r2 = R3(b.r2 || 0); }
     st.clock = R3(st.clock); st.shk = R3(st.shk);
   },
   /* ---------------- un combattant ---------------- */
@@ -118,7 +121,7 @@ const BASTON_MOTEUR = {
     if (f.out) return;
     f.pP = Math.max(0, f.pP - dt); f.pK = Math.max(0, f.pK - dt);
     if (f.hs > 0) { f.hs -= dt; return; }
-    f.t += dt; f.j2 += dt; f.inv = Math.max(0, f.inv - dt); f.bf.s = Math.max(0, f.bf.s - dt); f.bf.p = Math.max(0, f.bf.p - dt); f.bf.i = Math.max(0, f.bf.i - dt);
+    f.t += dt; f.j2 += dt; f.inv = Math.max(0, f.inv - dt); f.bf.s = Math.max(0, f.bf.s - dt); f.bf.p = Math.max(0, f.bf.p - dt); f.bf.i = Math.max(0, f.bf.i - dt); for (const k in f.bf) if (k !== 's' && k !== 'p' && k !== 'i') f.bf[k] = Math.max(0, f.bf[k] - dt);
     f.cntT -= dt; if (f.cntT <= 0) f.cnt = 0; f.jq -= dt; if (f.s !== 'atk') { f.cht -= dt; if (f.cht <= 0) f.ch = ''; } f.dd -= dt;
     for (const b of f.bq) b[1] += dt; f.bq = f.bq.filter((b) => b[1] < 0.24);
     const S = f.s;
@@ -139,9 +142,9 @@ const BASTON_MOTEUR = {
     if (crouch && f.pl >= 0) { f.hd += dt; if (f.hd > 0.26) { f.dd = 0.3; f.gnd = 0; f.pl = -1; f.hd = 0; f.y += 4; } } else f.hd = 0;
     const spd = (Math.abs(f.ix) > 0.82 ? this.K.RUN : this.K.WALK) * (f.bf.s > 0 ? 1.4 : 1) * (f.boss ? 0.92 : 1);
     let tv = crouch ? 0 : f.ix * spd; if (f.gnd && f.ix * f.face < -0.2) tv *= 0.72; /* reculer = plus lent */
-    f.vx += (tv - f.vx) * Math.min(1, dt * (f.gnd ? 16 : 6));
+    f.vx += (tv - f.vx) * Math.min(1, dt * (f.gnd ? this.ICE || 16 : 6));
     if (f.jq > 0) {
-      if (f.gnd) { f.vy = -this.K.JV * (f.boss ? 0.95 : 1); f.gnd = 0; f.pl = -1; f.jumps = 1; f.jq = 0; f.aa = 0; this.ev(st, 'jump', { x: f.x, y: f.y }); fx('njjump'); }
+      if (f.gnd) { f.vy = -this.K.JV * (f.boss ? 0.95 : 1) * (f.bf.j > 0 ? 1.35 : 1); f.gnd = 0; f.pl = -1; f.jumps = 1; f.jq = 0; f.aa = 0; this.ev(st, 'jump', { x: f.x, y: f.y }); fx('njjump'); }
       else if (f.jumps < 2) { f.vy = -this.K.JV2; f.jumps = 2; f.j2 = 0; f.jq = 0; this.ev(st, 'jump2', { x: f.x, y: f.y - 40 }); fx('njjump'); }
     }
     /* attaque demandée ? */
@@ -154,15 +157,21 @@ const BASTON_MOTEUR = {
     const py = f.y, dive = f.s === 'atk' && f.atk && this.ATK[f.atk.n].dive;
     if (!f.gnd || dive) { f.vy += this.K.G * (f.vy > 0 ? 1.22 : 1) * dt; f.vy = Math.min(f.vy, dive ? 1300 : 1800); }
     f.x += f.vx * dt; f.y += f.vy * dt;
-    if (f.x < this.K.X0) { f.x = this.K.X0; f.vx = loose ? -f.vx * 0.55 : 0; if (loose) f.spin = -f.spin; }
-    if (f.x > this.K.X1) { f.x = this.K.X1; f.vx = loose ? -f.vx * 0.55 : 0; if (loose) f.spin = -f.spin; }
+    if (!this.NOWALL) {
+      if (f.x < this.K.X0) { f.x = this.K.X0; f.vx = loose ? -f.vx * 0.55 : 0; if (loose) f.spin = -f.spin; }
+      if (f.x > this.K.X1) { f.x = this.K.X1; f.vx = loose ? -f.vx * 0.55 : 0; if (loose) f.spin = -f.spin; }
+    }
+    if (this.clampF) this.clampF(st, f);
+    const GY = this.floorAt ? this.floorAt(st, f.x) : this.K.GY; /* null : pas de sol ici (on tombe) */
+    if (GY === null && f.y > 1500 && this.fellOut) { this.fellOut(st, f); return; }
     if (f.gnd) { /* toujours soutenu ? */
       if (f.pl >= 0) { const P = this.PL[st.lay][f.pl]; if (!P || f.x < P[0] - 14 || f.x > P[1] + 14) { f.gnd = 0; f.pl = -1; f.jumps = Math.max(f.jumps, 1); } else f.y = P[2]; }
-      else f.y = this.K.GY;
+      else if (GY === null) { f.gnd = 0; f.jumps = Math.max(f.jumps, 1); }
+      else f.y = GY;
       if (f.gnd) f.vy = 0; return;
     }
     let land = -1, ly = 0;
-    if (f.y >= this.K.GY) { land = 9; ly = this.K.GY; }
+    if (GY !== null && f.y >= GY && py <= GY + 30) { land = 9; ly = GY; }
     else if (f.vy >= 0 && !(f.dd > 0)) this.PL[st.lay].forEach((P, i) => { if (py <= P[2] + 1 && f.y >= P[2] && f.x > P[0] - 12 && f.x < P[1] + 12) { land = i; ly = P[2]; } });
     if (land >= 0) {
       f.vy0 = f.vy; f.y = ly; f.vy = 0; f.gnd = 1; f.pl = land === 9 ? -1 : land; f.jumps = 0; f.aa = 0;
@@ -187,6 +196,7 @@ const BASTON_MOTEUR = {
   },
   /* ----- choix du coup ----- */
   startAtk(st, f, b) {
+    if (this.preAtk && this.preAtk(st, f, b)) return; /* le jeu peut détourner un appui (tir, passe…) */
     let n;
     if (!f.gnd) {
       if (f.aa >= 2) return; f.aa++;
@@ -232,13 +242,14 @@ const BASTON_MOTEUR = {
     for (const a of st.F) {
       if (a.out || a.s !== 'atk' || !a.atk || a.hs > 0) continue; const A = this.ATK[a.atk.n]; if (!A.box) continue;
       const t = a.atk.t, act = t >= A.s && (A.dive ? !a.gnd : t < A.s + A.a); if (!act) continue;
-      const sz = a.sz || 1, xa = a.x + a.face * A.box[0] * sz, xb = a.x + a.face * A.box[1] * sz, X0 = Math.min(xa, xb), X1 = Math.max(xa, xb), Y0 = a.y + A.box[2] * sz, Y1 = a.y + A.box[3] * sz;
+      const sz = (a.sz || 1) * (this.REACH || 1), xa = a.x + a.face * A.box[0] * sz, xb = a.x + a.face * A.box[1] * sz, X0 = Math.min(xa, xb), X1 = Math.max(xa, xb), Y0 = a.y + A.box[2] * sz, Y1 = a.y + A.box[3] * sz;
       for (const d of st.F) {
         if (d === a || d.out || d.s === 'ko' || d.inv > 0 || d.team === a.team || a.atk.hit[d.id]) continue;
         const B = this.box(d); if (X1 < B[0] || X0 > B[1] || Y1 < B[2] || Y0 > B[3]) continue;
         a.atk.hit[d.id] = 1; this.hit(st, a, d, A, (Math.max(X0, B[0]) + Math.min(X1, B[1])) / 2, (Math.max(Y0, B[2]) + Math.min(Y1, B[3])) / 2, a.face);
         if (A.w && a.w && a.w !== 'shur' && a.w !== 'bomb' && !a.atk.used) { a.atk.used = 1; if (--a.wu <= 0) { this.ev(st, 'brk', { x: (X0 + X1) / 2, y: (Y0 + Y1) / 2, w: a.w }); a.w = null; fx('njgb'); } }
       }
+      if (this.ballHit) this.ballHit(st, a, A, X0, X1, Y0, Y1);
     }
   },
   hit(st, a, d, A, hx, hy, dir, nb) {
@@ -257,8 +268,10 @@ const BASTON_MOTEUR = {
     this.ev(st, 'hit', { x: Math.round(hx), y: Math.round(hy), d: Math.round(dmg), p: A.fin ? 2 : A.down ? 1 : 0, id: d.id, c: a ? a.cnt : 0, a: a ? a.id : -1 }); fx(A.sfx || 'njh');
     if (d.hp <= 0) { this.ko(st, d, dir, a); return; }
     d.face = -dir;
-    if (A.down || !d.gnd) { d.s = 'air'; d.t = 0; d.gnd = 0; d.pl = -1; d.vx = dir * A.kb[0]; d.vy = A.kb[1] || -300; d.spin = dir * (A.fin ? 12 : 7); d.rot = 0; }
-    else { d.s = 'hurt'; d.t = 0; d.stun = A.hs || 0.26; d.vx = dir * A.kb[0]; }
+    const km = this.kbMul ? this.kbMul(st, d, dmg) : 1;
+    if (A.down || !d.gnd) { d.s = 'air'; d.t = 0; d.gnd = 0; d.pl = -1; d.vx = dir * A.kb[0] * km; d.vy = (A.kb[1] || -300) * Math.min(km, 1.8); d.spin = dir * (A.fin ? 12 : 7); d.rot = 0; }
+    else { d.s = 'hurt'; d.t = 0; d.stun = A.hs || 0.26; d.vx = dir * A.kb[0] * km; }
+    if (this.onHit) this.onHit(st, a, d, A);
   },
   ko(st, d, dir, a, trap) {
     d.lives--; d.s = 'ko'; d.t = 0; d.gnd = 0; d.pl = -1; d.vx = dir * 980; d.vy = -860; d.spin = dir * 14; d.rot = 0; d.hp = 0; d.atk = null; d.hs = 0; d.ko++;
@@ -293,8 +306,9 @@ const BASTON_MOTEUR = {
   items(st, dt) {
     st.nIt -= dt;
     if (st.nIt <= 0 && st.it.length < 3 && !st.endT) {
-      st.nIt = rnd(6, 10); const wpn = Math.random() < 0.55, r = Math.random();
-      const k = wpn ? pick(['baton', 'katana', 'hammer', 'shur', 'bomb', 'katana', 'baton']) : r < 0.36 ? 'potion' : r < 0.56 ? 'star' : r < 0.74 ? 'speed' : r < 0.9 ? 'power' : 'life';
+      st.nIt = rnd(6, 10); let wpn = Math.random() < 0.55; const r = Math.random();
+      let k = wpn ? pick(['baton', 'katana', 'hammer', 'shur', 'bomb', 'katana', 'baton']) : r < 0.36 ? 'potion' : r < 0.56 ? 'star' : r < 0.74 ? 'speed' : r < 0.9 ? 'power' : 'life';
+      if (this.itemPick) { const o = this.itemPick(st); if (!o) return; k = o.k; wpn = o.w ? 1 : 0; } /* chaque jeu choisit ses objets */
       st.it.push({ k, w: wpn ? 1 : 0, x: rnd(140, 1460), y: -50, vy: 210, land: 0, t: 0 });
     }
     for (const it of st.it) {
@@ -306,7 +320,8 @@ const BASTON_MOTEUR = {
         it.dead = 1;
         if (it.w) { f.w = it.k; f.wu = this.WPN[it.k].u; this.ev(st, 'pick', { x: it.x, y: it.y, w: it.k, id: f.id }); fx('njpick'); }
         else {
-          if (it.k === 'life') f.lives = Math.min(5, f.lives + 1); else if (it.k === 'potion') f.hp = Math.min(f.mhp, f.hp + 40); else if (it.k === 'star') f.bf.i = 5; else if (it.k === 'speed') f.bf.s = 6; else f.bf.p = 6;
+          if (this.bonusApply && this.bonusApply(st, f, it.k)) { /* bonus propre au jeu */ }
+          else if (it.k === 'life') f.lives = Math.min(5, f.lives + 1); else if (it.k === 'potion') f.hp = Math.min(f.mhp, f.hp + 40); else if (it.k === 'star') f.bf.i = 5; else if (it.k === 'speed') f.bf.s = 6; else f.bf.p = 6;
           this.ev(st, 'bon', { x: it.x, y: it.y, b: it.k, id: f.id }); fx('njbon');
         }
         break;
