@@ -213,42 +213,57 @@ sbGame({
 });
 
 /* =================================== BALLE AUX PRISONNIERS =================================== */
+SB_ATK.catch = { s: 0, a: 0.4, r: 0.12 }; SB_ATK.dodge = { s: 0, a: 0.32, r: 0.12 };
+SB_POSE.catch = [{ fa1: 1.45, fa2: 0.5, ba1: 1.35, ba2: 0.6, lean: -0.05, fl1: 0.5, fl2: 0.7, bl1: -0.4, bl2: 0.6 }, { fa1: 1.45, fa2: 0.5, ba1: 1.35, ba2: 0.6, lean: -0.05, fl1: 0.5, fl2: 0.7, bl1: -0.4, bl2: 0.6 }];
+SB_POSE.dodge = [Object.assign({}, BM_CROUCH, { lean: 0.9 }), Object.assign({}, BM_CROUCH, { lean: 1.1, fl1: 1.6, fl2: 2.5 })];
 sbGame({
   id: 'prisonniers', name: 'Balle aux prisonniers', icon: '🔴', grad: ['#e8323c', '#3a0a1a'], tag: 'Lance, esquive, attrape… et libère les tiens',
-  how: 'Chaque équipe reste dans son camp. Passe sur un ballon pour le prendre : 👊 lancer tendu, 🦶 lancer en cloche. Un adversaire touché par un ballon lancé (avant qu’il ne rebondisse) part en prison, derrière ton camp. Pour attraper un ballon et envoyer le lanceur en prison, mets-toi en garde face à lui (ne bouge pas). Depuis la prison, touche un adversaire pour te libérer ! L’équipe dont tous les joueurs sont en prison perd la manche. 2 manches gagnantes. Seul : 30 niveaux.',
-  BALL: 'dodge', BR: 22, BG: 1700, REST: 0.55, BF: 0.2, HOLD: 1, GRAB: 700, BHURT: 99999, TIME: 120, ARS: [0, 1, 5, 6, 4], target: 2, UNIT: 0,
+  how: 'Chaque équipe reste dans son camp. Passe sur un ballon pour le prendre, puis 👊 = lancer tendu (vers l’adversaire que tu regardes), 🦶 = lancer en cloche. Un joueur touché par un ballon lancé (avant qu’il ne touche le sol ou un mur) part en prison, derrière le camp adverse. Sans ballon : 👊 = ATTRAPER (tends les bras juste quand le ballon arrive : tu ne vas pas en prison et tu gardes le ballon), 🦶 = roulade d’esquive. Tu peux aussi sauter ou t’accroupir pour éviter. En prison, ramasse les ballons qui sortent derrière l’adversaire : touche quelqu’un et tu es libéré ! L’équipe dont tous les joueurs sont en prison perd la manche. 2 manches gagnantes. Seul : 30 niveaux avec tes coéquipiers.',
+  BALL: 'dodge', BR: 22, BG: 1700, REST: 0.55, BF: 0.2, HOLD: 1, GRAB: 700, BHURT: 99999, TIME: 120, STEAL: 'Lâché !', ARS: [0, 1, 5, 6, 4], target: 2, UNIT: 0, MINTEAM: 3,
   PL: [[]],
-  level: (n) => sbLevel(n, { goals: 1, time: 120, team: 3 }), MINTEAM: 3,
-  itemPick: sbPick(['speed', 'star', 'power']),
-  jailX(t) { return t === 0 ? [1470, 1570] : [30, 130]; }, /* zone de prison des joueurs de l'équipe t (derrière l'adversaire) */
-  clampF(st, f) { if (f.jail) { const [a, b] = this.jailX(f.team); if (f.x < a) { f.x = a; f.vx = Math.max(0, f.vx); } if (f.x > b) { f.x = b; f.vx = Math.min(0, f.vx); } return; } if (f.team === 0) { if (f.x > 790) { f.x = 790; f.vx = Math.min(0, f.vx); } if (f.x < 150) { f.x = 150; f.vx = Math.max(0, f.vx); } } else { if (f.x < 810) { f.x = 810; f.vx = Math.max(0, f.vx); } if (f.x > 1450) { f.x = 1450; f.vx = Math.min(0, f.vx); } } },
-  spawnX(st, f, k) { return f.jail ? (f.team === 0 ? 1520 : 80) : f.team === 0 ? 560 - k * 150 : 1040 + k * 150; },
+  level: (n) => sbLevel(n, { goals: 1, time: 120, team: 3 }),
+  itemPick: sbPick(['speed', 'star']),
+  jailX(t) { return t === 0 ? [1470, 1570] : [30, 130]; }, /* prison des joueurs de l'équipe t (derrière l'adversaire) */
+  clampF(st, f) { if (f.jail) { const [a, b] = this.jailX(f.team); if (f.x < a) { f.x = a; f.vx = Math.max(0, f.vx); } if (f.x > b) { f.x = b; f.vx = Math.min(0, f.vx); } return; } if (f.team === 0) { if (f.x > 770) { f.x = 770; f.vx = Math.min(0, f.vx); } if (f.x < 160) { f.x = 160; f.vx = Math.max(0, f.vx); } } else { if (f.x < 830) { f.x = 830; f.vx = Math.max(0, f.vx); } if (f.x > 1440) { f.x = 1440; f.vx = Math.min(0, f.vx); } } },
+  spawnX(st, f, k) { return f.jail ? (f.team === 0 ? 1520 : 80) : f.team === 0 ? 600 - k * 150 : 1000 + k * 150; },
   onPlace(st, f) { if (st.newRound) f.jail = 0; },
-  kickoff(st, side) { st.newRound = 1; this.place(st); st.newRound = 0; st.B = [this.newBall(800, 200), this.newBall(560, 200), this.newBall(1040, 200)]; },
-  canGrab(st, f, b) { return !b.live || b.live === f.team + 1 ? true : false; },
+  kickoff(st, side) { st.newRound = 1; this.place(st); st.newRound = 0; st.B = [this.newBall(800, 200), this.newBall(480, 200), this.newBall(1120, 200)]; },
+  canGrab(st, f, b) { return !b.live || b.live === f.team + 1; },
   onFloor(st, b) { b.live = 0; },
-  ballWalls(st, b) { if (b.x - b.r < 0) { b.x = b.r; b.vx = Math.abs(b.vx) * 0.5; b.live = 0; } if (b.x + b.r > 1600) { b.x = 1600 - b.r; b.vx = -Math.abs(b.vx) * 0.5; b.live = 0; } if (b.y < 120 && b.vy < 0) { b.vy = Math.abs(b.vy) * 0.5; } },
-  ballBody(st, b, f, a) { return true; },
+  ballWalls(st, b) { if (b.x - b.r < 0) { b.x = b.r; b.vx = Math.abs(b.vx) * 0.4; b.live = 0; } if (b.x + b.r > 1600) { b.x = 1600 - b.r; b.vx = -Math.abs(b.vx) * 0.4; b.live = 0; } if (b.y < 120 && b.vy < 0) { b.vy = Math.abs(b.vy) * 0.5; } },
+  ballBody() { return true; },
+  /* pas de coups au corps : 👊 = attraper, 🦶 = roulade */
+  preAtk(st, f, btn) {
+    const b = this.held(st, f); if (b) return this.holdAct(st, f, b, btn);
+    if (!f.gnd) return true;
+    if (btn === 'P') { f.s = 'atk'; f.t = 0; f.atk = { n: 'catch', t: 0, hit: {} }; f.catchT = 0.4; f.vx *= 0.2; }
+    else { f.s = 'atk'; f.t = 0; f.atk = { n: 'dodge', t: 0, hit: {} }; f.vx = (f.ix ? Math.sign(f.ix) : -f.face) * 620; f.inv = Math.max(f.inv, 0.32); fx('njwh'); }
+    return true;
+  },
   rules(st, dt) {
+    for (const f of st.F) if (f.catchT > 0) f.catchT -= dt;
     /* ballon lancé qui touche un adversaire */
     for (const b of st.B) {
       if (!b.live || b.h >= 0) continue; const T = b.live - 1;
       for (const f of st.F) {
-        if (f.team === T || f.out || f.jail || f.inv > 0) continue; const B = this.box(f);
+        if (f.team === T || f.out || f.jail || f.jailT > 0) continue; const B = this.box(f);
         if (b.x + b.r < B[0] || b.x - b.r > B[1] || b.y + b.r < B[2] || b.y - b.r > B[3]) continue;
         const a = st.F.find((q) => q.id === b.last), dir = Math.sign(b.vx) || 1;
-        if (SB_BLOCK(f, dir)) { /* attrapé ! le lanceur va en prison */ b.live = 0; b.h = f.id; b.lt = f.team; b.last = f.id; this.ev(st, 'txt', { x: Math.round(f.x), y: Math.round(f.y - 210), txt: 'ATTRAPÉ !', col: '#7dff6a' }); fx('njpick'); if (a && !a.jail) this.toJail(st, a); }
-        else { b.live = 0; b.vx = -b.vx * 0.3; b.vy = -300; this.hit(st, a, f, { dmg: 8, kb: [320, -300], down: 1, sfx: 'njh' }, b.x, b.y, dir, 1); this.toJail(st, f, 0.9); if (a && a.jail) { a.jail = 0; a.x = a.team === 0 ? 400 : 1200; a.inv = 1; this.ev(st, 'txt', { x: Math.round(a.x), y: Math.round(a.y - 200), txt: 'LIBÉRÉ !', col: '#7dff6a' }); fx('njbon'); } }
+        if (f.catchT > 0 && f.face === -dir && !this.held(st, f)) { /* attrapé ! */ b.live = 0; b.h = f.id; b.lt = f.team; b.last = f.id; f.catchT = 0; this.ev(st, 'txt', { x: Math.round(f.x), y: Math.round(f.y - 210), txt: 'ATTRAPÉ !', col: '#7dff6a' }); fx('njpick'); }
+        else if (f.inv > 0) continue; /* roulade : le ballon passe */
+        else { b.live = 0; b.vx = -b.vx * 0.3; b.vy = -300; this.hit(st, a, f, { dmg: 8, kb: [300, -300], down: 1, sfx: 'njh' }, b.x, b.y, dir, 1); this.toJail(st, f, 0.9); if (a && a.jail) { a.jail = 0; a.x = a.team === 0 ? 400 : 1200; a.y = -60; a.gnd = 0; a.s = 'fall'; a.inv = 1; this.ev(st, 'txt', { x: Math.round(a.x), y: 300, txt: 'LIBÉRÉ !', col: '#7dff6a' }); fx('njbon'); } }
         break;
       }
     }
     for (const f of st.F) if (f.jailT > 0) { f.jailT -= dt; if (f.jailT <= 0) { f.jail = 1; this.dropBall(st, f); f.x = f.team === 0 ? 1520 : 80; f.y = -60; f.gnd = 0; f.s = 'fall'; f.inv = 0.6; } }
+    /* un ballon qui reste longtemps immobile hors de portée revient au milieu */
+    for (const b of st.B) { if (b.h >= 0 || Math.hypot(b.vx, b.vy) > 40) { b.idle = 0; continue; } b.idle = (b.idle || 0) + dt; const reach = st.F.some((f) => !f.out && (f.jail ? (f.team === 0 ? b.x > 1440 : b.x < 160) : f.team === 0 ? b.x < 790 : b.x > 810)); if (b.idle > (reach ? 12 : 2)) { b.x = 800; b.y = 160; b.vx = rnd(-200, 200); b.vy = 0; b.idle = 0; b.live = 0; } }
     st.sc = [st.F.filter((f) => f.team === 0 && !f.jail && !(f.jailT > 0)).length, st.F.filter((f) => f.team === 1 && !f.jail && !(f.jailT > 0)).length];
   },
   toJail(st, f, delay) { if (f.jail || f.jailT > 0) return; f.jailT = delay || 0.05; this.ev(st, 'txt', { x: Math.round(f.x), y: Math.round(f.y - 180), txt: 'EN PRISON !', col: '#ff5d73' }); fx('njko'); st.shk = 0.6; },
   endRule(st) {
     if (st.sc[0] === 0 || st.sc[1] === 0) { st.res = st.sc[0] === 0 ? 1 : 0; st.endT = 1.8; this.ev(st, 'goal', { txt: 'VICTOIRE !', col: this.TEAM[st.res].c, x: 800, y: 400 }); return true; }
-    if (st.clock <= 0) { st.res = st.sc[0] === st.sc[1] ? -1 : st.sc[0] > st.sc[1] ? 0 : 1; st.endT = 1.6; return true; }
+    if (st.clock <= 0) { st.res = st.sc[0] === st.sc[1] ? -1 : st.sc[0] > st.sc[1] ? 0 : 1; st.endT = 1.6; this.ev(st, 'goal', { txt: 'TEMPS !', col: '#ffd84a', x: 800, y: 400 }); return true; }
     return false;
   },
   finish(st) {
@@ -256,25 +271,40 @@ sbGame({
     const res = st.res; if (res < 0) { win(st, [], 'Égalité ! Manche à rejouer', 2.4, false); return; }
     win(st, st.F.filter((f) => f.team === res && f.seat >= 0).map((f) => f.seat), sbWins(this.teamName(st, res), 0) + ' la manche !', 2.6);
   },
+  /* lancer : vers l'adversaire que l'on regarde (le joueur choisit la cible en se tournant) */
   holdAct(st, f, b, btn) {
-    const foes = this.foes(st, f).filter((q) => !q.jail && !(q.jailT > 0)); if (!foes.length) return false;
-    const tg = foes.sort((a, q) => Math.abs(a.x - f.x) - Math.abs(q.x - f.x))[0], err = f.bot ? (1 - f.sk) * rnd(-90, 90) : rnd(-25, 25);
-    b.h = -1; b.ng = f.id; b.ngT = 0.5; b.live = f.team + 1; b.last = f.id; b.lt = f.team; b.y = f.y - 110;
-    if (btn === 'P') this.throwTo(b, tg.x, tg.y - 80 + err, 0, 1500); else this.throwTo(b, tg.x + err, tg.y - 60, 200);
-    f.face = Math.sign(tg.x - f.x) || 1; f.s = 'atk'; f.t = 0; f.atk = { n: 'pass', t: 0, hit: {} }; fx('swish'); return true;
+    const foes = this.foes(st, f).filter((q) => !q.jail && !(q.jailT > 0)); if (!foes.length) return true;
+    const ahead = foes.filter((q) => (q.x - f.x) * f.face > 0), pool = ahead.length ? ahead : foes;
+    let tg = pool[0], bd = 1e9; for (const q of pool) { const d = Math.abs(q.x - f.x) + (f.bot ? 0 : Math.abs(q.y - f.y)); if (d < bd) { bd = d; tg = q; } }
+    if (!ahead.length) f.face = Math.sign(tg.x - f.x) || 1;
+    const err = f.bot ? (1 - f.sk) * rnd(-70, 70) + rnd(-25, 25) : rnd(-15, 15), lead = f.bot ? tg.vx * (Math.abs(tg.x - f.x) / 1150) * f.sk : 0;
+    b.h = -1; b.ng = f.id; b.ngT = 0.5; b.live = f.team + 1; b.last = f.id; b.lt = f.team; b.y = f.y - 115; b.x = f.x + f.face * 30;
+    if (btn === 'P') this.throwTo(b, tg.x + lead, tg.y - 90 + err, 0, 1150); else this.throwTo(b, tg.x + lead + err, tg.y - 70, 230);
+    f.s = 'atk'; f.t = 0; f.atk = { n: 'pass', t: 0, hit: {} }; fx('swish'); return true;
   },
   botPlan(st, f) {
-    const dir = f.team === 0 ? 1 : -1, mine = this.held(st, f);
-    /* esquive d'un ballon qui arrive */
-    for (const b of st.B) if (b.live && b.live !== f.team + 1 && Math.abs(b.x - f.x) < 360 && Math.sign(b.vx) === Math.sign(f.x - b.x)) { const r = Math.random(); if (r < f.sk * 0.35 && !mine) { f.ix = 0; f.face = Math.sign(b.x - f.x) || 1; return; } if (r < 0.3 + f.sk * 0.5) { if (b.y < f.y - 120) f.iy = 1; else if (f.gnd) f.jq = 0.12; return; } }
-    if (mine) { if (Math.random() < 0.3 + f.sk * 0.4) { f.ix = 0; f.bq.push([Math.random() < 0.6 ? 'P' : 'K', 0]); } else f.ix = (Math.random() - 0.5) * 1.2; return; }
-    let best = null, bd = 1e9; for (const b of st.B) { if (b.h >= 0 || (b.live && b.live !== f.team + 1)) continue; const ok = f.jail ? (f.team === 0 ? b.x > 1440 : b.x < 160) : (b.x - 800) * dir < 0; if (!ok) continue; const d = Math.abs(b.x - f.x); if (d < bd) { bd = d; best = b; } }
-    if (best) this.goTo(f, best.x, 10); else this.goTo(f, f.jail ? (f.team === 0 ? 1520 : 80) : 800 - dir * 320, 60);
+    const mine = this.held(st, f);
+    /* ballon qui arrive : attraper, sauter, s'accroupir ou rouler */
+    for (const b of st.B) {
+      if (!b.live || b.live === f.team + 1 || f.jail) continue; const dx = f.x - b.x; if (Math.sign(b.vx) !== Math.sign(dx)) continue; const t = Math.abs(dx) / Math.max(200, Math.abs(b.vx)); if (t > 0.6) continue;
+      const yAt = b.y + b.vy * t + 0.5 * this.BG * t * t, r = Math.random();
+      if (r > 0.25 + f.sk * 0.7) break; /* trop lent pour réagir */
+      if (!mine && t < 0.35 && r < f.sk * 0.45) { f.face = Math.sign(b.x - f.x) || 1; f.ix = 0; f.bq.push(['P', 0]); return; }
+      if (yAt < f.y - 110 && r < 0.6) { f.iy = 1; f.ix = 0; return; }
+      if (yAt > f.y - 90 && f.gnd && r < 0.55) { f.jq = 0.12; return; }
+      if (!mine) { f.bq.push(['K', 0]); return; }
+      break;
+    }
+    if (mine) { f.holdT = (f.holdT || 0) + 0.2; if (f.holdT > rnd(0.4, 1.4) - f.sk * 0.3) { f.holdT = 0; f.ix = 0; f.bq.push([Math.random() < 0.65 ? 'P' : 'K', 0]); } else f.ix = (Math.random() - 0.5) * 1.2; return; }
+    f.holdT = 0;
+    let best = null, bd = 1e9; for (const b of st.B) { if (b.h >= 0 || (b.live && b.live !== f.team + 1)) continue; const ok = f.jail ? (f.team === 0 ? b.x > 1450 : b.x < 150) : f.team === 0 ? b.x < 785 : b.x > 815; if (!ok) continue; const d = Math.abs(b.x - f.x); if (d < bd) { bd = d; best = b; } }
+    if (best && this.mates(st, f).some((m) => !m.jail === !f.jail && Math.abs(m.x - best.x) + 30 < bd)) best = null; /* un coéquipier y va déjà */
+    if (best) this.goTo(f, best.x, 10); else if (Math.random() < 0.3) this.goTo(f, f.jail ? (f.team === 0 ? 1520 : 80) : (f.team === 0 ? 300 : 1300) + rnd(-180, 180), 40);
   },
   hudSub(st) { return (st.solo ? 'NIVEAU ' + st.lv + ' · ' : '') + 'joueurs encore libres'; },
   chip(c, st, f, x, y) { if (f.jail) { c.font = `900 13px ${FONT}`; c.fillStyle = '#ff5d73'; c.textAlign = 'center'; c.fillText('PRISON', x, y + 58); } },
-  drawWorld(c, st, T) { const gy = NJ.GY; c.fillStyle = 'rgba(255,255,255,.6)'; c.fillRect(796, gy, 8, 60); for (const [a, b, col] of [[0, 140, this.TEAM[1].c], [1460, 1600, this.TEAM[0].c]]) { c.fillStyle = col; c.globalAlpha = 0.25; c.fillRect(a, gy, b - a, 60); c.globalAlpha = 1; c.fillStyle = 'rgba(255,255,255,.7)'; c.fillRect(a === 0 ? 140 : 1456, gy, 4, 60); emoji(c, '⛓️', (a + b) / 2, gy + 34, 28, 0); } },
-  drawFront(c, st, T) { sbBalls(c, this, st, T); for (const f of st.F) if (f.jail && !f.out) emoji(c, '⛓️', f.x, f.y - 210 * (f.sz || 1), 26, 0); },
+  drawWorld(c, st, T) { const gy = NJ.GY; c.fillStyle = 'rgba(255,255,255,.6)'; c.fillRect(796, gy, 8, 60); c.fillStyle = 'rgba(255,255,255,.18)'; c.fillRect(770, gy, 60, 60); for (const [a, b, col] of [[0, 150, this.TEAM[1].c], [1450, 1600, this.TEAM[0].c]]) { c.fillStyle = col; c.globalAlpha = 0.25; c.fillRect(a, gy, b - a, 60); c.globalAlpha = 1; c.fillStyle = 'rgba(255,255,255,.7)'; c.fillRect(a === 0 ? 150 : 1446, gy, 4, 60); emoji(c, '⛓️', (a + b) / 2, gy + 34, 28, 0); } },
+  drawFront(c, st, T) { sbBalls(c, this, st, T); for (const f of st.F) { if (f.jail && !f.out) emoji(c, '⛓️', f.x, f.y - 210 * (f.sz || 1), 26, 0); if (f.catchT > 0) { c.save(); c.strokeStyle = '#7dff6a'; c.globalAlpha = 0.7; c.lineWidth = 4; c.beginPath(); c.arc(f.x + f.face * 50, f.y - 100, 30, 0, TAU); c.stroke(); c.restore(); } } },
 });
 
 /* =================================== HOCKEY-BAFFES =================================== */
