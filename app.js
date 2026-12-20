@@ -440,7 +440,7 @@ function pDown(x, y, id) {
     let s = g.input === 'flick' && g.flickSeat ? g.flickSeat(E.st, ...toBoard(x, y)) : seatAt(x, y);
     if (s < 0 && E.ptype === 'mouse') { const hs = KB.humans(); if (hs.length === 1) s = hs[0]; }
     if (s < 0) return;
-    if (g.input === 'stick') { if (Object.values(E.ptr).includes(s)) return; E.ptr[id] = s; E.sb[s] = [x, y]; setStick(s, x, y); return; }
+    if (g.input === 'stick') { if (Object.values(E.ptr).includes(s)) return; E.ptr[id] = s; E.sb[s] = stickBase(s, x, y); setStick(s, x, y, 1); return; }
     if (g.input === 'flick') { E.ptr[id] = s; E.drag[s] = { sx: x, sy: y, x, y, pts: [[x, y, performance.now()]] }; return; }
     E.ptr[id] = s; E.held[s] = 1; E.presses.push(s); playSfx('tap');
     if (navigator.vibrate) try { navigator.vibrate(12); } catch (e) {}
@@ -454,11 +454,16 @@ function pDown(x, y, id) {
     }
     if (g.input === 'touch') { const [bx, by] = toBoard(x, y); E.ptr[id] = s; E.touch[s] = { x: bx, y: by, on: 1 }; sendTouch(s, 1); return; }
     if (g.tilt && E.tilt && E.tilt.on) { tiltRecal(); playSfx('click'); return; }
-    if (g.input === 'stick') { E.ptr[id] = s; E.sb[s] = [x, y]; setStick(s, x, y); return; }
+    if (g.input === 'stick') { E.ptr[id] = s; E.sb[s] = stickBase(s, x, y); setStick(s, x, y, 1); return; }
     if (g.input === 'flick') { E.ptr[id] = s; E.drag[s] = { sx: x, sy: y, x, y, pts: [[x, y, performance.now()]] }; return; }
     E.ptr[id] = s; E.held[s] = 1; playSfx('tap');
     if (E.mode === 'host') E.presses.push(s); else netSend({ t: 'in', k: 'd' });
   }
+}
+/* socle du stick : appui sur le stick dessiné = direction immédiate (haut, bas, gauche, droite sans glisser) ; ailleurs, le stick naît sous le doigt */
+function stickBase(s, x, y) {
+  const home = cornerXY(E.V.rot ? OPP[s] : s), rs = E.L.R * 1.05;
+  return dist(x, y, home[0], home[1]) <= rs * 1.35 ? [home[0], home[1]] : [x, y];
 }
 function setStick(s, x, y, force) {
   const b = E.sb[s]; if (!b) return;
@@ -14282,22 +14287,32 @@ const BASTON_MOTEUR = {
         for (const C of this.clusters(seats, ox)) {
           const f = this.fOf(st, C.seat); if (!f || f.bot) continue;
           if (ev.x < C.x || ev.x > C.x + C.w || ev.y < 250) continue;
-          if (ev.x < C.x + C.w * 0.46) { st._pt[key] = { s: C.seat, ox: clamp(ev.x, C.x + 90, C.x + C.w * 0.46 - 40), oy: clamp(ev.y, 600, 830) }; f.so = [Math.round(st._pt[key].ox), Math.round(st._pt[key].oy)]; break; }
+          if (ev.x < C.x + C.w * 0.46) {
+            /* appui sur le joystick dessiné : direction immédiate (haut/bas/gauche/droite sans glisser) ; ailleurs : joystick sous le pouce */
+            const onBase = dist(ev.x, ev.y, C.st.x, C.st.y) <= C.st.r * 1.3;
+            const q = (st._pt[key] = { s: C.seat, ox: onBase ? C.st.x : clamp(ev.x, C.x + 90, C.x + C.w * 0.46 - 40), oy: onBase ? C.st.y : clamp(ev.y, 600, 830) }); f.so = [Math.round(q.ox), Math.round(q.oy)];
+            if (onBase) this.stickAt(f, q, ev.x, ev.y);
+            break;
+          }
           const dP = dist(ev.x, ev.y, C.P.x, C.P.y) / C.P.r, dK = dist(ev.x, ev.y, C.K.x, C.K.y) / C.K.r;
           if (dP <= dK) { f.bq.push(['P', 0]); f.pP = 0.12; } else { f.bq.push(['K', 0]); f.pK = 0.12; }
           break;
         }
       } else if (ev.ty === 'm') {
         const q = st._pt[key]; if (!q) continue; const f = this.fOf(st, q.s); if (!f) continue;
-        let dx = (ev.x - q.ox) / 66, dy = (ev.y - q.oy) / 66; const m = Math.hypot(dx, dy); if (m > 1) { dx /= m; dy /= m; }
-        /* le socle suit le doigt s'il part trop loin : joystick toujours sous le pouce */
-        if (m > 1.6) { q.ox = ev.x - dx * 66 * 1.6; q.oy = ev.y - dy * 66 * 1.6; f.so = [Math.round(q.ox), Math.round(q.oy)]; }
-        const piy = f.iy; f.ix = Math.abs(dx) < 0.22 ? 0 : dx; f.iy = Math.abs(dy) < 0.3 ? 0 : dy;
-        if (f.iy < -0.55 && !(piy < -0.55)) f.jq = 0.15;
+        this.stickAt(f, q, ev.x, ev.y);
       } else if (ev.ty === 'u') {
         const q = st._pt[key]; if (q) { const f = this.fOf(st, q.s); if (f) { f.ix = 0; f.iy = 0; f.so = null; } delete st._pt[key]; }
       }
     }
+  },
+  /* direction du joystick depuis la position du doigt (glissé ou appui direct) */
+  stickAt(f, q, x, y) {
+    let dx = (x - q.ox) / 66, dy = (y - q.oy) / 66; const m = Math.hypot(dx, dy);
+    if (m > 1.6) { q.ox = x - (dx / m) * 66 * 1.6; q.oy = y - (dy / m) * 66 * 1.6; f.so = [Math.round(q.ox), Math.round(q.oy)]; } /* le socle suit le doigt s'il part trop loin */
+    if (m > 1) { dx /= m; dy /= m; }
+    const piy = f.iy; f.ix = Math.abs(dx) < 0.3 ? 0 : dx; f.iy = Math.abs(dy) < 0.38 ? 0 : dy;
+    if (f.iy < -0.55 && !(piy < -0.55)) f.jq = 0.15;
   },
   /* ----- choix chacun pour soi / équipes (3-4 joueurs) ----- */
   pickRects() { return [[260, 330, 500, 330], [840, 330, 500, 330]]; },
@@ -14970,7 +14985,8 @@ function bmControls(c, g, st, T, ox) {
     c.save();
     if (f.so) { const [ox, oy] = f.so; c.globalAlpha = 0.6; c.fillStyle = 'rgba(10,5,20,.45)'; c.beginPath(); c.arc(ox, oy, 78, 0, TAU); c.fill(); c.strokeStyle = f.c; c.lineWidth = 4; c.stroke();
       c.globalAlpha = 0.9; const kx = ox + f.ix * 62, ky = oy + f.iy * 62, gr = c.createRadialGradient(kx - 10, ky - 12, 4, kx, ky, 40); gr.addColorStop(0, '#ffffff'); gr.addColorStop(1, f.c); c.fillStyle = gr; c.beginPath(); c.arc(kx, ky, 38, 0, TAU); c.fill(); }
-    else { c.globalAlpha = 0.35; const S = C.st; c.strokeStyle = '#fff'; c.lineWidth = 3; c.setLineDash([10, 10]); c.beginPath(); c.arc(S.x, S.y, S.r, 0, TAU); c.stroke(); c.setLineDash([]); c.font = `900 26px ${FONT}`; c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('✥', S.x, S.y); }
+    else { const S = C.st; c.globalAlpha = 0.42; c.fillStyle = 'rgba(10,5,20,.35)'; c.beginPath(); c.arc(S.x, S.y, S.r, 0, TAU); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 3; c.setLineDash([10, 10]); c.stroke(); c.setLineDash([]);
+      /* flèches : on peut appuyer directement dessus */ c.fillStyle = '#fff'; for (let i = 0; i < 4; i++) { const a = (i * Math.PI) / 2; c.save(); c.translate(S.x + Math.cos(a) * S.r * 0.66, S.y + Math.sin(a) * S.r * 0.66); c.rotate(a); c.beginPath(); c.moveTo(12, 0); c.lineTo(-8, -11); c.lineTo(-8, 11); c.closePath(); c.fill(); c.restore(); } }
     for (const [B, e, on] of [[C.P, '👊', f.pP > 0], [C.K, '🦶', f.pK > 0]]) {
       const sc = on ? 0.9 : 1; c.globalAlpha = on ? 0.95 : 0.6; c.save(); c.translate(B.x, B.y); c.scale(sc, sc);
       const gr = c.createRadialGradient(-B.r * 0.3, -B.r * 0.35, 4, 0, 0, B.r); gr.addColorStop(0, on ? '#ffffff' : shade(f.c, 0.35)); gr.addColorStop(1, f.d); c.fillStyle = gr; c.beginPath(); c.arc(0, 0, B.r, 0, TAU); c.fill(); c.lineWidth = 4; c.strokeStyle = 'rgba(255,255,255,.8)'; c.stroke();

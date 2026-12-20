@@ -302,7 +302,8 @@ function bmControls(c, g, st, T, ox) {
     c.save();
     if (f.so) { const [ox, oy] = f.so; c.globalAlpha = 0.6; c.fillStyle = 'rgba(10,5,20,.45)'; c.beginPath(); c.arc(ox, oy, 78, 0, TAU); c.fill(); c.strokeStyle = f.c; c.lineWidth = 4; c.stroke();
       c.globalAlpha = 0.9; const kx = ox + f.ix * 62, ky = oy + f.iy * 62, gr = c.createRadialGradient(kx - 10, ky - 12, 4, kx, ky, 40); gr.addColorStop(0, '#ffffff'); gr.addColorStop(1, f.c); c.fillStyle = gr; c.beginPath(); c.arc(kx, ky, 38, 0, TAU); c.fill(); }
-    else { c.globalAlpha = 0.35; const S = C.st; c.strokeStyle = '#fff'; c.lineWidth = 3; c.setLineDash([10, 10]); c.beginPath(); c.arc(S.x, S.y, S.r, 0, TAU); c.stroke(); c.setLineDash([]); c.font = `900 26px ${FONT}`; c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('✥', S.x, S.y); }
+    else { const S = C.st; c.globalAlpha = 0.42; c.fillStyle = 'rgba(10,5,20,.35)'; c.beginPath(); c.arc(S.x, S.y, S.r, 0, TAU); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 3; c.setLineDash([10, 10]); c.stroke(); c.setLineDash([]);
+      /* flèches : on peut appuyer directement dessus */ c.fillStyle = '#fff'; for (let i = 0; i < 4; i++) { const a = (i * Math.PI) / 2; c.save(); c.translate(S.x + Math.cos(a) * S.r * 0.66, S.y + Math.sin(a) * S.r * 0.66); c.rotate(a); c.beginPath(); c.moveTo(12, 0); c.lineTo(-8, -11); c.lineTo(-8, 11); c.closePath(); c.fill(); c.restore(); } }
     for (const [B, e, on] of [[C.P, '👊', f.pP > 0], [C.K, '🦶', f.pK > 0]]) {
       const sc = on ? 0.9 : 1; c.globalAlpha = on ? 0.95 : 0.6; c.save(); c.translate(B.x, B.y); c.scale(sc, sc);
       const gr = c.createRadialGradient(-B.r * 0.3, -B.r * 0.35, 4, 0, 0, B.r); gr.addColorStop(0, on ? '#ffffff' : shade(f.c, 0.35)); gr.addColorStop(1, f.d); c.fillStyle = gr; c.beginPath(); c.arc(0, 0, B.r, 0, TAU); c.fill(); c.lineWidth = 4; c.strokeStyle = 'rgba(255,255,255,.8)'; c.stroke();

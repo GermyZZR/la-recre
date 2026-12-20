@@ -66,22 +66,32 @@ const BASTON_MOTEUR = {
         for (const C of this.clusters(seats, ox)) {
           const f = this.fOf(st, C.seat); if (!f || f.bot) continue;
           if (ev.x < C.x || ev.x > C.x + C.w || ev.y < 250) continue;
-          if (ev.x < C.x + C.w * 0.46) { st._pt[key] = { s: C.seat, ox: clamp(ev.x, C.x + 90, C.x + C.w * 0.46 - 40), oy: clamp(ev.y, 600, 830) }; f.so = [Math.round(st._pt[key].ox), Math.round(st._pt[key].oy)]; break; }
+          if (ev.x < C.x + C.w * 0.46) {
+            /* appui sur le joystick dessiné : direction immédiate (haut/bas/gauche/droite sans glisser) ; ailleurs : joystick sous le pouce */
+            const onBase = dist(ev.x, ev.y, C.st.x, C.st.y) <= C.st.r * 1.3;
+            const q = (st._pt[key] = { s: C.seat, ox: onBase ? C.st.x : clamp(ev.x, C.x + 90, C.x + C.w * 0.46 - 40), oy: onBase ? C.st.y : clamp(ev.y, 600, 830) }); f.so = [Math.round(q.ox), Math.round(q.oy)];
+            if (onBase) this.stickAt(f, q, ev.x, ev.y);
+            break;
+          }
           const dP = dist(ev.x, ev.y, C.P.x, C.P.y) / C.P.r, dK = dist(ev.x, ev.y, C.K.x, C.K.y) / C.K.r;
           if (dP <= dK) { f.bq.push(['P', 0]); f.pP = 0.12; } else { f.bq.push(['K', 0]); f.pK = 0.12; }
           break;
         }
       } else if (ev.ty === 'm') {
         const q = st._pt[key]; if (!q) continue; const f = this.fOf(st, q.s); if (!f) continue;
-        let dx = (ev.x - q.ox) / 66, dy = (ev.y - q.oy) / 66; const m = Math.hypot(dx, dy); if (m > 1) { dx /= m; dy /= m; }
-        /* le socle suit le doigt s'il part trop loin : joystick toujours sous le pouce */
-        if (m > 1.6) { q.ox = ev.x - dx * 66 * 1.6; q.oy = ev.y - dy * 66 * 1.6; f.so = [Math.round(q.ox), Math.round(q.oy)]; }
-        const piy = f.iy; f.ix = Math.abs(dx) < 0.22 ? 0 : dx; f.iy = Math.abs(dy) < 0.3 ? 0 : dy;
-        if (f.iy < -0.55 && !(piy < -0.55)) f.jq = 0.15;
+        this.stickAt(f, q, ev.x, ev.y);
       } else if (ev.ty === 'u') {
         const q = st._pt[key]; if (q) { const f = this.fOf(st, q.s); if (f) { f.ix = 0; f.iy = 0; f.so = null; } delete st._pt[key]; }
       }
     }
+  },
+  /* direction du joystick depuis la position du doigt (glissé ou appui direct) */
+  stickAt(f, q, x, y) {
+    let dx = (x - q.ox) / 66, dy = (y - q.oy) / 66; const m = Math.hypot(dx, dy);
+    if (m > 1.6) { q.ox = x - (dx / m) * 66 * 1.6; q.oy = y - (dy / m) * 66 * 1.6; f.so = [Math.round(q.ox), Math.round(q.oy)]; } /* le socle suit le doigt s'il part trop loin */
+    if (m > 1) { dx /= m; dy /= m; }
+    const piy = f.iy; f.ix = Math.abs(dx) < 0.3 ? 0 : dx; f.iy = Math.abs(dy) < 0.38 ? 0 : dy;
+    if (f.iy < -0.55 && !(piy < -0.55)) f.jq = 0.15;
   },
   /* ----- choix chacun pour soi / équipes (3-4 joueurs) ----- */
   pickRects() { return [[260, 330, 500, 330], [840, 330, 500, 330]]; },

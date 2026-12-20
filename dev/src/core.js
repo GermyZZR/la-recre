@@ -430,7 +430,7 @@ function pDown(x, y, id) {
     let s = g.input === 'flick' && g.flickSeat ? g.flickSeat(E.st, ...toBoard(x, y)) : seatAt(x, y);
     if (s < 0 && E.ptype === 'mouse') { const hs = KB.humans(); if (hs.length === 1) s = hs[0]; }
     if (s < 0) return;
-    if (g.input === 'stick') { if (Object.values(E.ptr).includes(s)) return; E.ptr[id] = s; E.sb[s] = [x, y]; setStick(s, x, y); return; }
+    if (g.input === 'stick') { if (Object.values(E.ptr).includes(s)) return; E.ptr[id] = s; E.sb[s] = stickBase(s, x, y); setStick(s, x, y, 1); return; }
     if (g.input === 'flick') { E.ptr[id] = s; E.drag[s] = { sx: x, sy: y, x, y, pts: [[x, y, performance.now()]] }; return; }
     E.ptr[id] = s; E.held[s] = 1; E.presses.push(s); playSfx('tap');
     if (navigator.vibrate) try { navigator.vibrate(12); } catch (e) {}
@@ -444,11 +444,16 @@ function pDown(x, y, id) {
     }
     if (g.input === 'touch') { const [bx, by] = toBoard(x, y); E.ptr[id] = s; E.touch[s] = { x: bx, y: by, on: 1 }; sendTouch(s, 1); return; }
     if (g.tilt && E.tilt && E.tilt.on) { tiltRecal(); playSfx('click'); return; }
-    if (g.input === 'stick') { E.ptr[id] = s; E.sb[s] = [x, y]; setStick(s, x, y); return; }
+    if (g.input === 'stick') { E.ptr[id] = s; E.sb[s] = stickBase(s, x, y); setStick(s, x, y, 1); return; }
     if (g.input === 'flick') { E.ptr[id] = s; E.drag[s] = { sx: x, sy: y, x, y, pts: [[x, y, performance.now()]] }; return; }
     E.ptr[id] = s; E.held[s] = 1; playSfx('tap');
     if (E.mode === 'host') E.presses.push(s); else netSend({ t: 'in', k: 'd' });
   }
+}
+/* socle du stick : appui sur le stick dessiné = direction immédiate (haut, bas, gauche, droite sans glisser) ; ailleurs, le stick naît sous le doigt */
+function stickBase(s, x, y) {
+  const home = cornerXY(E.V.rot ? OPP[s] : s), rs = E.L.R * 1.05;
+  return dist(x, y, home[0], home[1]) <= rs * 1.35 ? [home[0], home[1]] : [x, y];
 }
 function setStick(s, x, y, force) {
   const b = E.sb[s]; if (!b) return;
