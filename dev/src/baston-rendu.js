@@ -39,12 +39,14 @@ const BM_POSE = {
 function bmPose(g, f, T, A) {
   const P = Object.assign({}, BM_P0), s = f.s, ov = (o) => Object.assign(P, o), POSE = g.POSE || BM_POSE;
   if (f.w && f.w !== 'shur' && f.w !== 'bomb') ov({ fa1: 0.75, fa2: 1.15 });
+  if (f.look === 'sumo' && (s === 'idle' || s === 'walk' || s === 'run' || s === 'block')) ov({ lean: 0.38, fl1: 0.85, fl2: 1.15, bl1: -0.72, bl2: 1.05, fa1: 1.15, fa2: 0.9, ba1: 0.95, ba2: 1.0, hd: 0.15 }); /* garde basse, jambes écartées */
+  if (f.tool === 'crosse') ov({ fa1: 0.5, fa2: 0.25, ba1: 0.85, ba2: 0.45, lean: 0.32 }); /* palette au ras de la glace */
   if (s === 'idle' || s === 'dizzy' || s === 'getup' && 0) { const b = Math.sin(T * 5 + f.id) * 0.06; P.fl2 += b; P.bl2 += b; P.fa2 += b * 0.6; P.lean += b * 0.3; }
   if (s === 'walk' || s === 'run') {
     const run = s === 'run', ph = A.ph, s1 = Math.sin(ph), c1 = Math.cos(ph), amp = run ? 0.95 : 0.55, kb = run ? 1.7 : 0.95;
     ov({ fl1: 0.12 + amp * s1, bl1: 0.12 - amp * s1, fl2: 0.22 + kb * Math.max(0, c1), bl2: 0.22 + kb * Math.max(0, -c1) });
-    if (run) ov({ lean: 0.42, fa1: 0.45 - 0.95 * s1, fa2: 1.5, ba1: 0.45 + 0.95 * s1, ba2: 1.5, hd: 0.1 });
-    else if (!f.w) ov({ lean: 0.16, fa1: 1.0 + 0.12 * s1, fa2: 1.4, ba1: 0.55 - 0.12 * s1, ba2: 1.7 });
+    if (run && f.tool !== 'crosse') ov({ lean: 0.42, fa1: 0.45 - 0.95 * s1, fa2: 1.5, ba1: 0.45 + 0.95 * s1, ba2: 1.5, hd: 0.1 }); else if (run) ov({ lean: 0.45 });
+    else if (!f.w && f.tool !== 'crosse') ov({ lean: 0.16, fa1: 1.0 + 0.12 * s1, fa2: 1.4, ba1: 0.55 - 0.12 * s1, ba2: 1.7 });
   } else if (s === 'crouch' || s === 'getup') ov(BM_CROUCH);
   else if (s === 'jump') { ov({ lean: 0.05, fl1: 1.15, fl2: 1.8, bl1: 0.25, bl2: 1.4, fa1: 1.75, fa2: 0.8, ba1: -0.5, ba2: 0.7 }); if (f.jumps === 2 && f.j2 < 0.38) { P.rot = TAU * Math.min(1, f.j2 / 0.36); P.raw = 1; ov(BM_TUCK); } }
   else if (s === 'fall') ov({ lean: 0, fl1: 0.55, fl2: 0.5, bl1: -0.25, bl2: 0.7, fa1: 2.0, fa2: 0.5, ba1: -1.1, ba2: 0.4 });
@@ -149,6 +151,11 @@ function bmStick(c, S, col, dk, z, flat, extra, f, T) {
   bmLimb(c, S.hip, S.neck, W + 3 * z + O, BM_INK); bmLimb(c, S.hip, S.neck, W + 3 * z, col);
   /* ceinture */
   const bx = S.hip[0] + (S.neck[0] - S.hip[0]) * 0.12, by = S.hip[1] + (S.neck[1] - S.hip[1]) * 0.12; c.fillStyle = BM_INK; c.beginPath(); c.arc(bx, by, 9 * z, 0, TAU); c.fill();
+  if (f && f.look === 'sumo') { /* ventre et mawashi */
+    const mx = (S.hip[0] + S.neck[0]) / 2, my = (S.hip[1] + S.neck[1]) / 2, a = Math.atan2(S.neck[1] - S.hip[1], S.neck[0] - S.hip[0]) + Math.PI / 2;
+    c.save(); c.translate(mx + f.face * 6 * z, my); c.rotate(a); c.fillStyle = BM_INK; c.beginPath(); c.ellipse(0, 0, 33 * z, 30 * z, 0, 0, TAU); c.fill(); c.fillStyle = shade(col, 0.3); c.beginPath(); c.ellipse(0, 0, 29 * z, 26 * z, 0, 0, TAU); c.fill(); c.fillStyle = 'rgba(255,255,255,.25)'; c.beginPath(); c.ellipse(-8 * z, -8 * z, 12 * z, 9 * z, 0, 0, TAU); c.fill(); c.restore();
+    c.save(); c.translate(S.hip[0], S.hip[1] - 6 * z); c.rotate(a); c.fillStyle = BM_INK; rr(c, -30 * z, -13 * z, 60 * z, 26 * z, 8 * z); c.fill(); c.fillStyle = dk; rr(c, -27 * z, -10 * z, 54 * z, 20 * z, 6 * z); c.fill(); c.fillStyle = 'rgba(255,255,255,.3)'; c.fillRect(-27 * z, -10 * z, 54 * z, 4 * z); c.restore();
+  }
   /* avant */
   bmLimb2(c, S.hip, S.knF, S.ftF, W + O, BM_INK); bmLimb2(c, S.hip, S.knF, S.ftF, W, col);
   bmFoot(c, S.knF, S.ftF, z, col);
@@ -157,8 +164,9 @@ function bmStick(c, S, col, dk, z, flat, extra, f, T) {
   /* tête */
   const [hx, hy] = S.head; c.fillStyle = BM_INK; c.beginPath(); c.arc(hx, hy, 26 * z, 0, TAU); c.fill(); c.fillStyle = col; c.beginPath(); c.arc(hx, hy, 23 * z, 0, TAU); c.fill();
   if (f) emoji(c, f.emo, hx, hy + 1 * z, 38 * z, clamp(S.ha * 0.6, -0.9, 0.9));
+  if (f && f.look === 'sumo') { const k = [hx - Math.sin(S.ha) * 0 - f.face * 4 * z, hy - 27 * z]; c.fillStyle = BM_INK; c.beginPath(); c.ellipse(k[0], k[1], 11 * z, 8 * z, 0, 0, TAU); c.fill(); c.fillStyle = '#2a2030'; c.beginPath(); c.ellipse(k[0], k[1] - 1, 8 * z, 5.5 * z, 0, 0, TAU); c.fill(); }
   /* bandeau */
-  if (f) { c.save(); c.translate(hx, hy); c.rotate(S.ha); c.beginPath(); c.arc(0, 0, 24 * z, 0, TAU); c.clip(); c.fillStyle = BM_INK; c.fillRect(-26 * z, -17 * z, 52 * z, 11 * z); c.fillStyle = f.c; c.fillRect(-26 * z, -15.5 * z, 52 * z, 8 * z); c.fillStyle = 'rgba(255,255,255,.45)'; c.fillRect(-26 * z, -15.5 * z, 52 * z, 2.5 * z); c.restore(); }
+  if (f && f.look !== 'sumo') { c.save(); c.translate(hx, hy); c.rotate(S.ha); c.beginPath(); c.arc(0, 0, 24 * z, 0, TAU); c.clip(); c.fillStyle = BM_INK; c.fillRect(-26 * z, -17 * z, 52 * z, 11 * z); c.fillStyle = f.c; c.fillRect(-26 * z, -15.5 * z, 52 * z, 8 * z); c.fillStyle = 'rgba(255,255,255,.45)'; c.fillRect(-26 * z, -15.5 * z, 52 * z, 2.5 * z); c.restore(); }
   /* bras avant + poing */
   bmLimb2(c, S.sh, S.elF, S.haF, W + O, BM_INK); bmLimb2(c, S.sh, S.elF, S.haF, W, col);
   for (const [h, cc] of [[S.haF, col]]) { c.fillStyle = BM_INK; c.beginPath(); c.arc(h[0], h[1], 10.5 * z, 0, TAU); c.fill(); c.fillStyle = cc; c.beginPath(); c.arc(h[0], h[1], 7.5 * z, 0, TAU); c.fill(); }
@@ -254,7 +262,7 @@ function bmCam(g, st, dt, VW, VH) {
   let tx = 800, ty = 450, tz = z0;
   if (al.length) { const xs = al.map((f) => f.x).concat((st.B || []).map((b) => b.x)), ys = al.map((f) => f.y).concat((st.B || []).map((b) => Math.max(b.y, 250))), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
     tz = z0 * clamp(Math.min(1560 / (x1 - x0 + 520), 860 / (y1 - y0 + 460)), 1.04, 1.2); if (st.slow > 0) tz *= 1.07;
-    tx = clamp((x0 + x1) / 2, VW / 2 / tz, 1600 - VW / 2 / tz); ty = clamp((y0 + y1) / 2 - 175, VH / 2 / tz, 1012 - VH / 2 / tz); } /* le sol reste visible en bas, sans écraser l'action */
+    tx = clamp((x0 + x1) / 2, VW / 2 / tz, 1600 - VW / 2 / tz); ty = clamp((y0 + y1) / 2 - (g.CAMDY === undefined ? 175 : g.CAMDY), VH / 2 / tz, 1012 - VH / 2 / tz); } /* le sol reste visible en bas, sans écraser l'action */
   const a = 1 - Math.exp(-dt * 3.5); C.x += (tx - C.x) * a; C.y += (ty - C.y) * a; C.z += (tz - C.z) * a; C.VW = VW; C.VH = VH;
   return C;
 }

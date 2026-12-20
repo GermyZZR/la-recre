@@ -57,7 +57,7 @@ const SB_BLOCK = (f, dir) => (f.s === 'idle' || f.s === 'block' || f.s === 'crou
 sbGame({
   id: 'kungfoot', name: 'Kungfoot', icon: '⚽', grad: ['#3fd16a', '#0f4a2a'], tag: 'Foot + baston : frappe le ballon, cogne l’adversaire',
   how: 'Deux cages, un ballon qui rebondit partout (murs et plafond). Tes coups frappent le ballon : 👊 tir tendu, 🦶 tir en cloche, enchaîne les combos pour une frappe de feu qui renverse le gardien. En l’air : ↑+👊 retourné, ↓+🦶 frappe plongeante. Tu peux aussi cogner l’adversaire pour le sonner et lui piquer l’action. Joystick : ←→ courir, ↑ sauter (double saut), ↓ s’accroupir. Premier à 5 buts ou meilleur score après 2 minutes (but en or en cas d’égalité). Bonus : double ballon, ballon géant, ballon de feu. Seul : 30 niveaux.',
-  BALL: 'foot', BR: 27, BG: 1700, REST: 0.78, GOALS: 5, TIME: 120, ARS: [6, 0, 1, 5, 2, 3], GH: 250,
+  BALL: 'foot', BR: 27, BG: 1700, REST: 0.78, GOALS: 5, TIME: 120, ARS: [6, 0, 1, 5, 2, 3], GH: 250, GOALX: [70, 1530],
   PL: [[], [[640, 960, 440]], [[220, 440, 470], [1160, 1380, 470]]],
   level: (n) => sbLevel(n, { goals: 3, time: 90 }),
   itemPick: sbPick(['double', 'giant', 'fireb', 'speed', 'power', 'star']), bonusApply: sbBonus,
@@ -278,25 +278,70 @@ sbGame({
 });
 
 /* =================================== HOCKEY-BAFFES =================================== */
+/* le palet se colle à la palette de la crosse : on le conduit, on tire, on se le fait chiper */
+SB_ATK.wrist = { s: 0.05, a: 0.05, r: 0.16 }; SB_ATK.slap = { s: 0.12, a: 0.06, r: 0.24 };
+SB_POSE.wrist = [{ fa1: 0.2, fa2: 0.5, ba1: 0.5, ba2: 0.7, lean: 0.35 }, { fa1: 1.25, fa2: 0.15, ba1: 1.0, ba2: 0.3, lean: 0.3 }];
+SB_POSE.slap = [{ fa1: -1.6, fa2: 0.3, ba1: -1.2, ba2: 0.5, lean: 0.05, fl1: 0.6, fl2: 0.7 }, { fa1: 0.75, fa2: 0.05, ba1: 0.65, ba2: 0.2, lean: 0.5, fl1: 0.8, fl2: 0.9, bl1: -0.6 }];
 sbGame({
   id: 'hockeybaf', name: 'Hockey-baffes', icon: '🏒', grad: ['#a8e0ff', '#1a3a6a'], tag: 'Hockey sur glace : ça glisse et ça cogne',
-  how: 'Sur la glace, tout glisse ! Ta crosse frappe le palet : 👊 tir du poignet, 🦶 lancer frappé (enchaîne pour un tir de feu). Les coups bousculent aussi les adversaires : charge-les en courant (👊 ou 🦶 élancé) pour les envoyer valser. Buts bas de chaque côté. Premier à 5 buts ou meilleur score après 2 minutes. Seul : 30 niveaux.',
-  BALL: 'puck', BR: 15, BG: 2600, REST: 0.25, BF: 0.9, ICE: 3.2, REACH: 1.35, TOOL: 'crosse', GOALS: 5, TIME: 120, BHURT: 1400, ARS: [4, 1, 5], GH: 175,
+  how: 'Sur la glace, tout glisse ! Passe ta crosse sur le palet : il reste collé à ta palette et tu le conduis. 👊 = tir du poignet (rapide), 🦶 = lancer frappé (armé, surpuissant, en feu). Sans le palet : 👊 ou 🦶 près de la palette adverse pour lui chiper le palet, ou cogne le porteur (une charge en courant l’envoie valser) pour qu’il le lâche. Buts bas de chaque côté. Premier à 5 buts ou meilleur score après 2 minutes. Seul : 30 niveaux.',
+  BALL: 'puck', BR: 15, BG: 2600, REST: 0.25, BF: 0.9, ICE: 3.2, TOOL: 'crosse', HOLD: 1, GRAB: 1250, CAMDY: 70, GOALS: 5, TIME: 120, BHURT: 1500, ARS: [4, 1, 5], GH: 175, GOALX: [70, 1530], STEAL: 'Chipé !',
   PL: [[]],
-  KICK: { jab: [1350, -40], cross: [1450, -40], upper: [700, -500], k1: [1650, -120], k2: [1700, -140], round: [1950, -90], knee: [900, -300], palm: [1500, -40], lowp: [1350, 0], sweep: [1500, -20], dashp: [1700, -40], flyk: [1700, -80], apunch: [1200, 200], aupper: [500, -500], slam: [900, 400], akick: [1400, 100], dive: [1300, 300] },
-  level: (n) => sbLevel(n, { goals: 3, time: 90 }),
+  level: (n) => sbLevel(n, { goals: 3, time: 100 }),
   itemPick: sbPick(['double', 'fireb', 'speed', 'power', 'star']), bonusApply: sbBonus,
+  blade(f) { return [f.x + f.face * 92 * (f.sz || 1), NJ.GY - 14]; },
+  holdPos(st, f, b) { const [x, y] = this.blade(f); return [x + Math.sin(st.time * 9 || 0) * 6, y]; },
+  canGrab(st, f, b) { return b.y > NJ.GY - 60; },
+  /* coups : pas de frappe « au poing » sur le palet, tout passe par la palette */
+  ballHit(st, a, A, X0, X1, Y0, Y1) {
+    const H = (a.atk.hb = a.atk.hb || {}), [bx] = this.blade(a);
+    (st.B || []).forEach((b, i) => {
+      if (H[i]) return;
+      if (b.h >= 0) { const h = this.holder(st, b); if (h && h.team !== a.team && Math.abs(b.x - bx) < 80) { H[i] = 1; this.dropBall(st, h, a.face); b.vx = a.face * 520; b.vy = -60; b.ng = h.id; b.ngT = 0.6; this.ev(st, 'txt', { x: Math.round(b.x), y: Math.round(b.y - 120), txt: 'Chipé !', col: '#7fe8ff', s: 0.8 }); fx('njblk'); } return; }
+      if (Math.abs(b.x - bx) < 85 && b.y > a.y - 110) { H[i] = 1; this.kick(st, a, b, this.ATK[a.atk.n] || A); }
+    });
+  },
+  KICK: { jab: [1300, -40], cross: [1400, -40], upper: [700, -420], k1: [1550, -60], k2: [1600, -60], round: [1900, -80], knee: [900, -300], palm: [1400, -40], lowp: [1300, 0], sweep: [1500, -20], dashp: [1650, -40], flyk: [1650, -60], apunch: [1200, 120], aupper: [500, -400], slam: [900, 300], akick: [1400, 80], dive: [1300, 200] },
+  holdAct(st, f, b, btn) {
+    const slap = btn === 'K';
+    b.h = -1; b.ng = f.id; b.ngT = 0.35; b.cd = 0.05; b.lt = f.team; b.last = f.id;
+    b.vx = f.face * (slap ? 2050 : 1500) * (f.bf.p > 0 ? 1.2 : 1) + f.vx * 0.4; b.vy = slap ? -260 : -90; b.fire = slap ? 1.2 : 0;
+    f.s = 'atk'; f.t = 0; f.atk = { n: slap ? 'slap' : 'wrist', t: 0, hit: {} }; f.vx *= 0.4;
+    this.ev(st, 'bhit', { x: Math.round(b.x), y: Math.round(b.y), p: slap ? 1 : 0, txt: slap ? 'SLAP !' : '' }); fx(slap ? 'njh' : 'njk'); st.shk = Math.min(1, st.shk + (slap ? 0.4 : 0.1));
+    return true;
+  },
   ballWalls(st, b) {
     const gm = NJ.GY - this.GH;
     if (b.x < 64 && b.y > gm) return this.score(st, 1, 1, 'BUT !', 120, NJ.GY - 80); if (b.x > 1536 && b.y > gm) return this.score(st, 0, 1, 'BUT !', 1480, NJ.GY - 80);
     if (b.x - b.r < 70 && b.y < gm) { b.x = 70 + b.r; b.vx = Math.abs(b.vx) * 0.5; this.boing(st, b); } if (b.x + b.r > 1530 && b.y < gm) { b.x = 1530 - b.r; b.vx = -Math.abs(b.vx) * 0.5; this.boing(st, b); }
   },
-  rules(st, dt) { sbTimers(st, dt); },
+  rules(st, dt) {
+    sbTimers(st, dt);
+    /* ramassage à la palette (pas seulement au contact du corps) */
+    for (const b of st.B) { if (b.h >= 0 || b.cd > 0 || b.y < NJ.GY - 60 || Math.hypot(b.vx, b.vy) > this.GRAB) continue;
+      for (const f of st.F) { if (f.out || f.s in SB_HURT || f.s === 'atk' || b.ng === f.id || this.held(st, f)) continue; const [bx] = this.blade(f); if (Math.abs(b.x - bx) < 46 && f.gnd) { b.h = f.id; b.lt = f.team; b.last = f.id; b.fire = 0; fx('njpick'); break; } } }
+  },
+  botPlan(st, f) {
+    const b = this.nearBall(st, f); if (!b) return; const dir = f.team === 0 ? 1 : -1, goal = dir > 0 ? 1540 : 60, h = this.holder(st, b);
+    if (h === f) {
+      f.face = dir; const dist = Math.abs(goal - f.x), block = this.foes(st, f).find((q) => (q.x - f.x) * dir > 0 && (q.x - f.x) * dir < 220);
+      if (dist < 520 || (block && Math.random() < 0.5) || Math.random() < 0.06 + f.sk * 0.05) { f.ix = 0; f.bq.push([dist > 420 ? 'K' : 'P', 0]); return; }
+      f.ix = dir; return;
+    }
+    if (h && h.team === f.team) { this.goTo(f, h.x + dir * 300, 80); return this.botBrawl(st, f); }
+    if (h) { const [bx] = this.blade(h); this.goTo(f, bx - Math.sign(bx - f.x || 1) * 70, 20); if (Math.abs(f.x - h.x) < 200 && Math.random() < 0.3 + f.sk * 0.5) { f.face = Math.sign(h.x - f.x) || 1; f.bq.push([Math.random() < 0.5 ? 'P' : 'K', 0]); } return; }
+    /* palet libre : on aligne la palette dessus */
+    const closer = this.mates(st, f).some((m) => Math.abs(m.x - b.x) + 40 < Math.abs(f.x - b.x));
+    if (closer && Math.random() < 0.7) { this.goTo(f, (b.x + (dir > 0 ? 200 : 1400)) / 2, 60); return; }
+    this.goTo(f, b.x - dir * 92, 12); if (Math.abs(b.x - (f.x + dir * 92)) < 60) f.face = dir;
+  },
   drawWorld(c, st, T) {
     const gy = NJ.GY; c.save(); const g = c.createLinearGradient(0, gy, 0, gy + 120); g.addColorStop(0, 'rgba(235,248,255,.95)'); g.addColorStop(1, 'rgba(170,215,240,.9)'); c.fillStyle = g; c.fillRect(fitX0() - 400, gy, fitW() + 800, 140);
     c.fillStyle = 'rgba(220,40,60,.6)'; c.fillRect(796, gy, 8, 140); c.fillStyle = 'rgba(40,110,220,.55)'; c.fillRect(530, gy, 8, 140); c.fillRect(1062, gy, 8, 140); c.strokeStyle = 'rgba(40,110,220,.5)'; c.lineWidth = 4; c.beginPath(); c.ellipse(800, gy + 40, 90, 14, 0, 0, TAU); c.stroke();
     c.fillStyle = '#ffffff'; for (let x = 0; x < 1600; x += 200) { c.globalAlpha = 0.25; c.fillRect(x + ((T * 20) % 200), gy + 10, 80, 3); } c.restore();
     sbGoalDraw(c, 70, -1, this.GH, T, this.TEAM[0].c); sbGoalDraw(c, 1530, 1, this.GH, T, this.TEAM[1].c);
+    /* qui a le palet : anneau lumineux sous le porteur */
+    for (const b of st.B) { const h = this.holder(st, b); if (h) { c.save(); c.strokeStyle = this.TEAM[h.team % 2].c; c.globalAlpha = 0.6 + 0.3 * Math.sin(T * 10); c.lineWidth = 5; c.beginPath(); c.ellipse(b.x, gy + 2, 34, 8, 0, 0, TAU); c.stroke(); c.restore(); } }
   },
   drawFront(c, st, T) { sbBalls(c, this, st, T); for (const x of [70, 1530]) { c.save(); c.strokeStyle = BM_INK; c.lineWidth = 12; c.beginPath(); c.moveTo(x, NJ.GY); c.lineTo(x, NJ.GY - this.GH); c.lineTo(x + (x < 800 ? -60 : 60), NJ.GY - this.GH); c.stroke(); c.strokeStyle = '#e8323c'; c.lineWidth = 7; c.stroke(); c.restore(); } },
 });
@@ -346,9 +391,9 @@ sbGame({
   drawFront(c, st, T) { sbBalls(c, this, st, T); },
 });
 
-/* =================================== SUMO-RING =================================== */
-sbGame({
-  id: 'sumo', name: 'Sumo-ring', icon: '🙇', grad: ['#ffcf6a', '#7a1a1a'], tag: 'Pousse-les hors du ring qui rétrécit',
+/* =================================== KARATÉ-RING (ring qui rétrécit, coups qui envoient loin) =================================== */
+const RING_GAME = {
+  id: 'karatering', name: 'Karaté-ring', icon: '🥋', grad: ['#ffcf6a', '#7a1a1a'], tag: 'Éjecte-les du ring qui rétrécit',
   how: 'Pas de vie à perdre ici : chaque coup reçu fait monter ton pourcentage, et plus il est haut, plus tu voles loin ! Sors les autres du ring (ils tombent à l’eau). Le ring rétrécit avec le temps. Les finales de combo (3e coup) envoient très loin. Bonus : poids lourd (on te bouge moins), force, vitesse, invincible. Dernier sur le ring = manche gagnée, 3 manches pour gagner. À 3 ou 4 : chacun pour soi ou équipes. Seul : 30 niveaux.',
   FFA: 1, BALL: null, GOALS: 99, TIME: 75, MHP: 9999, NOWALL: 1, ARS: [0, 2, 6, 3, 4], target: 3, UNIT: 0,
   PL: [[]],
@@ -402,7 +447,57 @@ sbGame({
     c.fillStyle = '#fff'; c.fillRect(760, gy + 10, 8, 18); c.fillRect(832, gy + 10, 8, 18);
   },
   drawFront(c, st, T) {},
-});
+};
+sbGame(RING_GAME);
+
+/* =================================== SUMO-RING (vrai sumo : poussées, gifles, charges) =================================== */
+SB_ATK.tsup = { s: 0.05, a: 0.07, r: 0.1, dmg: 3, kb: [470, 0], box: [8, 108, -160, -70], hs: 0.14, sfx: 'njp', lm: 'fh' };
+SB_ATK.tsup2 = { s: 0.05, a: 0.07, r: 0.1, dmg: 3, kb: [470, 0], box: [8, 108, -160, -70], hs: 0.14, sfx: 'njp', lm: 'bh' };
+SB_ATK.charge = { s: 0.12, a: 0.24, r: 0.3, dmg: 6, kb: [980, -220], box: [0, 92, -160, -30], down: 1, sfx: 'njh', lm: 'fh' };
+SB_ATK.shiko = { s: 0.28, a: 0.06, r: 0.26 };
+SB_POSE.tsup = [{ fa1: 1.1, fa2: 1.5, lean: 0.3, fl1: 0.85, fl2: 1.1, bl1: -0.7, bl2: 1.0 }, { fa1: 1.62, fa2: 0.05, ba1: 0.9, ba2: 1.3, lean: 0.45, fl1: 0.9, fl2: 1.0, bl1: -0.75, bl2: 0.9 }];
+SB_POSE.tsup2 = [{ ba1: 1.0, ba2: 1.6, lean: 0.3, fl1: 0.85, fl2: 1.1, bl1: -0.7, bl2: 1.0 }, { ba1: 1.62, ba2: 0.05, fa1: 0.9, fa2: 1.3, lean: 0.45, fl1: 0.9, fl2: 1.0, bl1: -0.75, bl2: 0.9 }];
+SB_POSE.charge = [{ lean: 0.62, fa1: 1.3, fa2: 0.6, ba1: 1.2, ba2: 0.7, fl1: 0.95, fl2: 1.4, bl1: -0.5, bl2: 0.9 }, { lean: 0.8, fa1: 1.55, fa2: 0.1, ba1: 1.45, ba2: 0.1, fl1: 0.6, fl2: 0.4, bl1: -0.95, bl2: 0.1 }];
+SB_POSE.shiko = [{ fl1: 1.9, fl2: 1.0, bl1: -0.5, bl2: 0.6, lean: -0.35, fa1: 0.7, fa2: 0.5, ba1: 0.5, ba2: 0.6 }, { fl1: 0.85, fl2: 1.2, bl1: -0.75, bl2: 1.1, lean: 0.3, fa1: 0.4, fa2: 0.3, ba1: 0.4, ba2: 0.3 }];
+const SUMO_K = Object.assign({}, NJ, { JV: 780, JV2: 640, WALK: 250, RUN: 380 });
+sbGame(Object.assign({}, RING_GAME, {
+  id: 'sumo', name: 'Sumo-ring', icon: '🙇', grad: ['#ffe0a0', '#8a2a1a'], tag: 'Vrai sumo : pousse, gifle, charge… hors du dohyo !',
+  how: 'Tu es un sumo : lourd, lent, mais puissant. Marche contre ton adversaire pour le POUSSER (c’est un bras de fer : celui qui pousse le plus fort avance). 👊 = gifles rapides (tsuppari) qui repoussent, à enchaîner sans fin. 🦶 = charge (tachiai) : tu fonces tête baissée et tu renverses. ↓ + 🦶 = shiko : tu frappes le sol, ceux qui sont près de toi reculent. Reste immobile face à l’autre pour encaisser. Plus tu prends de coups, plus ton pourcentage monte et plus tu recules loin. Fais sortir les autres du dohyo (ils tombent à l’eau). Le dohyo rétrécit avec le temps. 3 manches pour gagner. Seul : 30 niveaux.',
+  K: SUMO_K,
+  onPlace(st, f) { f.look = 'sumo'; f.sz = Math.max(f.boss ? 1.4 : 1.22, f.sz || 1); },
+  preAtk(st, f, btn) {
+    if (!f.gnd) return false;
+    let n; if (btn === 'P') { n = f.alt ? 'tsup2' : 'tsup'; f.alt = !f.alt; } else n = f.iy > 0.5 ? 'shiko' : 'charge';
+    f.s = 'atk'; f.t = 0; f.atk = { n, t: 0, hit: {} }; f.cht = 0;
+    if (n === 'charge') { f.vx = f.face * 900; fx('njwh'); } else f.vx *= 0.3;
+    if (n === 'shiko') fx('njthud'); else if (n !== 'charge') fx('njwh');
+    return true;
+  },
+  rules(st, dt) {
+    RING_GAME.rules.call(this, st, dt);
+    for (const f of st.F) if (f.s === 'atk' && f.atk && f.atk.n === 'shiko' && !f.atk.done && f.atk.t >= 0.28) { /* shiko : onde de choc au sol */
+      f.atk.done = 1; st.shk = Math.min(1, st.shk + 0.5); this.ev(st, 'land', { x: f.x, y: f.y, b: 1 }); fx('boom');
+      for (const g of st.F) { if (g === f || g.out || !g.gnd || g.team === f.team && st.tm === 'team') continue; const d = g.x - f.x; if (Math.abs(d) < 270) { g.vx += Math.sign(d) * 520 * (g.bf.h > 0 ? 0.4 : 1); g.s = 'hurt'; g.t = 0; g.stun = 0.25; } }
+    }
+    /* poussée : marcher contre quelqu'un le fait reculer, sauf s'il pousse aussi */
+    const L = st.F.filter((f) => !f.out && f.gnd && !(f.s in SB_HURT));
+    for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
+      const a = L[i], b = L[j], dx = b.x - a.x; if (Math.abs(dx) > 34 * ((a.sz || 1) + (b.sz || 1)) + 6) continue; if (st.tm === 'team' && a.team === b.team) continue;
+      const d = Math.sign(dx) || 1, pa = Math.max(0, a.ix * d) * (a.bf.h > 0 ? 1.6 : 1) * (a.bf.p > 0 ? 1.4 : 1) * (a.sz || 1), pb = Math.max(0, -b.ix * d) * (b.bf.h > 0 ? 1.6 : 1) * (b.bf.p > 0 ? 1.4 : 1) * (b.sz || 1), net = (pa - pb) * 230 * dt;
+      a.x += net; b.x += net; if (Math.abs(net) > 0.5 && Math.random() < 0.08) this.ev(st, 'land', { x: (a.x + b.x) / 2, y: a.y });
+    }
+  },
+  botPlan(st, f) {
+    const R = this.ring(st), foes = this.foes(st, f); if (!foes.length) { f.ix = 0; return; }
+    const tg = foes.sort((a, q) => Math.abs(a.x - f.x) - Math.abs(q.x - f.x))[0], dx = tg.x - f.x, edge = R - Math.abs(f.x - 800);
+    f.face = Math.sign(dx) || 1;
+    if (Math.abs(dx) > 260) { f.ix = Math.sign(dx) * 0.8; if (Math.random() < 0.15 + f.sk * 0.25 && Math.abs(dx) < 420) f.bq.push(['K', 0]); return; }
+    if (Math.abs(dx) > 90) { f.ix = Math.sign(dx); if (Math.random() < 0.25 + f.sk * 0.3) f.bq.push(['P', 0]); return; }
+    /* au contact : pousser (plus fort quand l'autre est près du bord), gifler, parfois shiko */
+    f.ix = Math.sign(dx) * (Math.random() < 0.2 + f.sk * 0.7 ? 1 : 0.4);
+    const r = Math.random(); if (r < 0.3 + f.sk * 0.4) f.bq.push(['P', 0]); else if (r < 0.4 + f.sk * 0.4 && edge > 200) { f.iy = 1; f.bq.push(['K', 0]); }
+  },
+}));
 
 /* =================================== PING-PAF =================================== */
 const PP = { X0: 400, X1: 1200, TY: 560, NT: 495 };

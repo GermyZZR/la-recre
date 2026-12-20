@@ -104,7 +104,7 @@ const SPORT_MOTEUR = Object.assign({}, BASTON_MOTEUR, {
     if (b.h >= 0) {
       const f = this.holder(st, b);
       if (!f || f.out || f.s in SB_HURT) { b.h = -1; b.cd = 0.3; }
-      else { const z = f.sz || 1; b.x = f.x + f.face * 34 * z; b.y = f.y - (f.s === 'crouch' ? 60 : 96) * z; b.vx = f.vx; b.vy = f.vy; b.lt = f.team; b.last = f.id; return; }
+      else { const z = f.sz || 1; if (this.holdPos) { const P = this.holdPos(st, f, b); b.x = P[0]; b.y = P[1]; } else { b.x = f.x + f.face * 34 * z; b.y = f.y - (f.s === 'crouch' ? 60 : 96) * z; } b.vx = f.vx; b.vy = f.vy; b.lt = f.team; b.last = f.id; return; }
     }
     const py = b.y; b.vy += (b.g === undefined ? this.BG : b.g) * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.r2 += (b.vx * dt) / b.r;
     if (this.ballWalls) this.ballWalls(st, b, py);
@@ -228,6 +228,8 @@ function sbBall(c, b, T, kind) {
 function sbShadow(c, g, st, b) { const gy = g.K.GY, h = Math.max(0, gy - b.y); if (h > 900) return; const k = Math.max(0.25, 1 - h / 700); c.fillStyle = `rgba(0,0,0,${0.3 * k})`; c.beginPath(); c.ellipse(b.x, gy + 3, b.r * 1.3 * k, b.r * 0.32 * k, 0, 0, TAU); c.fill(); }
 function sbHud(c, g, st, T, dt, VW) {
   if (!st.F) return;
+  if (g.GOALX && BMC.cam) { const C = BMC.cam; g.GOALX.forEach((gx, k) => { const sx = VW / 2 + (gx - C.x) * C.z; if (sx > 0 && sx < VW) return; const left = sx <= 0, x = left ? 46 : VW - 46, y = (C.VH || 900) / 2 + (NJ.GY - 100 - C.y) * C.z, col = g.TEAM[k].c, pul = 1 + 0.12 * Math.sin(T * 6);
+    c.save(); c.translate(x, clamp(y, 160, (C.VH || 900) - 230)); c.scale(pul, pul); c.fillStyle = col; c.strokeStyle = '#fff'; c.lineWidth = 4; c.beginPath(); if (left) { c.moveTo(-26, 0); c.lineTo(10, -24); c.lineTo(10, 24); } else { c.moveTo(26, 0); c.lineTo(-10, -24); c.lineTo(-10, 24); } c.closePath(); c.fill(); c.stroke(); c.font = `900 14px ${FONT}`; c.textAlign = 'center'; c.fillStyle = '#fff'; c.fillText('BUT', left ? 2 : -2, 42); c.restore(); }); }
   const cx = VW / 2, T0 = g.TEAM[0], T1 = g.TEAM[1], ffa = st.tm === 'ffa';
   if (!ffa) {
     c.save(); c.fillStyle = 'rgba(12,6,24,.8)'; rr(c, cx - 190, 10, 380, 78, 20); c.fill();
