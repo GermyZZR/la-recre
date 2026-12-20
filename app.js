@@ -375,7 +375,7 @@ function drawCorners(c, st, g) {
     const stick = g.input === 'stick' && mine;
     c.save(); c.globalAlpha = alpha;
     if (stick) {
-      const base = E.sb[p.seat] || [x, y], rs = R * 1.05, sv = E.stick[p.seat];
+      const base = E.sb[p.seat] || [x, y], rs = R * 1.3, sv = E.stick[p.seat];
       const sx0 = sv.x, sy0 = sv.y;
       c.fillStyle = col.d + 'aa'; c.beginPath(); c.arc(base[0], base[1], rs, 0, TAU); c.fill();
       c.lineWidth = 4; c.strokeStyle = col.c; c.stroke();
@@ -462,12 +462,12 @@ function pDown(x, y, id) {
 }
 /* socle du stick : appui sur le stick dessiné = direction immédiate (haut, bas, gauche, droite sans glisser) ; ailleurs, le stick naît sous le doigt */
 function stickBase(s, x, y) {
-  const home = cornerXY(E.V.rot ? OPP[s] : s), rs = E.L.R * 1.05;
+  const home = cornerXY(E.V.rot ? OPP[s] : s), rs = E.L.R * 1.3;
   return dist(x, y, home[0], home[1]) <= rs * 1.35 ? [home[0], home[1]] : [x, y];
 }
 function setStick(s, x, y, force) {
   const b = E.sb[s]; if (!b) return;
-  const rs = E.L.R * 1.05; let dx = x - b[0], dy = y - b[1]; const d = Math.hypot(dx, dy);
+  const rs = E.L.R * 1.3; let dx = x - b[0], dy = y - b[1]; const d = Math.hypot(dx, dy);
   const m = Math.min(1, d / rs); if (d > 0) { dx /= d; dy /= d; }
   const r = -E.V.rot, c0 = Math.cos(r), s0 = Math.sin(r);
   E.stick[s] = { x: (dx * c0 - dy * s0) * m, y: (dx * s0 + dy * c0) * m, m };
@@ -4291,7 +4291,7 @@ defGame({
   humansHere(st) { return E.mode === 'local' ? st.players.filter((p) => !p.bot).map((p) => p.seat) : [E.mySeat]; },
   clusters(seats, ox) { // par joueur : stick à gauche de sa zone, boutons à droite (collés aux bords de l'écran)
     ox = ox || 0; const n = seats.length || 1, w = (1600 + 2 * ox) / n;
-    return seats.map((s, i) => { const x0 = -ox + i * w; return { seat: s, x: x0, w, stick: { x: x0 + 140, y: 790, r: 84 }, jump: { x: x0 + w - 255, y: 822, r: 58 }, act: { x: x0 + w - 108, y: 752, r: 66 } }; });
+    return seats.map((s, i) => { const x0 = -ox + i * w; return { seat: s, x: x0, w, stick: { x: x0 + 160, y: 772, r: 108 }, jump: { x: x0 + w - 255, y: 822, r: 58 }, act: { x: x0 + w - 108, y: 752, r: 66 } }; });
   },
   serve(st) {
     const t = st.srvT, mates = st.players.filter((p) => bvTeam(p.seat) === t), sv = mates[st.srvIdx[t] % mates.length];
@@ -4358,12 +4358,12 @@ defGame({
         for (const C of this.clusters(seats, ((ev.vw || 1600) - 1600) / 2)) {
           const p = st.players[C.seat]; if (!p || p.bot) continue;
           if (ev.x < C.x || ev.x > C.x + C.w || ev.y < 420) continue;
-          if (ev.x < C.x + C.w * 0.45) { st._pt[key] = { s: C.seat, x0: C.stick.x }; p.mv = clamp((ev.x - C.stick.x) / 60, -1, 1); break; }
+          if (ev.x < C.x + C.w * 0.45) { st._pt[key] = { s: C.seat, x0: C.stick.x }; p.mv = clamp((ev.x - C.stick.x) / 78, -1, 1); break; }
           const dj = dist(ev.x, ev.y, C.jump.x, C.jump.y), da = dist(ev.x, ev.y, C.act.x, C.act.y);
           if (dj < da) { p.jr = 1; p.jp = 0.15; } else { p.act = 0.24; p.press = 0.15; }
           break;
         }
-      } else if (ev.ty === 'm') { const q = st._pt[key]; if (q) st.players[q.s].mv = clamp((ev.x - q.x0) / 60, -1, 1); }
+      } else if (ev.ty === 'm') { const q = st._pt[key]; if (q) st.players[q.s].mv = clamp((ev.x - q.x0) / 78, -1, 1); }
       else if (ev.ty === 'u') { const q = st._pt[key]; if (q) { st.players[q.s].mv = 0; delete st._pt[key]; } }
     }
     const b = st.ball;
@@ -14265,7 +14265,7 @@ const BASTON_MOTEUR = {
   offs(vw, vh) { return [((vw || 1600) - 1600) / 2, (vh || 900) - 900]; },
   clusters(seats, ox) { /* par joueur : joystick à gauche de sa zone, boutons à droite */
     ox = ox || 0; const n = seats.length || 1, w = (1600 + 2 * ox) / n;
-    return seats.map((s, i) => { const x0 = -ox + i * w, k = n > 1 ? 0.86 : 1; return { seat: s, x: x0, w, st: { x: x0 + 150, y: 768, r: 78 }, P: { x: x0 + w - 118 * k, y: 762, r: 74 * k }, K: { x: x0 + w - 285 * k, y: 812, r: 66 * k } }; });
+    return seats.map((s, i) => { const x0 = -ox + i * w, k = n > 1 ? 0.86 : 1; return { seat: s, x: x0, w, st: { x: x0 + 175, y: 745, r: 112 }, P: { x: x0 + w - 118 * k, y: 762, r: 74 * k }, K: { x: x0 + w - 285 * k, y: 812, r: 66 * k } }; });
   },
   fOf(st, seat) { return st.F && st.F.find((f) => f.seat === seat); },
   readIn(st, raw) {
@@ -14290,7 +14290,7 @@ const BASTON_MOTEUR = {
           if (ev.x < C.x + C.w * 0.46) {
             /* appui sur le joystick dessiné : direction immédiate (haut/bas/gauche/droite sans glisser) ; ailleurs : joystick sous le pouce */
             const onBase = dist(ev.x, ev.y, C.st.x, C.st.y) <= C.st.r * 1.3;
-            const q = (st._pt[key] = { s: C.seat, ox: onBase ? C.st.x : clamp(ev.x, C.x + 90, C.x + C.w * 0.46 - 40), oy: onBase ? C.st.y : clamp(ev.y, 600, 830) }); f.so = [Math.round(q.ox), Math.round(q.oy)];
+            const q = (st._pt[key] = { s: C.seat, ox: onBase ? C.st.x : clamp(ev.x, C.x + 115, C.x + C.w * 0.46 - 40), oy: onBase ? C.st.y : clamp(ev.y, 580, 790) }); f.so = [Math.round(q.ox), Math.round(q.oy)];
             if (onBase) this.stickAt(f, q, ev.x, ev.y);
             break;
           }
@@ -14308,8 +14308,8 @@ const BASTON_MOTEUR = {
   },
   /* direction du joystick depuis la position du doigt (glissé ou appui direct) */
   stickAt(f, q, x, y) {
-    let dx = (x - q.ox) / 66, dy = (y - q.oy) / 66; const m = Math.hypot(dx, dy);
-    if (m > 1.6) { q.ox = x - (dx / m) * 66 * 1.6; q.oy = y - (dy / m) * 66 * 1.6; f.so = [Math.round(q.ox), Math.round(q.oy)]; } /* le socle suit le doigt s'il part trop loin */
+    let dx = (x - q.ox) / 92, dy = (y - q.oy) / 92; const m = Math.hypot(dx, dy);
+    if (m > 1.6) { q.ox = x - (dx / m) * 92 * 1.6; q.oy = y - (dy / m) * 92 * 1.6; f.so = [Math.round(q.ox), Math.round(q.oy)]; } /* le socle suit le doigt s'il part trop loin */
     if (m > 1) { dx /= m; dy /= m; }
     const piy = f.iy; f.ix = Math.abs(dx) < 0.3 ? 0 : dx; f.iy = Math.abs(dy) < 0.38 ? 0 : dy;
     if (f.iy < -0.55 && !(piy < -0.55)) f.jq = 0.15;
@@ -14991,8 +14991,8 @@ function bmControls(c, g, st, T, ox) {
   for (const C of g.clusters(here, ox)) {
     const f = g.fOf(st, C.seat); if (!f || f.out) continue;
     c.save();
-    if (f.so) { const [ox, oy] = f.so; c.globalAlpha = 0.6; c.fillStyle = 'rgba(10,5,20,.45)'; c.beginPath(); c.arc(ox, oy, 78, 0, TAU); c.fill(); c.strokeStyle = f.c; c.lineWidth = 4; c.stroke();
-      c.globalAlpha = 0.9; const kx = ox + f.ix * 62, ky = oy + f.iy * 62, gr = c.createRadialGradient(kx - 10, ky - 12, 4, kx, ky, 40); gr.addColorStop(0, '#ffffff'); gr.addColorStop(1, f.c); c.fillStyle = gr; c.beginPath(); c.arc(kx, ky, 38, 0, TAU); c.fill(); }
+    if (f.so) { const [ox, oy] = f.so; c.globalAlpha = 0.6; c.fillStyle = 'rgba(10,5,20,.45)'; c.beginPath(); c.arc(ox, oy, 112, 0, TAU); c.fill(); c.strokeStyle = f.c; c.lineWidth = 4; c.stroke();
+      c.globalAlpha = 0.9; const kx = ox + f.ix * 88, ky = oy + f.iy * 88, gr = c.createRadialGradient(kx - 14, ky - 16, 5, kx, ky, 54); gr.addColorStop(0, '#ffffff'); gr.addColorStop(1, f.c); c.fillStyle = gr; c.beginPath(); c.arc(kx, ky, 52, 0, TAU); c.fill(); }
     else { const S = C.st; c.globalAlpha = 0.42; c.fillStyle = 'rgba(10,5,20,.35)'; c.beginPath(); c.arc(S.x, S.y, S.r, 0, TAU); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 3; c.setLineDash([10, 10]); c.stroke(); c.setLineDash([]);
       /* flèches : on peut appuyer directement dessus */ c.fillStyle = '#fff'; for (let i = 0; i < 4; i++) { const a = (i * Math.PI) / 2; c.save(); c.translate(S.x + Math.cos(a) * S.r * 0.66, S.y + Math.sin(a) * S.r * 0.66); c.rotate(a); c.beginPath(); c.moveTo(12, 0); c.lineTo(-8, -11); c.lineTo(-8, 11); c.closePath(); c.fill(); c.restore(); } }
     for (const [B, e, on] of [[C.P, '👊', f.pP > 0], [C.K, '🦶', f.pK > 0]]) {

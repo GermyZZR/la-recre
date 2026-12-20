@@ -44,7 +44,7 @@ const BASTON_MOTEUR = {
   offs(vw, vh) { return [((vw || 1600) - 1600) / 2, (vh || 900) - 900]; },
   clusters(seats, ox) { /* par joueur : joystick à gauche de sa zone, boutons à droite */
     ox = ox || 0; const n = seats.length || 1, w = (1600 + 2 * ox) / n;
-    return seats.map((s, i) => { const x0 = -ox + i * w, k = n > 1 ? 0.86 : 1; return { seat: s, x: x0, w, st: { x: x0 + 150, y: 768, r: 78 }, P: { x: x0 + w - 118 * k, y: 762, r: 74 * k }, K: { x: x0 + w - 285 * k, y: 812, r: 66 * k } }; });
+    return seats.map((s, i) => { const x0 = -ox + i * w, k = n > 1 ? 0.86 : 1; return { seat: s, x: x0, w, st: { x: x0 + 175, y: 745, r: 112 }, P: { x: x0 + w - 118 * k, y: 762, r: 74 * k }, K: { x: x0 + w - 285 * k, y: 812, r: 66 * k } }; });
   },
   fOf(st, seat) { return st.F && st.F.find((f) => f.seat === seat); },
   readIn(st, raw) {
@@ -69,7 +69,7 @@ const BASTON_MOTEUR = {
           if (ev.x < C.x + C.w * 0.46) {
             /* appui sur le joystick dessiné : direction immédiate (haut/bas/gauche/droite sans glisser) ; ailleurs : joystick sous le pouce */
             const onBase = dist(ev.x, ev.y, C.st.x, C.st.y) <= C.st.r * 1.3;
-            const q = (st._pt[key] = { s: C.seat, ox: onBase ? C.st.x : clamp(ev.x, C.x + 90, C.x + C.w * 0.46 - 40), oy: onBase ? C.st.y : clamp(ev.y, 600, 830) }); f.so = [Math.round(q.ox), Math.round(q.oy)];
+            const q = (st._pt[key] = { s: C.seat, ox: onBase ? C.st.x : clamp(ev.x, C.x + 115, C.x + C.w * 0.46 - 40), oy: onBase ? C.st.y : clamp(ev.y, 580, 790) }); f.so = [Math.round(q.ox), Math.round(q.oy)];
             if (onBase) this.stickAt(f, q, ev.x, ev.y);
             break;
           }
@@ -87,8 +87,8 @@ const BASTON_MOTEUR = {
   },
   /* direction du joystick depuis la position du doigt (glissé ou appui direct) */
   stickAt(f, q, x, y) {
-    let dx = (x - q.ox) / 66, dy = (y - q.oy) / 66; const m = Math.hypot(dx, dy);
-    if (m > 1.6) { q.ox = x - (dx / m) * 66 * 1.6; q.oy = y - (dy / m) * 66 * 1.6; f.so = [Math.round(q.ox), Math.round(q.oy)]; } /* le socle suit le doigt s'il part trop loin */
+    let dx = (x - q.ox) / 92, dy = (y - q.oy) / 92; const m = Math.hypot(dx, dy);
+    if (m > 1.6) { q.ox = x - (dx / m) * 92 * 1.6; q.oy = y - (dy / m) * 92 * 1.6; f.so = [Math.round(q.ox), Math.round(q.oy)]; } /* le socle suit le doigt s'il part trop loin */
     if (m > 1) { dx /= m; dy /= m; }
     const piy = f.iy; f.ix = Math.abs(dx) < 0.3 ? 0 : dx; f.iy = Math.abs(dy) < 0.38 ? 0 : dy;
     if (f.iy < -0.55 && !(piy < -0.55)) f.jq = 0.15;

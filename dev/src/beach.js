@@ -30,7 +30,7 @@ defGame({
   humansHere(st) { return E.mode === 'local' ? st.players.filter((p) => !p.bot).map((p) => p.seat) : [E.mySeat]; },
   clusters(seats, ox) { // par joueur : stick à gauche de sa zone, boutons à droite (collés aux bords de l'écran)
     ox = ox || 0; const n = seats.length || 1, w = (1600 + 2 * ox) / n;
-    return seats.map((s, i) => { const x0 = -ox + i * w; return { seat: s, x: x0, w, stick: { x: x0 + 140, y: 790, r: 84 }, jump: { x: x0 + w - 255, y: 822, r: 58 }, act: { x: x0 + w - 108, y: 752, r: 66 } }; });
+    return seats.map((s, i) => { const x0 = -ox + i * w; return { seat: s, x: x0, w, stick: { x: x0 + 160, y: 772, r: 108 }, jump: { x: x0 + w - 255, y: 822, r: 58 }, act: { x: x0 + w - 108, y: 752, r: 66 } }; });
   },
   serve(st) {
     const t = st.srvT, mates = st.players.filter((p) => bvTeam(p.seat) === t), sv = mates[st.srvIdx[t] % mates.length];
@@ -97,12 +97,12 @@ defGame({
         for (const C of this.clusters(seats, ((ev.vw || 1600) - 1600) / 2)) {
           const p = st.players[C.seat]; if (!p || p.bot) continue;
           if (ev.x < C.x || ev.x > C.x + C.w || ev.y < 420) continue;
-          if (ev.x < C.x + C.w * 0.45) { st._pt[key] = { s: C.seat, x0: C.stick.x }; p.mv = clamp((ev.x - C.stick.x) / 60, -1, 1); break; }
+          if (ev.x < C.x + C.w * 0.45) { st._pt[key] = { s: C.seat, x0: C.stick.x }; p.mv = clamp((ev.x - C.stick.x) / 78, -1, 1); break; }
           const dj = dist(ev.x, ev.y, C.jump.x, C.jump.y), da = dist(ev.x, ev.y, C.act.x, C.act.y);
           if (dj < da) { p.jr = 1; p.jp = 0.15; } else { p.act = 0.24; p.press = 0.15; }
           break;
         }
-      } else if (ev.ty === 'm') { const q = st._pt[key]; if (q) st.players[q.s].mv = clamp((ev.x - q.x0) / 60, -1, 1); }
+      } else if (ev.ty === 'm') { const q = st._pt[key]; if (q) st.players[q.s].mv = clamp((ev.x - q.x0) / 78, -1, 1); }
       else if (ev.ty === 'u') { const q = st._pt[key]; if (q) { st.players[q.s].mv = 0; delete st._pt[key]; } }
     }
     const b = st.ball;

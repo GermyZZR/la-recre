@@ -365,7 +365,7 @@ function drawCorners(c, st, g) {
     const stick = g.input === 'stick' && mine;
     c.save(); c.globalAlpha = alpha;
     if (stick) {
-      const base = E.sb[p.seat] || [x, y], rs = R * 1.05, sv = E.stick[p.seat];
+      const base = E.sb[p.seat] || [x, y], rs = R * 1.3, sv = E.stick[p.seat];
       const sx0 = sv.x, sy0 = sv.y;
       c.fillStyle = col.d + 'aa'; c.beginPath(); c.arc(base[0], base[1], rs, 0, TAU); c.fill();
       c.lineWidth = 4; c.strokeStyle = col.c; c.stroke();
@@ -452,12 +452,12 @@ function pDown(x, y, id) {
 }
 /* socle du stick : appui sur le stick dessiné = direction immédiate (haut, bas, gauche, droite sans glisser) ; ailleurs, le stick naît sous le doigt */
 function stickBase(s, x, y) {
-  const home = cornerXY(E.V.rot ? OPP[s] : s), rs = E.L.R * 1.05;
+  const home = cornerXY(E.V.rot ? OPP[s] : s), rs = E.L.R * 1.3;
   return dist(x, y, home[0], home[1]) <= rs * 1.35 ? [home[0], home[1]] : [x, y];
 }
 function setStick(s, x, y, force) {
   const b = E.sb[s]; if (!b) return;
-  const rs = E.L.R * 1.05; let dx = x - b[0], dy = y - b[1]; const d = Math.hypot(dx, dy);
+  const rs = E.L.R * 1.3; let dx = x - b[0], dy = y - b[1]; const d = Math.hypot(dx, dy);
   const m = Math.min(1, d / rs); if (d > 0) { dx /= d; dy /= d; }
   const r = -E.V.rot, c0 = Math.cos(r), s0 = Math.sin(r);
   E.stick[s] = { x: (dx * c0 - dy * s0) * m, y: (dx * s0 + dy * c0) * m, m };

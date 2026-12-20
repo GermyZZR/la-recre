@@ -308,8 +308,8 @@ function bmControls(c, g, st, T, ox) {
   for (const C of g.clusters(here, ox)) {
     const f = g.fOf(st, C.seat); if (!f || f.out) continue;
     c.save();
-    if (f.so) { const [ox, oy] = f.so; c.globalAlpha = 0.6; c.fillStyle = 'rgba(10,5,20,.45)'; c.beginPath(); c.arc(ox, oy, 78, 0, TAU); c.fill(); c.strokeStyle = f.c; c.lineWidth = 4; c.stroke();
-      c.globalAlpha = 0.9; const kx = ox + f.ix * 62, ky = oy + f.iy * 62, gr = c.createRadialGradient(kx - 10, ky - 12, 4, kx, ky, 40); gr.addColorStop(0, '#ffffff'); gr.addColorStop(1, f.c); c.fillStyle = gr; c.beginPath(); c.arc(kx, ky, 38, 0, TAU); c.fill(); }
+    if (f.so) { const [ox, oy] = f.so; c.globalAlpha = 0.6; c.fillStyle = 'rgba(10,5,20,.45)'; c.beginPath(); c.arc(ox, oy, 112, 0, TAU); c.fill(); c.strokeStyle = f.c; c.lineWidth = 4; c.stroke();
+      c.globalAlpha = 0.9; const kx = ox + f.ix * 88, ky = oy + f.iy * 88, gr = c.createRadialGradient(kx - 14, ky - 16, 5, kx, ky, 54); gr.addColorStop(0, '#ffffff'); gr.addColorStop(1, f.c); c.fillStyle = gr; c.beginPath(); c.arc(kx, ky, 52, 0, TAU); c.fill(); }
     else { const S = C.st; c.globalAlpha = 0.42; c.fillStyle = 'rgba(10,5,20,.35)'; c.beginPath(); c.arc(S.x, S.y, S.r, 0, TAU); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 3; c.setLineDash([10, 10]); c.stroke(); c.setLineDash([]);
       /* flèches : on peut appuyer directement dessus */ c.fillStyle = '#fff'; for (let i = 0; i < 4; i++) { const a = (i * Math.PI) / 2; c.save(); c.translate(S.x + Math.cos(a) * S.r * 0.66, S.y + Math.sin(a) * S.r * 0.66); c.rotate(a); c.beginPath(); c.moveTo(12, 0); c.lineTo(-8, -11); c.lineTo(-8, 11); c.closePath(); c.fill(); c.restore(); } }
     for (const [B, e, on] of [[C.P, '👊', f.pP > 0], [C.K, '🦶', f.pK > 0]]) {
