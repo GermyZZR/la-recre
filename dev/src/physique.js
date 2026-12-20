@@ -128,7 +128,7 @@ function ccGround() { // arène en cuvette avec bosses
   return pts;
 }
 defGame({
-  id: 'crashcars', name: 'Crash cars', icon: '🏎️', cat: 'physique', min: 2, max: 2, target: 3, orient: 'landscape', board: [1600, 900], input: 'raw', noCorners: true, fixedView: true,
+  id: 'crashcars', name: 'Crash cars', icon: '🏎️', cat: 'physique', min: 2, max: 2, target: 3, orient: 'landscape', fit: 'center', board: [1600, 900], input: 'raw', noCorners: true, fixedView: true,
   grad: ['#ff512f', '#dd2476'],
   tag: 'Écrase la tête de l’autre pilote',
   how: 'À chaque manche, les deux pilotes ont le même véhicule : voitures, motos ou monster trucks, dans une arène en cuvette. Chacun a deux boutons dans son coin : AVANT pour foncer, ARRIÈRE pour reculer (aucun bouton : tu roules en roue libre). Le but : toucher la TÊTE de l’autre pilote avec ton véhicule (roues, carrosserie…), sans te faire toucher la tienne ! On peut se retourner, faire des sauts et des loopings ; un véhicule retourné et immobile se remet tout seul sur ses roues. 3 points pour gagner.',
@@ -141,8 +141,8 @@ defGame({
     const kind = ri(0, 2); st._v = st.players.map((p, i) => this.vehicle(e, i, kind)); /* même véhicule pour les deux : duel équilibré */ st.flip = []; st.v = []; st.t = 0; st.hit = null;
     MT.Events.on(e, 'collisionStart', (ev) => { for (const pr2 of ev.pairs) for (const [a, b] of [[pr2.bodyA, pr2.bodyB], [pr2.bodyB, pr2.bodyA]]) { if (a.plugin && a.plugin.head !== undefined && b.plugin && b.plugin.car !== undefined && b.plugin.car !== a.plugin.head) st._hits = (st._hits || []).concat(a.plugin.head); } });
   },
-  btns(i) { // boutons de chaque pilote : [x, y, w, h, sens]
-    return i === 0 ? [[20, 730, 200, 150, -1], [240, 730, 200, 150, 1]] : [[1160, 730, 200, 150, 1], [1380, 730, 200, 150, -1]];
+  btns(i, ox) { // boutons de chaque pilote : [x, y, w, h, sens] — collés aux bords de l'écran
+    ox = ox || 0; return i === 0 ? [[20 - ox, 730, 200, 150, -1], [240 - ox, 730, 200, 150, 1]] : [[1160 + ox, 730, 200, 150, 1], [1380 + ox, 730, 200, 150, -1]];
   },
   ctl(st, i) { let m = 0; for (const k in st._ptr || {}) { const q = st._ptr[k]; if (q.i === i) m = q.m; } return m; },
   vehicle(e, i, kind) {
@@ -164,7 +164,7 @@ defGame({
       const key = ev.seat + ':' + ev.id;
       if (ev.ty === 'kd' || ev.ty === 'ku') { const a = String(ev.id).split(':')[1], i = ev.seat >= 0 ? ev.seat : 0; if (ev.ty === 'ku') delete st._ptr['k' + a + i]; else if (a === 'left' || a === 'right') st._ptr['k' + a + i] = { i, m: (a === 'right') === (i === 0) ? 1 : -1 }; continue; }
       if (ev.ty === 'u') { delete st._ptr[key]; continue; }
-      if (ev.ty === 'd' || ev.ty === 'm') { let hit = null; for (let i = 0; i < 2; i++) { if (ev.seat >= 0 && ev.seat !== st.players[i].seat) continue; for (const [x, y, w, h, m] of this.btns(i)) if (ev.x > x - 20 && ev.x < x + w + 20 && ev.y > y - 60 && ev.y < y + h + 20) hit = { i, m }; } if (hit) st._ptr[key] = hit; else if (ev.ty === 'd') delete st._ptr[key]; }
+      if (ev.ty === 'd' || ev.ty === 'm') { let hit = null; for (let i = 0; i < 2; i++) { if (ev.seat >= 0 && ev.seat !== st.players[i].seat) continue; for (const [x, y, w, h, m] of this.btns(i, ((ev.vw || 1600) - 1600) / 2)) if (ev.x > x - 20 && ev.x < x + w + 20 && ev.y > y - 60 && ev.y < y + h + 20) hit = { i, m }; } if (hit) st._ptr[key] = hit; else if (ev.ty === 'd') delete st._ptr[key]; }
     }
     if (st.phase === 'play') {
       st.t += dt;
@@ -190,11 +190,11 @@ defGame({
     if (st.t > 45) win(st, [], 'Temps écoulé : personne ne marque', 2);
   },
   draw(c, st) {
-    const g = c.createLinearGradient(0, 0, 0, 900); g.addColorStop(0, '#ff9a5a'); g.addColorStop(1, '#ffd6a0'); c.fillStyle = g; c.fillRect(0, 0, 1600, 900);
+    const g = c.createLinearGradient(0, 0, 0, 900); g.addColorStop(0, '#ff9a5a'); g.addColorStop(1, '#ffd6a0'); c.fillStyle = g; fitFill(c, 900);
     { const sg = c.createRadialGradient(1250, 220, 10, 1250, 220, 220); sg.addColorStop(0, 'rgba(255,255,220,1)'); sg.addColorStop(0.25, 'rgba(255,230,150,.8)'); sg.addColorStop(1, 'rgba(255,200,120,0)'); c.fillStyle = sg; c.fillRect(1000, 0, 500, 450); }
-    c.fillStyle = 'rgba(120,40,20,.25)'; for (let i = 0; i < 8; i++) { c.beginPath(); c.moveTo(i * 220 - 60, 560); c.lineTo(i * 220 + 60, 380 + (i % 3) * 40); c.lineTo(i * 220 + 180, 560); c.fill(); }
-    c.fillStyle = 'rgba(90,30,10,.3)'; for (let i = 0; i < 6; i++) { c.beginPath(); c.moveTo(i * 300 - 100, 600); c.lineTo(i * 300 + 50, 460 + (i % 2) * 50); c.lineTo(i * 300 + 220, 600); c.fill(); }
-    if (st.ground) { c.fillStyle = '#6b4a2e'; c.beginPath(); c.moveTo(0, 900); st.ground.forEach(([x, y]) => c.lineTo(x, y)); c.lineTo(1600, 900); c.closePath(); c.fill(); c.strokeStyle = '#3e2a18'; c.lineWidth = 8; c.beginPath(); st.ground.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke(); }
+    c.fillStyle = 'rgba(120,40,20,.25)'; for (let i = -3; i < 11; i++) { c.beginPath(); c.moveTo(i * 220 - 60, 560); c.lineTo(i * 220 + 60, 380 + (i % 3) * 40); c.lineTo(i * 220 + 180, 560); c.fill(); }
+    c.fillStyle = 'rgba(90,30,10,.3)'; for (let i = -2; i < 8; i++) { c.beginPath(); c.moveTo(i * 300 - 100, 600); c.lineTo(i * 300 + 50, 460 + (i % 2) * 50); c.lineTo(i * 300 + 220, 600); c.fill(); }
+    if (st.ground) { c.fillStyle = '#6b4a2e'; c.beginPath(); c.moveTo(fitX0(), 900 + (E.FY || 0)); c.lineTo(fitX0(), st.ground[0][1]); st.ground.forEach(([x, y]) => c.lineTo(x, y)); c.lineTo(fitX0() + fitW(), st.ground[st.ground.length - 1][1]); c.lineTo(fitX0() + fitW(), 900 + (E.FY || 0)); c.closePath(); c.fill(); c.strokeStyle = '#3e2a18'; c.lineWidth = 8; c.beginPath(); st.ground.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke(); }
     (st.v || []).forEach((v, i) => {
       const col = SEATS[st.players[i].seat];
       for (const w of [v.w1, v.w2]) { c.save(); c.translate(w[0], w[1]); c.rotate(w[2]); c.fillStyle = '#1b1b1b'; c.beginPath(); c.arc(0, 0, v.R, 0, TAU); c.fill(); c.fillStyle = '#bbb'; c.beginPath(); c.arc(0, 0, v.R * 0.45, 0, TAU); c.fill(); c.strokeStyle = '#555'; c.lineWidth = 4; c.beginPath(); c.moveTo(-v.R * 0.45, 0); c.lineTo(v.R * 0.45, 0); c.stroke(); c.restore(); }
@@ -207,7 +207,7 @@ defGame({
     });
     for (const f of st.flip || []) { c.save(); c.globalAlpha = Math.max(0, 1 - f.t); c.font = `900 44px ${FONT}`; c.textAlign = 'center'; c.fillStyle = '#fff'; c.strokeStyle = 'rgba(0,0,0,.5)'; c.lineWidth = 6; c.strokeText('Hop !', f.x, f.y - f.t * 40); c.fillText('Hop !', f.x, f.y - f.t * 40); c.restore(); }
     if (st.phase === 'play' && st.t !== undefined) say(c, '⏱ ' + Math.max(0, Math.ceil(45 - st.t)), -400, 34, '#fff', { box: 'rgba(0,0,0,.3)' });
-    st.players.forEach((p, i) => { if (p.bot || (E.mode !== 'local' && E.mySeat !== p.seat)) return; const m = this.ctl(st, i); for (const [x, y, w, h, d] of this.btns(i)) { const on = m === d; c.fillStyle = on ? SEATS[p.seat].c : 'rgba(0,0,0,.35)'; rr(c, x, y, w, h, 28); c.fill(); c.strokeStyle = SEATS[p.seat].c; c.lineWidth = 6; c.stroke(); c.fillStyle = '#fff'; c.font = `900 34px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; const fwd = d > 0; c.fillText(fwd ? 'AVANT' : 'ARRIÈRE', x + w / 2, y + h / 2 + 22); c.font = `900 50px ${FONT}`; c.fillText((i === 0) === fwd ? '▶' : '◀', x + w / 2, y + h / 2 - 22); } });
+    st.players.forEach((p, i) => { if (p.bot || (E.mode !== 'local' && E.mySeat !== p.seat)) return; const m = this.ctl(st, i); for (const [x, y, w, h, d] of this.btns(i, E.FX || 0)) { const on = m === d; c.fillStyle = on ? SEATS[p.seat].c : 'rgba(0,0,0,.35)'; rr(c, x, y, w, h, 28); c.fill(); c.strokeStyle = SEATS[p.seat].c; c.lineWidth = 6; c.stroke(); c.fillStyle = '#fff'; c.font = `900 34px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; const fwd = d > 0; c.fillText(fwd ? 'AVANT' : 'ARRIÈRE', x + w / 2, y + h / 2 + 22); c.font = `900 50px ${FONT}`; c.fillText((i === 0) === fwd ? '▶' : '◀', x + w / 2, y + h / 2 - 22); } });
   },
 });
 

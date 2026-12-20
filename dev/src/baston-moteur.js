@@ -347,7 +347,11 @@ const BASTON_MOTEUR = {
     if (f.inv > 0 || f.bf.i > 0) return false;
     tr.dead = 1; if (tr.k === 'zap') tr.dead = 0, (tr.t = 0.6);
     this.ev(st, 'trap', { x: Math.round(f.x), y: Math.round(f.y - 80), tk: tr.k, ar: st.ar });
-    this.ko(st, f, f.x < 800 ? 1 : -1, null, 1); return true;
+    /* piège : -30 % de la jauge ; s'il en restait 30 % ou moins, la jauge tombe au minimum (le prochain coup reçu fait perdre la vie) */
+    const cut = f.mhp * 0.3, dir = f.x < 800 ? 1 : -1;
+    f.hp = f.hp > cut ? Math.max(1, f.hp - cut) : 1;
+    f.atk = null; f.ch = ''; f.s = 'air'; f.t = 0; f.gnd = 0; f.pl = -1; f.vx = dir * 420; f.vy = -720; f.spin = dir * 10; f.rot = 0; f.inv = Math.max(f.inv, 0.25);
+    st.shk = 1; this.ev(st, 'hit', { x: Math.round(f.x), y: Math.round(f.y - 80), d: Math.round(cut), p: 2, id: f.id, c: 0, a: -1 }); fx('njh'); return true;
   },
   /* ----- fin de manche ----- */
   endCheck(st, dt) {

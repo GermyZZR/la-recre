@@ -419,7 +419,7 @@ function ufCard(c, x, y, w, h, k, side, o) {
   c.restore();
 }
 defGame({
-  id: 'unoflip', name: 'Uno Flip', icon: '🌗', cat: 'cartes', min: 2, max: 4, target: 2, input: 'tap', fixedView: true, orient: 'landscape', board: [1600, 1000], layout: 'full',
+  id: 'unoflip', name: 'Uno Flip', icon: '🌗', cat: 'cartes', min: 2, max: 4, target: 2, input: 'tap', fixedView: true, orient: 'landscape', fit: 'center', board: [1600, 1000], layout: 'full',
   grad: ['#ff4fa3', '#1a1030'],
   tag: 'Le Uno qui se retourne',
   how: 'Comme le Uno : pose une carte de même couleur ou même symbole. Mais chaque carte a deux faces ! Face claire : +1, ⇄, ⊘, joker, joker +2. La carte 🔄 RETOURNE tout : la pioche, la défausse et les mains passent sur la face sombre, bien plus méchante : +5, ⊘⊘ (tout le monde passe, tu rejoues), joker 🎨 (le suivant pioche jusqu’à trouver la couleur choisie). Un autre 🔄 ramène la face claire. Pareil : n’importe qui peut poser à tout moment une carte IDENTIQUE (même couleur, même symbole sur la face visible) à celle du milieu en la touchant dans sa main, avant que le joueur suivant la recouvre ; le jeu reprend après lui. Mauvaise carte = 1 carte de pénalité. Quand il ne te reste qu’une carte, appuie vite sur UNO ! Si un autre appuie sur CONTRE-UNO ! avant toi, tu pioches 2 cartes. Le premier sans carte gagne la manche.',

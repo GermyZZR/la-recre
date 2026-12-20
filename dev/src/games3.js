@@ -790,7 +790,7 @@ function handRects(n) {
   return out;
 }
 defGame({
-  id: 'huit', name: '8 américain', icon: '🎴', cat: 'cartes', min: 2, max: 4, target: 2, input: 'tap', fixedView: true, orient: 'landscape', board: [1600, 1000], layout: 'full',
+  id: 'huit', name: '8 américain', icon: '🎴', cat: 'cartes', min: 2, max: 4, target: 2, input: 'tap', fixedView: true, orient: 'landscape', fit: 'center', board: [1600, 1000], layout: 'full',
   grad: ['#ff7a59', '#a62f5a'],
   tag: 'Vide ta main',
   how: 'Pose une carte de même couleur (♠♥♦♣) ou de même valeur. Le 8 change la couleur, le 2 fait piocher 2 cartes au suivant, le Valet le fait passer. Pas de carte ? Touche la pioche. Le premier sans carte gagne. Sur un même écran, on se passe la tablette.',

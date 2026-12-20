@@ -56,7 +56,7 @@ function qeFace(c, f, x, y, s, down) {
 }
 const QE_GRID = (i) => [70 + (i % 6) * 150, 60 + Math.floor(i / 6) * 220 + 90];
 defGame({
-  id: 'quiestce', name: 'Qui est-ce ?', icon: '🕵️', cat: 'plateau', min: 2, max: 2, target: 2, input: 'tap', fixedView: true, orient: 'landscape', board: [1600, 1000], layout: 'full',
+  id: 'quiestce', name: 'Qui est-ce ?', icon: '🕵️', cat: 'plateau', min: 2, max: 2, target: 2, input: 'tap', fixedView: true, orient: 'landscape', fit: 'center', board: [1600, 1000], layout: 'full',
   grad: ['#6a8dff', '#3b2f9a'],
   tag: 'Devine le personnage secret',
   how: 'Chacun a un personnage secret. À ton tour, pose UNE question (touche-la à droite) : le jeu répond oui ou non et retourne les visages qui ne collent plus sur ton plateau. Quand tu penses savoir, touche un visage puis « C’est lui / elle ! ». Bonne réponse : tu gagnes. Mauvaise : tu perds la manche !',
@@ -137,7 +137,7 @@ function unoCard(c, x, y, w, h, k, hi) {
 }
 function unoBack(c, x, y, w, h) { c.fillStyle = '#1b1b2a'; rr(c, x, y, w, h, 16); c.fill(); c.fillStyle = '#e8413c'; c.save(); c.translate(x + w / 2, y + h / 2); c.rotate(-0.5); c.beginPath(); c.ellipse(0, 0, w * 0.36, h * 0.28, 0, 0, TAU); c.fill(); c.restore(); c.fillStyle = '#ffd84a'; c.font = `900 ${w * 0.22}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('UNO', x + w / 2, y + h / 2); }
 defGame({
-  id: 'uno', name: 'Uno', icon: '🟥', cat: 'cartes', min: 2, max: 4, target: 2, input: 'tap', fixedView: true, orient: 'landscape', board: [1600, 1000], layout: 'full',
+  id: 'uno', name: 'Uno', icon: '🟥', cat: 'cartes', min: 2, max: 4, target: 2, input: 'tap', fixedView: true, orient: 'landscape', fit: 'center', board: [1600, 1000], layout: 'full',
   grad: ['#e8413c', '#1e7be0'],
   tag: 'Couleurs, +2, +4 et Uno !',
   how: 'Pose une carte de même couleur ou de même symbole que celle du milieu. ⊘ fait passer le suivant, ⇄ change le sens, +2 fait piocher 2 cartes au suivant (qui passe son tour). Le joker ★ change la couleur, le +4 aussi et fait piocher 4. Pas de carte jouable ? Touche la pioche. Pareil : n’importe qui peut poser à tout moment une carte IDENTIQUE (même couleur, même valeur) à celle du milieu en la touchant dans sa main, avant que le joueur suivant la recouvre ; le jeu reprend après lui. Mauvaise carte = 1 carte de pénalité. Quand il ne te reste qu’une carte, appuie vite sur UNO ! Si un autre appuie sur CONTRE-UNO ! avant toi, tu pioches 2 cartes. Le premier sans carte gagne la manche.',

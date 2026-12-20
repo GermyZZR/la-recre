@@ -435,7 +435,7 @@ const BL = { x0: 140, y0: 160, x1: 1460, y1: 840, r: 20, pr: 34 };
 const BL_POCK = [[BL.x0, BL.y0], [800, BL.y0 - 6], [BL.x1, BL.y0], [BL.x0, BL.y1], [800, BL.y1 + 6], [BL.x1, BL.y1]];
 const BL_COL = ['#fff', '#f5c518', '#1e5bd8', '#e8413c', '#7b3fe4', '#ff8f00', '#1f9d55', '#8b1e1e', '#111', '#f5c518', '#1e5bd8', '#e8413c', '#7b3fe4', '#ff8f00', '#1f9d55', '#8b1e1e'];
 defGame({
-  id: 'billard', name: 'Billard', icon: '🎱', cat: 'adresse', min: 2, max: 2, target: 1, input: 'flick', fixedView: true, sling: true, orient: 'landscape', board: [1600, 1000], layout: 'full',
+  id: 'billard', name: 'Billard', icon: '🎱', cat: 'adresse', min: 2, max: 2, target: 1, input: 'flick', fixedView: true, sling: true, orient: 'landscape', fit: 'center', board: [1600, 1000], layout: 'full',
   grad: ['#1f9d55', '#0b3d22'],
   tag: 'Pleines contre rayées, puis la noire',
   how: 'Tire comme une fronde : pose le doigt, recule (la queue apparaît), vise et lâche. La première bille rentrée te donne ta famille (pleines 1-7 ou rayées 9-15). Tu rejoues tant que tu rentres une des tiennes. Blanche dans un trou = faute. Rentre toutes tes billes puis la noire 8 pour gagner… mais la noire trop tôt fait perdre !',
@@ -506,7 +506,7 @@ defGame({
     for (const f of flicks) { if (f.seat !== st.turn || !isFinite(f.sx)) continue; this.shoot(st, f.sx - f.px, f.sy - f.py); return; }
   },
   draw(c, st) {
-    c.fillStyle = '#3a2412'; c.fillRect(0, 0, 1600, 1000);
+    c.fillStyle = '#3a2412'; fitFill(c, 1000); { const fl = c.createRadialGradient(800, 500, 300, 800, 500, 1200); fl.addColorStop(0, 'rgba(255,200,120,.12)'); fl.addColorStop(1, 'rgba(0,0,0,.35)'); c.fillStyle = fl; fitFill(c, 1000); }
     c.fillStyle = '#6b3f1d'; rr(c, BL.x0 - 60, BL.y0 - 60, BL.x1 - BL.x0 + 120, BL.y1 - BL.y0 + 120, 40); c.fill();
     c.fillStyle = '#1f8a4c'; c.fillRect(BL.x0, BL.y0, BL.x1 - BL.x0, BL.y1 - BL.y0);
     c.strokeStyle = 'rgba(255,255,255,.15)'; c.lineWidth = 3; c.beginPath(); c.moveTo(480, BL.y0); c.lineTo(480, BL.y1); c.stroke();

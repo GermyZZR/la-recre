@@ -237,6 +237,7 @@ function resize() {
   if (g && g.stretch && !(E.st && E.st.H) && H > W * 1.08) { E.SY = clamp((H - 210) / (W - 12), 1, 1.9); BH = Math.round(1000 * E.SY); }
   if (g && g.fit) { const asp = W / H; BW = g.board[0]; BH = g.board[1]; if (asp > BW / BH) BW = Math.round(Math.min(BH * asp, BW * 1.5)); else BH = Math.round(Math.min(BW / asp, BH * 1.5)); } /* tout l'écran, quel que soit le format */
   E.BW = BW; E.BH = BH;
+  E.FX = g && g.fit === 'center' ? (BW - g.board[0]) / 2 : 0; E.FY = g && g.fit === 'center' ? (BH - g.board[1]) / 2 : 0; /* jeu dessiné en 1600×900 au centre d'un écran plus grand */
   E.OY = g && g.vcenter && E.st && E.st.H ? (E.st.H - (g.board ? g.board[1] : 1000)) / 2 : 0; // plateau centré dans un écran plus haut
   cv.width = Math.round(rw * dpr); cv.height = Math.round(rh * dpr);
   cv.style.width = rw + 'px'; cv.style.height = rh + 'px';
@@ -296,9 +297,9 @@ function render() {
   // plateau
   c.save();
   c.translate(bx + bw / 2, by + bh / 2); c.rotate(E.V.rot); c.scale(k, k); c.translate(-BW / 2, -BH / 2);
-  c.save(); rr(c, 0, 0, BW, BH, 46); c.clip();
+  c.save(); rr(c, 0, 0, BW, BH, g.fit ? 0 : 46); c.clip();
   if (E.OY) { c.fillStyle = g.bandBg || (g.grad ? g.grad[1] : '#111'); c.fillRect(0, 0, E.BW, E.BH); }
-  c.save(); if (E.OY) c.translate(0, E.OY); E.inDraw = true;
+  c.save(); if (E.OY) c.translate(0, E.OY); if (E.FX || E.FY) c.translate(E.FX, E.FY); E.inDraw = true;
   try { g.draw(c, st, E.view); } catch (e) { console.error(e); }
   if (E.mode === 'guest' && E.lastS && performance.now() - E.lastS > 4000) { /* plus de nouvelles de l'hôte : on le dit au lieu de rester figé */ c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(0, 0, c.canvas.width, c.canvas.height); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `900 ${Math.round(c.canvas.width / 16)}px ${FONT}`; c.fillText('📡 L’hôte ne répond plus…', c.canvas.width / 2, c.canvas.height / 2 - 20); c.font = `700 ${Math.round(c.canvas.width / 26)}px ${FONT}`; c.fillText('Pause chez l’hôte ou connexion coupée · ⏸ pour quitter', c.canvas.width / 2, c.canvas.height / 2 + 30); c.restore(); }
   E.inDraw = false; c.restore();
@@ -395,7 +396,7 @@ function toBoard(x, y) {
   const L = E.L, k = L.k;
   let dx = (x - (L.bx + L.bw / 2)) / k, dy = (y - (L.by + L.bh / 2)) / k;
   const r = -E.V.rot, cs = Math.cos(r), sn = Math.sin(r);
-  return [dx * cs - dy * sn + E.BW / 2, (dx * sn + dy * cs + E.BH / 2) / (E.SY || 1) - (E.OY || 0)];
+  return [dx * cs - dy * sn + E.BW / 2 - (E.FX || 0), (dx * sn + dy * cs + E.BH / 2) / (E.SY || 1) - (E.OY || 0) - (E.FY || 0)];
 }
 function seatAt(x, y) {
   const st = E.st, L = E.L; let best = -1, bd = 1e9;
@@ -408,7 +409,7 @@ function seatAt(x, y) {
   // zone généreuse : le quart d'écran du joueur
   return bd < Math.max(L.R * 2.2, Math.min(L.W, L.H) * 0.42) ? best : -1;
 }
-function inBoard(x, y) { const [bx, by] = toBoard(x, y); return bx >= 0 && bx <= E.BW && by >= -(E.OY || 0) && by <= E.BH / (E.SY || 1) - (E.OY || 0); }
+function inBoard(x, y) { const [bx, by] = toBoard(x, y), fx = E.FX || 0, fy = E.FY || 0; return bx >= -fx && bx <= E.BW - fx && by >= -(E.OY || 0) - fy && by <= E.BH / (E.SY || 1) - (E.OY || 0) - fy; }
 
 function pDown(x, y, id) {
   au();
@@ -620,3 +621,9 @@ function bandPanels(c, st, info, opts) { // à appeler dans draw d'un jeu vcente
   }
   return true;
 }
+/* zone réellement visible, en coordonnées du jeu, pour les jeux « fit: 'center' » (écran plus large ou plus haut que le plateau) */
+function fitX0() { return E.inDraw ? -(E.FX || 0) : 0; }
+function fitY0() { return E.inDraw ? -(E.FY || 0) : 0; }
+function fitW(w) { return (w || 1600) + 2 * (E.inDraw ? E.FX || 0 : 0); }
+function fitH(h) { return (h || 900) + 2 * (E.inDraw ? E.FY || 0 : 0); }
+function fitFill(c, h) { c.fillRect(fitX0(), fitY0(), fitW(), fitH(h)); }

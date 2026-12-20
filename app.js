@@ -247,6 +247,7 @@ function resize() {
   if (g && g.stretch && !(E.st && E.st.H) && H > W * 1.08) { E.SY = clamp((H - 210) / (W - 12), 1, 1.9); BH = Math.round(1000 * E.SY); }
   if (g && g.fit) { const asp = W / H; BW = g.board[0]; BH = g.board[1]; if (asp > BW / BH) BW = Math.round(Math.min(BH * asp, BW * 1.5)); else BH = Math.round(Math.min(BW / asp, BH * 1.5)); } /* tout l'écran, quel que soit le format */
   E.BW = BW; E.BH = BH;
+  E.FX = g && g.fit === 'center' ? (BW - g.board[0]) / 2 : 0; E.FY = g && g.fit === 'center' ? (BH - g.board[1]) / 2 : 0; /* jeu dessiné en 1600×900 au centre d'un écran plus grand */
   E.OY = g && g.vcenter && E.st && E.st.H ? (E.st.H - (g.board ? g.board[1] : 1000)) / 2 : 0; // plateau centré dans un écran plus haut
   cv.width = Math.round(rw * dpr); cv.height = Math.round(rh * dpr);
   cv.style.width = rw + 'px'; cv.style.height = rh + 'px';
@@ -306,9 +307,9 @@ function render() {
   // plateau
   c.save();
   c.translate(bx + bw / 2, by + bh / 2); c.rotate(E.V.rot); c.scale(k, k); c.translate(-BW / 2, -BH / 2);
-  c.save(); rr(c, 0, 0, BW, BH, 46); c.clip();
+  c.save(); rr(c, 0, 0, BW, BH, g.fit ? 0 : 46); c.clip();
   if (E.OY) { c.fillStyle = g.bandBg || (g.grad ? g.grad[1] : '#111'); c.fillRect(0, 0, E.BW, E.BH); }
-  c.save(); if (E.OY) c.translate(0, E.OY); E.inDraw = true;
+  c.save(); if (E.OY) c.translate(0, E.OY); if (E.FX || E.FY) c.translate(E.FX, E.FY); E.inDraw = true;
   try { g.draw(c, st, E.view); } catch (e) { console.error(e); }
   if (E.mode === 'guest' && E.lastS && performance.now() - E.lastS > 4000) { /* plus de nouvelles de l'hôte : on le dit au lieu de rester figé */ c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(0, 0, c.canvas.width, c.canvas.height); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `900 ${Math.round(c.canvas.width / 16)}px ${FONT}`; c.fillText('📡 L’hôte ne répond plus…', c.canvas.width / 2, c.canvas.height / 2 - 20); c.font = `700 ${Math.round(c.canvas.width / 26)}px ${FONT}`; c.fillText('Pause chez l’hôte ou connexion coupée · ⏸ pour quitter', c.canvas.width / 2, c.canvas.height / 2 + 30); c.restore(); }
   E.inDraw = false; c.restore();
@@ -405,7 +406,7 @@ function toBoard(x, y) {
   const L = E.L, k = L.k;
   let dx = (x - (L.bx + L.bw / 2)) / k, dy = (y - (L.by + L.bh / 2)) / k;
   const r = -E.V.rot, cs = Math.cos(r), sn = Math.sin(r);
-  return [dx * cs - dy * sn + E.BW / 2, (dx * sn + dy * cs + E.BH / 2) / (E.SY || 1) - (E.OY || 0)];
+  return [dx * cs - dy * sn + E.BW / 2 - (E.FX || 0), (dx * sn + dy * cs + E.BH / 2) / (E.SY || 1) - (E.OY || 0) - (E.FY || 0)];
 }
 function seatAt(x, y) {
   const st = E.st, L = E.L; let best = -1, bd = 1e9;
@@ -418,7 +419,7 @@ function seatAt(x, y) {
   // zone généreuse : le quart d'écran du joueur
   return bd < Math.max(L.R * 2.2, Math.min(L.W, L.H) * 0.42) ? best : -1;
 }
-function inBoard(x, y) { const [bx, by] = toBoard(x, y); return bx >= 0 && bx <= E.BW && by >= -(E.OY || 0) && by <= E.BH / (E.SY || 1) - (E.OY || 0); }
+function inBoard(x, y) { const [bx, by] = toBoard(x, y), fx = E.FX || 0, fy = E.FY || 0; return bx >= -fx && bx <= E.BW - fx && by >= -(E.OY || 0) - fy && by <= E.BH / (E.SY || 1) - (E.OY || 0) - fy; }
 
 function pDown(x, y, id) {
   au();
@@ -630,15 +631,21 @@ function bandPanels(c, st, info, opts) { // à appeler dans draw d'un jeu vcente
   }
   return true;
 }
+/* zone réellement visible, en coordonnées du jeu, pour les jeux « fit: 'center' » (écran plus large ou plus haut que le plateau) */
+function fitX0() { return E.inDraw ? -(E.FX || 0) : 0; }
+function fitY0() { return E.inDraw ? -(E.FY || 0) : 0; }
+function fitW(w) { return (w || 1600) + 2 * (E.inDraw ? E.FX || 0 : 0); }
+function fitH(h) { return (h || 900) + 2 * (E.inDraw ? E.FY || 0 : 0); }
+function fitFill(c, h) { c.fillRect(fitX0(), fitY0(), fitW(), fitH(h)); }
 
 'use strict';
 /* ===== Les mini-jeux ===== */
 function bgGrad(c, a, b) {
   const g = c.createRadialGradient(500, 420, 80, 500, 500, 760);
-  g.addColorStop(0, a); g.addColorStop(1, b); c.fillStyle = g; const o = E.inDraw ? E.OY || 0 : 0, W = Math.max(1000, E.BW || 1000), H = Math.max(1000, E.BH || 1000); c.fillRect(0, -o, W, H);
+  g.addColorStop(0, a); g.addColorStop(1, b); c.fillStyle = g; const o = E.inDraw ? E.OY || 0 : 0, W = Math.max(1000, E.BW || 1000), H = Math.max(1000, E.BH || 1000); c.fillRect(-(E.inDraw ? E.FX || 0 : 0), -o - (E.inDraw ? E.FY || 0 : 0), W, H);
   // lumière douce en haut et vignette sur les bords : plus de profondeur
-  const l = c.createRadialGradient(W / 2, -o + H * 0.15, 20, W / 2, -o + H * 0.15, W * 0.8); l.addColorStop(0, 'rgba(255,255,255,.10)'); l.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = l; c.fillRect(0, -o, W, H);
-  const v = c.createRadialGradient(W / 2, -o + H / 2, Math.min(W, H) * 0.45, W / 2, -o + H / 2, Math.max(W, H) * 0.8); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.28)'); c.fillStyle = v; c.fillRect(0, -o, W, H);
+  const l = c.createRadialGradient(W / 2, -o + H * 0.15, 20, W / 2, -o + H * 0.15, W * 0.8); l.addColorStop(0, 'rgba(255,255,255,.10)'); l.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = l; c.fillRect(-(E.inDraw ? E.FX || 0 : 0), -o - (E.inDraw ? E.FY || 0 : 0), W, H);
+  const v = c.createRadialGradient(W / 2, -o + H / 2, Math.min(W, H) * 0.45, W / 2, -o + H / 2, Math.max(W, H) * 0.8); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.28)'); c.fillStyle = v; c.fillRect(-(E.inDraw ? E.FX || 0 : 0), -o - (E.inDraw ? E.FY || 0 : 0), W, H);
 }
 /* ===== Habillage de saison dans les jeux (purement visuel : aucun effet sur la physique ni les règles) ===== */
 function seaKey() { return E.running && typeof AU !== 'undefined' && AU.sea ? AU.sea : null; }
@@ -2662,7 +2669,7 @@ function handRects(n) {
   return out;
 }
 defGame({
-  id: 'huit', name: '8 américain', icon: '🎴', cat: 'cartes', min: 2, max: 4, target: 2, input: 'tap', fixedView: true, orient: 'landscape', board: [1600, 1000], layout: 'full',
+  id: 'huit', name: '8 américain', icon: '🎴', cat: 'cartes', min: 2, max: 4, target: 2, input: 'tap', fixedView: true, orient: 'landscape', fit: 'center', board: [1600, 1000], layout: 'full',
   grad: ['#ff7a59', '#a62f5a'],
   tag: 'Vide ta main',
   how: 'Pose une carte de même couleur (♠♥♦♣) ou de même valeur. Le 8 change la couleur, le 2 fait piocher 2 cartes au suivant, le Valet le fait passer. Pas de carte ? Touche la pioche. Le premier sans carte gagne. Sur un même écran, on se passe la tablette.',
@@ -4267,7 +4274,7 @@ function bvPredict(st, hY) { // x où la balle repasse à la hauteur hY en desce
   const b = Object.assign({}, st.ball); for (let i = 0; i < 240; i++) { const dt = 1 / 60; b.vy += BV.GB * dt; b.x += b.vx * dt; b.y += b.vy * dt; if (b.vy > 0 && b.y >= hY) return [b.x, i / 60]; } return [b.x, 4];
 }
 defGame({
-  id: 'beach', name: 'Beach-volley', icon: '🏐', cat: 'sports', min: 4, max: 4, onlineMax: 4, target: 999, input: 'raw', layout: 'full', orient: 'landscape', board: [1600, 900], fixedView: true, music: 'sport',
+  id: 'beach', name: 'Beach-volley', icon: '🏐', cat: 'sports', min: 4, max: 4, onlineMax: 4, target: 999, input: 'raw', layout: 'full', orient: 'landscape', fit: 'center', board: [1600, 900], fixedView: true, music: 'sport',
   grad: ['#ffcf6b', '#1f9ad6'],
   tag: '2 contre 2 sur le sable',
   how: 'Vue de côté, en paysage. Stick à gauche pour te déplacer ; à droite, ⬆ pour sauter et 🏐 pour frapper. Pour contrer un smash, saute au filet au bon moment. Le coup s’adapte tout seul : réception, passe, puis smash si tu sautes près du filet. 3 touches par équipe, 15 points avec 2 d’écart. Les robots complètent les équipes.',
@@ -4277,9 +4284,9 @@ defGame({
     this.serve(st);
   },
   humansHere(st) { return E.mode === 'local' ? st.players.filter((p) => !p.bot).map((p) => p.seat) : [E.mySeat]; },
-  clusters(seats) { // par joueur : stick à gauche de sa zone, boutons à droite
-    const n = seats.length || 1, w = 1600 / n;
-    return seats.map((s, i) => { const x0 = i * w; return { seat: s, x: x0, w, stick: { x: x0 + 140, y: 790, r: 84 }, jump: { x: x0 + w - 255, y: 822, r: 58 }, act: { x: x0 + w - 108, y: 752, r: 66 } }; });
+  clusters(seats, ox) { // par joueur : stick à gauche de sa zone, boutons à droite (collés aux bords de l'écran)
+    ox = ox || 0; const n = seats.length || 1, w = (1600 + 2 * ox) / n;
+    return seats.map((s, i) => { const x0 = -ox + i * w; return { seat: s, x: x0, w, stick: { x: x0 + 140, y: 790, r: 84 }, jump: { x: x0 + w - 255, y: 822, r: 58 }, act: { x: x0 + w - 108, y: 752, r: 66 } }; });
   },
   serve(st) {
     const t = st.srvT, mates = st.players.filter((p) => bvTeam(p.seat) === t), sv = mates[st.srvIdx[t] % mates.length];
@@ -4343,7 +4350,7 @@ defGame({
         p.mv = (p.kr ? 1 : 0) - (p.kl ? 1 : 0); continue;
       }
       if (ev.ty === 'd') {
-        for (const C of this.clusters(seats)) {
+        for (const C of this.clusters(seats, ((ev.vw || 1600) - 1600) / 2)) {
           const p = st.players[C.seat]; if (!p || p.bot) continue;
           if (ev.x < C.x || ev.x > C.x + C.w || ev.y < 420) continue;
           if (ev.x < C.x + C.w * 0.45) { st._pt[key] = { s: C.seat, x0: C.stick.x }; p.mv = clamp((ev.x - C.stick.x) / 60, -1, 1); break; }
@@ -4462,16 +4469,16 @@ defGame({
   draw(c, st) {
     // décor
     const T = st.time || 0;
-    const sky = c.createLinearGradient(0, 0, 0, 520); sky.addColorStop(0, '#3fa9f5'); sky.addColorStop(0.6, '#8fd3ff'); sky.addColorStop(1, '#e6f7ff'); c.fillStyle = sky; c.fillRect(0, 0, 1600, 520);
+    const sky = c.createLinearGradient(0, 0, 0, 520); sky.addColorStop(0, '#3fa9f5'); sky.addColorStop(0.6, '#8fd3ff'); sky.addColorStop(1, '#e6f7ff'); c.fillStyle = sky; c.fillRect(fitX0(), fitY0(), fitW(), 520 - fitY0());
     const sg = c.createRadialGradient(1380, 110, 20, 1380, 110, 200); sg.addColorStop(0, 'rgba(255,250,200,1)'); sg.addColorStop(0.3, 'rgba(255,240,160,.8)'); sg.addColorStop(1, 'rgba(255,240,160,0)'); c.fillStyle = sg; c.fillRect(1180, 0, 400, 320);
     c.fillStyle = '#fff6c8'; c.beginPath(); c.arc(1380, 110, 52, 0, TAU); c.fill();
-    c.fillStyle = 'rgba(255,255,255,.92)'; for (const [x0, y, k] of [[180, 120, 1], [900, 80, 0.8], [560, 170, 0.6]]) { const x = ((x0 + T * 8 * k) % 1900) - 150; c.beginPath(); c.ellipse(x, y, 70 * k, 26 * k, 0, 0, TAU); c.ellipse(x + 50 * k, y - 18 * k, 50 * k, 32 * k, 0, 0, TAU); c.ellipse(x + 105 * k, y, 60 * k, 24 * k, 0, 0, TAU); c.fill(); }
+    c.fillStyle = 'rgba(255,255,255,.92)'; for (const [x0, y, k] of [[180, 120, 1], [900, 80, 0.8], [560, 170, 0.6]]) { const x = ((x0 + T * 8 * k) % 2500) - 450; c.beginPath(); c.ellipse(x, y, 70 * k, 26 * k, 0, 0, TAU); c.ellipse(x + 50 * k, y - 18 * k, 50 * k, 32 * k, 0, 0, TAU); c.ellipse(x + 105 * k, y, 60 * k, 24 * k, 0, 0, TAU); c.fill(); }
     c.fillStyle = '#5c9e6a'; c.beginPath(); c.ellipse(330, 478, 170, 34, 0, Math.PI, TAU); c.fill(); c.fillStyle = '#4a8a58'; c.beginPath(); c.ellipse(300, 478, 70, 22, 0, Math.PI, TAU); c.fill();
-    const sea = c.createLinearGradient(0, 470, 0, 560); sea.addColorStop(0, '#1479c4'); sea.addColorStop(0.6, '#2aa7dc'); sea.addColorStop(1, '#7fdcef'); c.fillStyle = sea; c.fillRect(0, 474, 1600, 86);
-    c.fillStyle = 'rgba(255,255,255,.5)'; for (let i = 0; i < 14; i++) { const x = (i * 131 + T * 14) % 1700 - 50, y = 490 + (i % 4) * 16; c.fillRect(x, y, 40 + (i % 3) * 14, 3); }
-    c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 5; c.beginPath(); for (let x = 0; x <= 1600; x += 20) c.lineTo(x, 556 + Math.sin(x / 60 + T * 2) * 4); c.stroke();
-    const sand = c.createLinearGradient(0, 556, 0, 900); sand.addColorStop(0, '#fbe6b0'); sand.addColorStop(1, '#e8bd72'); c.fillStyle = sand; c.fillRect(0, 558, 1600, 342);
-    c.fillStyle = 'rgba(170,120,50,.18)'; for (let i = 0; i < 160; i++) { const x = (i * 977) % 1600, y = 570 + ((i * 613) % 330); c.beginPath(); c.arc(x, y, 1.5 + (i % 3), 0, TAU); c.fill(); }
+    const sea = c.createLinearGradient(0, 470, 0, 560); sea.addColorStop(0, '#1479c4'); sea.addColorStop(0.6, '#2aa7dc'); sea.addColorStop(1, '#7fdcef'); c.fillStyle = sea; c.fillRect(fitX0(), 474, fitW(), 86);
+    c.fillStyle = 'rgba(255,255,255,.5)'; for (let i = 0; i < 20; i++) { const x = (i * 131 + T * 14) % 2500 - 450, y = 490 + (i % 4) * 16; c.fillRect(x, y, 40 + (i % 3) * 14, 3); }
+    c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 5; c.beginPath(); for (let x = fitX0(); x <= fitX0() + fitW(); x += 20) c.lineTo(x, 556 + Math.sin(x / 60 + T * 2) * 4); c.stroke();
+    const sand = c.createLinearGradient(0, 556, 0, 900); sand.addColorStop(0, '#fbe6b0'); sand.addColorStop(1, '#e8bd72'); c.fillStyle = sand; c.fillRect(fitX0(), 558, fitW(), 342 + 2 * (E.FY || 0));
+    c.fillStyle = 'rgba(170,120,50,.18)'; for (let i = 0; i < 160; i++) { const x = fitX0() + ((i * 977) % fitW()), y = 570 + ((i * 613) % 330); c.beginPath(); c.arc(x, y, 1.5 + (i % 3), 0, TAU); c.fill(); }
     // palmiers et parasol en fond
     const palm = (x, h, f) => { c.strokeStyle = '#8a5a2b'; c.lineWidth = 16; c.lineCap = 'round'; c.beginPath(); c.moveTo(x, 600); c.quadraticCurveTo(x + f * 50, 600 - h / 2, x + f * 30, 600 - h); c.stroke(); c.strokeStyle = 'rgba(0,0,0,.15)'; c.lineWidth = 3; for (let k = 1; k < 8; k++) { const yy = 600 - (h * k) / 8; c.beginPath(); c.moveTo(x + f * 50 * (k / 8) * (1.6 - k / 8) - 8, yy); c.lineTo(x + f * 50 * (k / 8) * (1.6 - k / 8) + 8, yy - 4); c.stroke(); } const tx = x + f * 30, ty = 600 - h; c.fillStyle = '#2f9e4f'; for (let k = 0; k < 6; k++) { const a = -Math.PI / 2 + (k - 2.5) * 0.55 + Math.sin(T * 1.5 + k) * 0.05; c.save(); c.translate(tx, ty); c.rotate(a); c.beginPath(); c.ellipse(60, 0, 70, 14, 0.25, 0, TAU); c.fill(); c.restore(); } c.fillStyle = '#6b3f1a'; for (const [dx, dy] of [[-8, 10], [8, 12], [0, 20]]) { c.beginPath(); c.arc(tx + dx, ty + dy, 9, 0, TAU); c.fill(); } };
     palm(40, 330, 1); palm(1560, 300, -1);
@@ -4606,7 +4613,7 @@ defGame({
     const here = this.humansHere(st).filter((s) => st.players[s] && !st.players[s].bot);
     if (!here.length) return;
     c.textAlign = 'center'; c.textBaseline = 'middle';
-    for (const C of this.clusters(here)) {
+    for (const C of this.clusters(here, E.FX || 0)) {
       const p = st.players[C.seat], col = SEATS[C.seat], S = C.stick;
       c.fillStyle = 'rgba(0,0,0,.22)'; c.beginPath(); c.arc(S.x, S.y, S.r, 0, TAU); c.fill(); c.lineWidth = 4; c.strokeStyle = col.c; c.stroke();
       c.font = `900 30px ${FONT}`; c.fillStyle = 'rgba(255,255,255,.7)'; c.fillText('◀', S.x - S.r + 24, S.y); c.fillText('▶', S.x + S.r - 24, S.y);
@@ -4699,16 +4706,17 @@ function feltPattern(c) { // grain de feutrine, calculé une fois
   if (FELT_PAT) return FELT_PAT; try { const cv = document.createElement('canvas'); cv.width = cv.height = 96; const x = cv.getContext('2d'), im = x.createImageData(96, 96); for (let i = 0; i < im.data.length; i += 4) { const v = Math.random() * 255; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 14; } x.putImageData(im, 0, 0); FELT_PAT = c.createPattern(cv, 'repeat'); } catch (e) { FELT_PAT = 'rgba(0,0,0,0)'; } return FELT_PAT;
 }
 function cTable(c, col) {
+  const X = fitX0(), Y = fitY0(), W = fitW(), H = fitH(1000); /* toute la surface visible (écrans plus larges) */
   // bois du rebord
-  const wd = c.createLinearGradient(0, 0, 0, 1000); wd.addColorStop(0, '#5a3418'); wd.addColorStop(0.5, '#7a4a24'); wd.addColorStop(1, '#3e220e'); c.fillStyle = wd; c.fillRect(0, 0, 1600, 1000);
-  c.strokeStyle = 'rgba(0,0,0,.18)'; c.lineWidth = 2; for (let y = 6; y < 1000; y += 14) { c.beginPath(); c.moveTo(0, y); c.bezierCurveTo(500, y + 6, 1100, y - 6, 1600, y + 3); c.stroke(); }
+  const wd = c.createLinearGradient(0, Y, 0, Y + H); wd.addColorStop(0, '#5a3418'); wd.addColorStop(0.5, '#7a4a24'); wd.addColorStop(1, '#3e220e'); c.fillStyle = wd; c.fillRect(X, Y, W, H);
+  c.strokeStyle = 'rgba(0,0,0,.18)'; c.lineWidth = 2; for (let y = Y + 6; y < Y + H; y += 14) { c.beginPath(); c.moveTo(X, y); c.bezierCurveTo(X + W * 0.31, y + 6, X + W * 0.69, y - 6, X + W, y + 3); c.stroke(); }
   // feutrine avec lumière centrale
-  c.save(); rr(c, 18, 18, 1564, 964, 60); c.clip();
-  const g = c.createRadialGradient(800, 450, 80, 800, 500, 1000); g.addColorStop(0, col || '#2a8a57'); g.addColorStop(0.6, col ? col : '#1a6a40'); g.addColorStop(1, '#0a3320'); c.fillStyle = g; c.fillRect(0, 0, 1600, 1000);
-  c.fillStyle = feltPattern(c); c.fillRect(0, 0, 1600, 1000);
-  const v = c.createRadialGradient(800, 500, 500, 800, 500, 1000); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.35)'); c.fillStyle = v; c.fillRect(0, 0, 1600, 1000);
+  c.save(); rr(c, X + 18, Y + 18, W - 36, H - 36, 60); c.clip();
+  const g = c.createRadialGradient(800, 450, 80, 800, 500, 1000 + (W - 1600) / 2); g.addColorStop(0, col || '#2a8a57'); g.addColorStop(0.6, col ? col : '#1a6a40'); g.addColorStop(1, '#0a3320'); c.fillStyle = g; c.fillRect(X, Y, W, H);
+  c.fillStyle = feltPattern(c); c.fillRect(X, Y, W, H);
+  const v = c.createRadialGradient(800, 500, 500, 800, 500, 1000 + (W - 1600) / 2); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.35)'); c.fillStyle = v; c.fillRect(X, Y, W, H);
   c.restore();
-  c.strokeStyle = 'rgba(0,0,0,.45)'; c.lineWidth = 6; rr(c, 18, 18, 1564, 964, 60); c.stroke(); c.strokeStyle = 'rgba(255,220,170,.25)'; c.lineWidth = 2; rr(c, 10, 10, 1580, 980, 66); c.stroke();
+  c.strokeStyle = 'rgba(0,0,0,.45)'; c.lineWidth = 6; rr(c, X + 18, Y + 18, W - 36, H - 36, 60); c.stroke(); c.strokeStyle = 'rgba(255,220,170,.25)'; c.lineWidth = 2; rr(c, X + 10, Y + 10, W - 20, H - 20, 66); c.stroke();
 }
 function cChips(c, st, info) { // bandeau des joueurs
   const o = cOrder(st), n = o.length, w = Math.min(300, 1460 / n);
@@ -5322,7 +5330,7 @@ function mjTapTile(st, t) {
 }
 function mjShuffle(st) { const rest = st.tiles.filter((t) => !t.gone), ks = shuffle(rest.map((t) => [t.k, t.v])); rest.forEach((t, i) => { t.k = ks[i][0]; t.v = ks[i][1]; }); fx('deal'); }
 defGame({
-  id: 'mahjong', name: 'Mahjong', icon: '🀄', cat: 'strategie', min: 1, max: 4, target: 999, input: 'tap', fixedView: true, music: 'calm', orient: 'landscape', board: [1600, 1000], layout: 'full',
+  id: 'mahjong', name: 'Mahjong', icon: '🀄', cat: 'strategie', min: 1, max: 4, target: 999, input: 'tap', fixedView: true, music: 'calm', orient: 'landscape', fit: 'center', board: [1600, 1000], layout: 'full',
   grad: ['#c0392b', '#1b5e3a'],
   tag: 'Solitaire ou chacun son tour',
   how: 'Retire les tuiles par paires identiques (toutes les fleurs vont ensemble, toutes les saisons aussi). Une tuile n’est libre que si rien n’est posé dessus et qu’un de ses côtés gauche ou droit est dégagé. Seul : vide le plateau. À plusieurs : chacun son tour, une paire trouvée rapporte 1 point et on rejoue ; une erreur ou 15 secondes sans rien trouver, et la main passe.',
@@ -5365,7 +5373,7 @@ defGame({
     }
   },
   draw(c, st) {
-    const g = c.createRadialGradient(800, 480, 80, 800, 500, 1000); g.addColorStop(0, '#2b6e4f'); g.addColorStop(1, '#10301f'); c.fillStyle = g; c.fillRect(0, 0, 1600, 1000);
+    const g = c.createRadialGradient(800, 480, 80, 800, 500, 1000); g.addColorStop(0, '#2b6e4f'); g.addColorStop(1, '#10301f'); c.fillStyle = g; fitFill(c, 1000);
     if (!st.tiles) return;
     mjDraw(c, st, st.sel, st.hint);
     const solo = st.players.length === 1, cur = st.players[st.turn], left = st.tiles.filter((t) => !t.gone).length;
@@ -6128,7 +6136,7 @@ function qeFace(c, f, x, y, s, down) {
 }
 const QE_GRID = (i) => [70 + (i % 6) * 150, 60 + Math.floor(i / 6) * 220 + 90];
 defGame({
-  id: 'quiestce', name: 'Qui est-ce ?', icon: '🕵️', cat: 'plateau', min: 2, max: 2, target: 2, input: 'tap', fixedView: true, orient: 'landscape', board: [1600, 1000], layout: 'full',
+  id: 'quiestce', name: 'Qui est-ce ?', icon: '🕵️', cat: 'plateau', min: 2, max: 2, target: 2, input: 'tap', fixedView: true, orient: 'landscape', fit: 'center', board: [1600, 1000], layout: 'full',
   grad: ['#6a8dff', '#3b2f9a'],
   tag: 'Devine le personnage secret',
   how: 'Chacun a un personnage secret. À ton tour, pose UNE question (touche-la à droite) : le jeu répond oui ou non et retourne les visages qui ne collent plus sur ton plateau. Quand tu penses savoir, touche un visage puis « C’est lui / elle ! ». Bonne réponse : tu gagnes. Mauvaise : tu perds la manche !',
@@ -6209,7 +6217,7 @@ function unoCard(c, x, y, w, h, k, hi) {
 }
 function unoBack(c, x, y, w, h) { c.fillStyle = '#1b1b2a'; rr(c, x, y, w, h, 16); c.fill(); c.fillStyle = '#e8413c'; c.save(); c.translate(x + w / 2, y + h / 2); c.rotate(-0.5); c.beginPath(); c.ellipse(0, 0, w * 0.36, h * 0.28, 0, 0, TAU); c.fill(); c.restore(); c.fillStyle = '#ffd84a'; c.font = `900 ${w * 0.22}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('UNO', x + w / 2, y + h / 2); }
 defGame({
-  id: 'uno', name: 'Uno', icon: '🟥', cat: 'cartes', min: 2, max: 4, target: 2, input: 'tap', fixedView: true, orient: 'landscape', board: [1600, 1000], layout: 'full',
+  id: 'uno', name: 'Uno', icon: '🟥', cat: 'cartes', min: 2, max: 4, target: 2, input: 'tap', fixedView: true, orient: 'landscape', fit: 'center', board: [1600, 1000], layout: 'full',
   grad: ['#e8413c', '#1e7be0'],
   tag: 'Couleurs, +2, +4 et Uno !',
   how: 'Pose une carte de même couleur ou de même symbole que celle du milieu. ⊘ fait passer le suivant, ⇄ change le sens, +2 fait piocher 2 cartes au suivant (qui passe son tour). Le joker ★ change la couleur, le +4 aussi et fait piocher 4. Pas de carte jouable ? Touche la pioche. Pareil : n’importe qui peut poser à tout moment une carte IDENTIQUE (même couleur, même valeur) à celle du milieu en la touchant dans sa main, avant que le joueur suivant la recouvre ; le jeu reprend après lui. Mauvaise carte = 1 carte de pénalité. Quand il ne te reste qu’une carte, appuie vite sur UNO ! Si un autre appuie sur CONTRE-UNO ! avant toi, tu pioches 2 cartes. Le premier sans carte gagne la manche.',
@@ -6894,7 +6902,7 @@ const BL = { x0: 140, y0: 160, x1: 1460, y1: 840, r: 20, pr: 34 };
 const BL_POCK = [[BL.x0, BL.y0], [800, BL.y0 - 6], [BL.x1, BL.y0], [BL.x0, BL.y1], [800, BL.y1 + 6], [BL.x1, BL.y1]];
 const BL_COL = ['#fff', '#f5c518', '#1e5bd8', '#e8413c', '#7b3fe4', '#ff8f00', '#1f9d55', '#8b1e1e', '#111', '#f5c518', '#1e5bd8', '#e8413c', '#7b3fe4', '#ff8f00', '#1f9d55', '#8b1e1e'];
 defGame({
-  id: 'billard', name: 'Billard', icon: '🎱', cat: 'adresse', min: 2, max: 2, target: 1, input: 'flick', fixedView: true, sling: true, orient: 'landscape', board: [1600, 1000], layout: 'full',
+  id: 'billard', name: 'Billard', icon: '🎱', cat: 'adresse', min: 2, max: 2, target: 1, input: 'flick', fixedView: true, sling: true, orient: 'landscape', fit: 'center', board: [1600, 1000], layout: 'full',
   grad: ['#1f9d55', '#0b3d22'],
   tag: 'Pleines contre rayées, puis la noire',
   how: 'Tire comme une fronde : pose le doigt, recule (la queue apparaît), vise et lâche. La première bille rentrée te donne ta famille (pleines 1-7 ou rayées 9-15). Tu rejoues tant que tu rentres une des tiennes. Blanche dans un trou = faute. Rentre toutes tes billes puis la noire 8 pour gagner… mais la noire trop tôt fait perdre !',
@@ -6965,7 +6973,7 @@ defGame({
     for (const f of flicks) { if (f.seat !== st.turn || !isFinite(f.sx)) continue; this.shoot(st, f.sx - f.px, f.sy - f.py); return; }
   },
   draw(c, st) {
-    c.fillStyle = '#3a2412'; c.fillRect(0, 0, 1600, 1000);
+    c.fillStyle = '#3a2412'; fitFill(c, 1000); { const fl = c.createRadialGradient(800, 500, 300, 800, 500, 1200); fl.addColorStop(0, 'rgba(255,200,120,.12)'); fl.addColorStop(1, 'rgba(0,0,0,.35)'); c.fillStyle = fl; fitFill(c, 1000); }
     c.fillStyle = '#6b3f1d'; rr(c, BL.x0 - 60, BL.y0 - 60, BL.x1 - BL.x0 + 120, BL.y1 - BL.y0 + 120, 40); c.fill();
     c.fillStyle = '#1f8a4c'; c.fillRect(BL.x0, BL.y0, BL.x1 - BL.x0, BL.y1 - BL.y0);
     c.strokeStyle = 'rgba(255,255,255,.15)'; c.lineWidth = 3; c.beginPath(); c.moveTo(480, BL.y0); c.lineTo(480, BL.y1); c.stroke();
@@ -7125,7 +7133,7 @@ function ccGround() { // arène en cuvette avec bosses
   return pts;
 }
 defGame({
-  id: 'crashcars', name: 'Crash cars', icon: '🏎️', cat: 'physique', min: 2, max: 2, target: 3, orient: 'landscape', board: [1600, 900], input: 'raw', noCorners: true, fixedView: true,
+  id: 'crashcars', name: 'Crash cars', icon: '🏎️', cat: 'physique', min: 2, max: 2, target: 3, orient: 'landscape', fit: 'center', board: [1600, 900], input: 'raw', noCorners: true, fixedView: true,
   grad: ['#ff512f', '#dd2476'],
   tag: 'Écrase la tête de l’autre pilote',
   how: 'À chaque manche, les deux pilotes ont le même véhicule : voitures, motos ou monster trucks, dans une arène en cuvette. Chacun a deux boutons dans son coin : AVANT pour foncer, ARRIÈRE pour reculer (aucun bouton : tu roules en roue libre). Le but : toucher la TÊTE de l’autre pilote avec ton véhicule (roues, carrosserie…), sans te faire toucher la tienne ! On peut se retourner, faire des sauts et des loopings ; un véhicule retourné et immobile se remet tout seul sur ses roues. 3 points pour gagner.',
@@ -7138,8 +7146,8 @@ defGame({
     const kind = ri(0, 2); st._v = st.players.map((p, i) => this.vehicle(e, i, kind)); /* même véhicule pour les deux : duel équilibré */ st.flip = []; st.v = []; st.t = 0; st.hit = null;
     MT.Events.on(e, 'collisionStart', (ev) => { for (const pr2 of ev.pairs) for (const [a, b] of [[pr2.bodyA, pr2.bodyB], [pr2.bodyB, pr2.bodyA]]) { if (a.plugin && a.plugin.head !== undefined && b.plugin && b.plugin.car !== undefined && b.plugin.car !== a.plugin.head) st._hits = (st._hits || []).concat(a.plugin.head); } });
   },
-  btns(i) { // boutons de chaque pilote : [x, y, w, h, sens]
-    return i === 0 ? [[20, 730, 200, 150, -1], [240, 730, 200, 150, 1]] : [[1160, 730, 200, 150, 1], [1380, 730, 200, 150, -1]];
+  btns(i, ox) { // boutons de chaque pilote : [x, y, w, h, sens] — collés aux bords de l'écran
+    ox = ox || 0; return i === 0 ? [[20 - ox, 730, 200, 150, -1], [240 - ox, 730, 200, 150, 1]] : [[1160 + ox, 730, 200, 150, 1], [1380 + ox, 730, 200, 150, -1]];
   },
   ctl(st, i) { let m = 0; for (const k in st._ptr || {}) { const q = st._ptr[k]; if (q.i === i) m = q.m; } return m; },
   vehicle(e, i, kind) {
@@ -7161,7 +7169,7 @@ defGame({
       const key = ev.seat + ':' + ev.id;
       if (ev.ty === 'kd' || ev.ty === 'ku') { const a = String(ev.id).split(':')[1], i = ev.seat >= 0 ? ev.seat : 0; if (ev.ty === 'ku') delete st._ptr['k' + a + i]; else if (a === 'left' || a === 'right') st._ptr['k' + a + i] = { i, m: (a === 'right') === (i === 0) ? 1 : -1 }; continue; }
       if (ev.ty === 'u') { delete st._ptr[key]; continue; }
-      if (ev.ty === 'd' || ev.ty === 'm') { let hit = null; for (let i = 0; i < 2; i++) { if (ev.seat >= 0 && ev.seat !== st.players[i].seat) continue; for (const [x, y, w, h, m] of this.btns(i)) if (ev.x > x - 20 && ev.x < x + w + 20 && ev.y > y - 60 && ev.y < y + h + 20) hit = { i, m }; } if (hit) st._ptr[key] = hit; else if (ev.ty === 'd') delete st._ptr[key]; }
+      if (ev.ty === 'd' || ev.ty === 'm') { let hit = null; for (let i = 0; i < 2; i++) { if (ev.seat >= 0 && ev.seat !== st.players[i].seat) continue; for (const [x, y, w, h, m] of this.btns(i, ((ev.vw || 1600) - 1600) / 2)) if (ev.x > x - 20 && ev.x < x + w + 20 && ev.y > y - 60 && ev.y < y + h + 20) hit = { i, m }; } if (hit) st._ptr[key] = hit; else if (ev.ty === 'd') delete st._ptr[key]; }
     }
     if (st.phase === 'play') {
       st.t += dt;
@@ -7187,11 +7195,11 @@ defGame({
     if (st.t > 45) win(st, [], 'Temps écoulé : personne ne marque', 2);
   },
   draw(c, st) {
-    const g = c.createLinearGradient(0, 0, 0, 900); g.addColorStop(0, '#ff9a5a'); g.addColorStop(1, '#ffd6a0'); c.fillStyle = g; c.fillRect(0, 0, 1600, 900);
+    const g = c.createLinearGradient(0, 0, 0, 900); g.addColorStop(0, '#ff9a5a'); g.addColorStop(1, '#ffd6a0'); c.fillStyle = g; fitFill(c, 900);
     { const sg = c.createRadialGradient(1250, 220, 10, 1250, 220, 220); sg.addColorStop(0, 'rgba(255,255,220,1)'); sg.addColorStop(0.25, 'rgba(255,230,150,.8)'); sg.addColorStop(1, 'rgba(255,200,120,0)'); c.fillStyle = sg; c.fillRect(1000, 0, 500, 450); }
-    c.fillStyle = 'rgba(120,40,20,.25)'; for (let i = 0; i < 8; i++) { c.beginPath(); c.moveTo(i * 220 - 60, 560); c.lineTo(i * 220 + 60, 380 + (i % 3) * 40); c.lineTo(i * 220 + 180, 560); c.fill(); }
-    c.fillStyle = 'rgba(90,30,10,.3)'; for (let i = 0; i < 6; i++) { c.beginPath(); c.moveTo(i * 300 - 100, 600); c.lineTo(i * 300 + 50, 460 + (i % 2) * 50); c.lineTo(i * 300 + 220, 600); c.fill(); }
-    if (st.ground) { c.fillStyle = '#6b4a2e'; c.beginPath(); c.moveTo(0, 900); st.ground.forEach(([x, y]) => c.lineTo(x, y)); c.lineTo(1600, 900); c.closePath(); c.fill(); c.strokeStyle = '#3e2a18'; c.lineWidth = 8; c.beginPath(); st.ground.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke(); }
+    c.fillStyle = 'rgba(120,40,20,.25)'; for (let i = -3; i < 11; i++) { c.beginPath(); c.moveTo(i * 220 - 60, 560); c.lineTo(i * 220 + 60, 380 + (i % 3) * 40); c.lineTo(i * 220 + 180, 560); c.fill(); }
+    c.fillStyle = 'rgba(90,30,10,.3)'; for (let i = -2; i < 8; i++) { c.beginPath(); c.moveTo(i * 300 - 100, 600); c.lineTo(i * 300 + 50, 460 + (i % 2) * 50); c.lineTo(i * 300 + 220, 600); c.fill(); }
+    if (st.ground) { c.fillStyle = '#6b4a2e'; c.beginPath(); c.moveTo(fitX0(), 900 + (E.FY || 0)); c.lineTo(fitX0(), st.ground[0][1]); st.ground.forEach(([x, y]) => c.lineTo(x, y)); c.lineTo(fitX0() + fitW(), st.ground[st.ground.length - 1][1]); c.lineTo(fitX0() + fitW(), 900 + (E.FY || 0)); c.closePath(); c.fill(); c.strokeStyle = '#3e2a18'; c.lineWidth = 8; c.beginPath(); st.ground.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke(); }
     (st.v || []).forEach((v, i) => {
       const col = SEATS[st.players[i].seat];
       for (const w of [v.w1, v.w2]) { c.save(); c.translate(w[0], w[1]); c.rotate(w[2]); c.fillStyle = '#1b1b1b'; c.beginPath(); c.arc(0, 0, v.R, 0, TAU); c.fill(); c.fillStyle = '#bbb'; c.beginPath(); c.arc(0, 0, v.R * 0.45, 0, TAU); c.fill(); c.strokeStyle = '#555'; c.lineWidth = 4; c.beginPath(); c.moveTo(-v.R * 0.45, 0); c.lineTo(v.R * 0.45, 0); c.stroke(); c.restore(); }
@@ -7204,7 +7212,7 @@ defGame({
     });
     for (const f of st.flip || []) { c.save(); c.globalAlpha = Math.max(0, 1 - f.t); c.font = `900 44px ${FONT}`; c.textAlign = 'center'; c.fillStyle = '#fff'; c.strokeStyle = 'rgba(0,0,0,.5)'; c.lineWidth = 6; c.strokeText('Hop !', f.x, f.y - f.t * 40); c.fillText('Hop !', f.x, f.y - f.t * 40); c.restore(); }
     if (st.phase === 'play' && st.t !== undefined) say(c, '⏱ ' + Math.max(0, Math.ceil(45 - st.t)), -400, 34, '#fff', { box: 'rgba(0,0,0,.3)' });
-    st.players.forEach((p, i) => { if (p.bot || (E.mode !== 'local' && E.mySeat !== p.seat)) return; const m = this.ctl(st, i); for (const [x, y, w, h, d] of this.btns(i)) { const on = m === d; c.fillStyle = on ? SEATS[p.seat].c : 'rgba(0,0,0,.35)'; rr(c, x, y, w, h, 28); c.fill(); c.strokeStyle = SEATS[p.seat].c; c.lineWidth = 6; c.stroke(); c.fillStyle = '#fff'; c.font = `900 34px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; const fwd = d > 0; c.fillText(fwd ? 'AVANT' : 'ARRIÈRE', x + w / 2, y + h / 2 + 22); c.font = `900 50px ${FONT}`; c.fillText((i === 0) === fwd ? '▶' : '◀', x + w / 2, y + h / 2 - 22); } });
+    st.players.forEach((p, i) => { if (p.bot || (E.mode !== 'local' && E.mySeat !== p.seat)) return; const m = this.ctl(st, i); for (const [x, y, w, h, d] of this.btns(i, E.FX || 0)) { const on = m === d; c.fillStyle = on ? SEATS[p.seat].c : 'rgba(0,0,0,.35)'; rr(c, x, y, w, h, 28); c.fill(); c.strokeStyle = SEATS[p.seat].c; c.lineWidth = 6; c.stroke(); c.fillStyle = '#fff'; c.font = `900 34px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; const fwd = d > 0; c.fillText(fwd ? 'AVANT' : 'ARRIÈRE', x + w / 2, y + h / 2 + 22); c.font = `900 50px ${FONT}`; c.fillText((i === 0) === fwd ? '▶' : '◀', x + w / 2, y + h / 2 - 22); } });
   },
 });
 
@@ -7710,7 +7718,7 @@ const lastAlive = (st, alive, label) => {
 /* ---------- DUEL DE CANONS ---------- */
 const CN_X = [200, 1400], CN_G = 900;
 defGame({
-  id: 'canons', name: 'Duel de canons', icon: '💥', cat: 'physique', min: 2, max: 2, target: 2, input: 'flick', fixedView: true, sling: true, orient: 'landscape', board: [1600, 900], layout: 'full',
+  id: 'canons', name: 'Duel de canons', icon: '💥', cat: 'physique', min: 2, max: 2, target: 2, input: 'flick', fixedView: true, sling: true, orient: 'landscape', fit: 'center', board: [1600, 900], layout: 'full',
   grad: ['#4b6cb7', '#182848'],
   tag: 'Vise par-dessus la colline',
   how: 'Chacun son tour. Pose le doigt, tire vers l’arrière comme une fronde (la ligne montre l’angle et la force), puis lâche : le boulet part en cloche. Attention au vent 🌬️ ! Chaque explosion creuse le terrain. Touche le canon adverse 3 fois pour gagner la manche.',
@@ -7750,10 +7758,10 @@ defGame({
     for (const f of flicks) { if (f.seat !== st.turn || !isFinite(f.sx)) continue; this.fire(st, f.sx - f.px, f.sy - f.py); return; }
   },
   draw(c, st) {
-    const g = c.createLinearGradient(0, 0, 0, 900); g.addColorStop(0, '#5b86e5'); g.addColorStop(1, '#bfe3ff'); c.fillStyle = g; c.fillRect(0, 0, 1600, 900);
+    const g = c.createLinearGradient(0, 0, 0, 900); g.addColorStop(0, '#5b86e5'); g.addColorStop(1, '#bfe3ff'); c.fillStyle = g; fitFill(c, 900);
     if (!st.h) return;
     c.fillStyle = 'rgba(255,255,255,.85)'; for (const [x, y, k] of [[200, 140, 1], [760, 100, 0.8], [1300, 170, 1.1]]) { c.beginPath(); c.ellipse(x, y, 80 * k, 28 * k, 0, 0, TAU); c.ellipse(x + 55 * k, y - 18 * k, 55 * k, 34 * k, 0, 0, TAU); c.fill(); }
-    { const g = c.createLinearGradient(0, 400, 0, 900); g.addColorStop(0, '#6fb04f'); g.addColorStop(1, '#2f5a22'); c.fillStyle = g; } c.beginPath(); c.moveTo(0, 900); st.h.forEach((y, i) => c.lineTo(i * 20, y)); c.lineTo(1600, 900); c.closePath(); c.fill();
+    { const g = c.createLinearGradient(0, 400, 0, 900); g.addColorStop(0, '#6fb04f'); g.addColorStop(1, '#2f5a22'); c.fillStyle = g; } c.beginPath(); c.moveTo(fitX0(), fitY0() + fitH(900)); c.lineTo(fitX0(), st.h[0]); st.h.forEach((y, i) => c.lineTo(i * 20, y)); c.lineTo(fitX0() + fitW(), st.h[st.h.length - 1]); c.lineTo(fitX0() + fitW(), fitY0() + fitH(900)); c.closePath(); c.fill();
     c.save(); c.clip(); c.fillStyle = 'rgba(0,0,0,.08)'; for (let i = 0; i < 300; i++) c.fillRect((i * 397) % 1600, 400 + ((i * 613) % 500), 4, 4); c.restore();
     c.strokeStyle = '#3a6a2a'; c.lineWidth = 8; c.beginPath(); st.h.forEach((y, i) => (i ? c.lineTo(i * 20, y) : c.moveTo(0, y))); c.stroke();
     const d = myDrag(st);
@@ -7843,7 +7851,7 @@ defGame({
 /* ---------- GRAVITY RUN ---------- */
 const GR_FLOOR = 760, GR_CEIL = 140;
 defGame({
-  id: 'gravity', name: 'Gravity run', icon: '🔄', cat: 'modernes', min: 1, max: 4, target: 3, orient: 'landscape', board: [1600, 900],
+  id: 'gravity', name: 'Gravity run', icon: '🔄', cat: 'modernes', min: 1, max: 4, target: 3, orient: 'landscape', fit: 'center', board: [1600, 900],
   grad: ['#00c9ff', '#6a3093'],
   tag: 'Inverse la gravité au bon moment',
   how: 'Ton coureur avance tout seul. Appuie pour inverser la gravité : il tombe vers le plafond, puis vers le sol au prochain appui. Il faut toujours atterrir sur une plateforme ! Celui qui tombe dans le vide est éliminé ; ça accélère petit à petit. Le dernier en course gagne.',
@@ -7859,7 +7867,7 @@ defGame({
       // on laisse un trou sur une voie pendant que l'autre continue : il y a toujours un chemin
       const x0 = st.gen; O.push([x0 - 40, x0 + gap + len * 0.6]); L.push([x0 + gap, x0 + gap + len]); st.gen = x0 + gap + len * 0.6;
     }
-    st.floor = st.floor.filter((s) => s[1] > st.cam - 300); st.ceil = st.ceil.filter((s) => s[1] > st.cam - 300);
+    st.floor = st.floor.filter((s) => s[1] > st.cam - 800); st.ceil = st.ceil.filter((s) => s[1] > st.cam - 800);
   },
   on(segs, x) { return segs.some(([a, b]) => x >= a - 14 && x <= b + 14); },
   update(st, dt, pr) {
@@ -7887,10 +7895,10 @@ defGame({
     lastAlive(st, (p) => p.alive, 'court le plus loin !');
   },
   draw(c, st) {
-    const g = c.createLinearGradient(0, 0, 0, 900); g.addColorStop(0, '#1a0b3a'); g.addColorStop(1, '#0b2a4a'); c.fillStyle = g; c.fillRect(0, 0, 1600, 900);
+    const g = c.createLinearGradient(0, 0, 0, 900); g.addColorStop(0, '#1a0b3a'); g.addColorStop(1, '#0b2a4a'); c.fillStyle = g; fitFill(c, 900);
     if (st.cam === undefined) return;
-    c.fillStyle = 'rgba(255,255,255,.5)'; for (let i = 0; i < 60; i++) { const x = ((i * 397 - st.cam * 0.2) % 1700 + 1700) % 1700 - 50; c.fillRect(x, (i * 131) % 900, 2, 2); }
-    c.fillStyle = 'rgba(120,60,200,.18)'; for (let i = 0; i < 5; i++) { const x = ((i * 520 - st.cam * 0.08) % 2100 + 2100) % 2100 - 300; c.beginPath(); c.arc(x, 200 + (i % 3) * 220, 180 + (i % 2) * 90, 0, TAU); c.fill(); }
+    c.fillStyle = 'rgba(255,255,255,.5)'; for (let i = 0; i < 90; i++) { const x = ((i * 397 - st.cam * 0.2) % 2500 + 2500) % 2500 - 450; c.fillRect(x, (i * 131) % 900, 2, 2); }
+    c.fillStyle = 'rgba(120,60,200,.18)'; for (let i = 0; i < 5; i++) { const x = ((i * 520 - st.cam * 0.08) % 2600 + 2600) % 2600 - 500; c.beginPath(); c.arc(x, 200 + (i % 3) * 220, 180 + (i % 2) * 90, 0, TAU); c.fill(); }
     for (const [segs, y] of [[st.floor, GR_FLOOR], [st.ceil, GR_CEIL - 40]]) for (const [a, b] of segs) { const x = a - st.cam, pg = c.createLinearGradient(0, y, 0, y + 40); pg.addColorStop(0, y === GR_FLOOR ? '#6ff0ff' : '#0077a8'); pg.addColorStop(1, y === GR_FLOOR ? '#0077a8' : '#6ff0ff'); c.shadowColor = '#00c9ff'; c.shadowBlur = 18; c.fillStyle = pg; c.fillRect(x, y, b - a, 40); c.shadowBlur = 0; c.fillStyle = 'rgba(255,255,255,.3)'; c.fillRect(x, y === GR_FLOOR ? y : y + 34, b - a, 6); }
     for (const p of st.players) {
       if (!p.alive) continue; const col = SEATS[p.seat], run = Math.sin(st.cam / 18 + p.seat) * 10;
@@ -7904,7 +7912,7 @@ defGame({
 
 /* ---------- FLAPPY ---------- */
 defGame({
-  id: 'flappy', name: 'Flappy', icon: '🐤', cat: 'modernes', min: 1, max: 4, target: 3, orient: 'landscape', board: [1600, 900],
+  id: 'flappy', name: 'Flappy', icon: '🐤', cat: 'modernes', min: 1, max: 4, target: 3, orient: 'landscape', fit: 'center', board: [1600, 900],
   grad: ['#f9d423', '#ff4e50'],
   tag: 'Passe entre les tuyaux',
   how: 'Chaque appui sur ton bouton fait battre des ailes ton oiseau. Passe entre les tuyaux sans les toucher, ni le sol ni le plafond ! Tous les oiseaux volent en même temps : le dernier en l’air gagne. Seul, fais le meilleur score.',
@@ -7914,8 +7922,8 @@ defGame({
     if (st.cam === undefined || st.phase !== 'play') return;
     if (st.go > 0) { st.go -= dt; for (const p of st.players) if (pr.includes(p.seat)) st.go = 0; if (st.go > 0) return; }
     const v = 300 + st.cam * 0.01; st.cam += v * dt;
-    while (st.next < st.cam + 1800) { const gap = Math.max(210, 290 - st.cam / 200); st.pipes.push({ x: st.next, gy: rnd(200, 700), gap }); st.next += rnd(380, 480); }
-    st.pipes = st.pipes.filter((q) => q.x - st.cam > -200);
+    while (st.next < st.cam + 2300) { const gap = Math.max(210, 290 - st.cam / 200); st.pipes.push({ x: st.next, gy: rnd(200, 700), gap }); st.next += rnd(380, 480); }
+    st.pipes = st.pipes.filter((q) => q.x - st.cam > -700);
     for (const p of st.players) {
       if (!p.alive) continue;
       let flap = pr.includes(p.seat);
@@ -7930,14 +7938,14 @@ defGame({
     lastAlive(st, (p) => p.alive, 'vole le plus longtemps !');
   },
   draw(c, st) {
-    const g = c.createLinearGradient(0, 0, 0, 900); g.addColorStop(0, '#7fd6ff'); g.addColorStop(1, '#d8f4ff'); c.fillStyle = g; c.fillRect(0, 0, 1600, 900);
+    const g = c.createLinearGradient(0, 0, 0, 900); g.addColorStop(0, '#7fd6ff'); g.addColorStop(1, '#d8f4ff'); c.fillStyle = g; fitFill(c, 900);
     if (st.cam === undefined) return;
-    c.fillStyle = 'rgba(255,255,255,.8)'; for (let i = 0; i < 6; i++) { const x = ((i * 410 - st.cam * 0.3) % 1900 + 1900) % 1900 - 150; c.beginPath(); c.ellipse(x, 120 + (i % 3) * 60, 90, 34, 0, 0, TAU); c.fill(); }
-    for (const [k, col, hh] of [[0.15, '#a8dca0', 160], [0.35, '#7cc46e', 110]]) { c.fillStyle = col; for (let i = 0; i < 8; i++) { const x = ((i * 300 - st.cam * k) % 2400 + 2400) % 2400 - 300; c.beginPath(); c.ellipse(x, 860, 220, hh, 0, Math.PI, TAU); c.fill(); } }
+    c.fillStyle = 'rgba(255,255,255,.8)'; for (let i = 0; i < 7; i++) { const x = ((i * 410 - st.cam * 0.3) % 2500 + 2500) % 2500 - 450; c.beginPath(); c.ellipse(x, 120 + (i % 3) * 60, 90, 34, 0, 0, TAU); c.fill(); }
+    for (const [k, col, hh] of [[0.15, '#a8dca0', 160], [0.35, '#7cc46e', 110]]) { c.fillStyle = col; for (let i = 0; i < 10; i++) { const x = ((i * 300 - st.cam * k) % 3000 + 3000) % 3000 - 600; c.beginPath(); c.ellipse(x, 860, 220, hh, 0, Math.PI, TAU); c.fill(); } }
     const pipe = (x, y, h) => { const g = c.createLinearGradient(x - 60, 0, x + 60, 0); g.addColorStop(0, '#3e9a28'); g.addColorStop(0.3, '#9be86f'); g.addColorStop(0.55, '#5ac43a'); g.addColorStop(1, '#2f7a1e'); c.fillStyle = g; c.fillRect(x - 60, y, 120, h); c.strokeStyle = '#24601a'; c.lineWidth = 4; c.strokeRect(x - 60, y, 120, h); };
     const cap = (x, y) => { const g = c.createLinearGradient(x - 70, 0, x + 70, 0); g.addColorStop(0, '#3e9a28'); g.addColorStop(0.3, '#a8f07c'); g.addColorStop(0.55, '#5ac43a'); g.addColorStop(1, '#2a6e1a'); c.fillStyle = g; rr(c, x - 70, y, 140, 36, 6); c.fill(); c.strokeStyle = '#24601a'; c.lineWidth = 4; c.stroke(); };
     for (const q of st.pipes) { const x = q.x - st.cam; pipe(x, -4, q.gy - q.gap / 2 + 4); pipe(x, q.gy + q.gap / 2, 900); cap(x, q.gy - q.gap / 2 - 36); cap(x, q.gy + q.gap / 2); }
-    c.fillStyle = '#d9b26a'; c.fillRect(0, 860, 1600, 40); c.fillStyle = '#7ccf4f'; c.fillRect(0, 856, 1600, 10); c.fillStyle = 'rgba(150,100,40,.35)'; for (let x = -((st.cam * 1) % 40); x < 1600; x += 40) { c.beginPath(); c.moveTo(x, 900); c.lineTo(x + 20, 866); c.lineTo(x + 30, 866); c.lineTo(x + 10, 900); c.fill(); }
+    c.fillStyle = '#d9b26a'; c.fillRect(fitX0(), 860, fitW(), 40 + 2 * (E.FY || 0)); c.fillStyle = '#7ccf4f'; c.fillRect(fitX0(), 856, fitW(), 10); c.fillStyle = 'rgba(150,100,40,.35)'; for (let x = fitX0() - ((st.cam * 1) % 40); x < fitX0() + fitW(); x += 40) { c.beginPath(); c.moveTo(x, 900); c.lineTo(x + 20, 866); c.lineTo(x + 30, 866); c.lineTo(x + 10, 900); c.fill(); }
     for (const p of st.players) {
       if (!p.alive) continue; c.save(); c.translate(p.x, p.y); c.rotate(clamp(p.vy / 900, -0.5, 0.9));
       { const g = c.createRadialGradient(-8, -10, 3, 0, 0, 32); g.addColorStop(0, '#fff'); g.addColorStop(0.25, SEATS[p.seat].c); g.addColorStop(1, SEATS[p.seat].d); c.fillStyle = g; c.beginPath(); c.ellipse(0, 0, 30, 24, 0, 0, TAU); c.fill(); c.strokeStyle = 'rgba(0,0,0,.35)'; c.lineWidth = 2.5; c.stroke(); c.fillStyle = 'rgba(255,240,200,.7)'; c.beginPath(); c.ellipse(4, 10, 14, 8, 0, 0, TAU); c.fill(); } c.fillStyle = '#fff'; c.beginPath(); c.arc(12, -8, 9, 0, TAU); c.fill(); c.fillStyle = '#111'; c.beginPath(); c.arc(15, -8, 4, 0, TAU); c.fill();
@@ -10317,7 +10325,7 @@ function ufCard(c, x, y, w, h, k, side, o) {
   c.restore();
 }
 defGame({
-  id: 'unoflip', name: 'Uno Flip', icon: '🌗', cat: 'cartes', min: 2, max: 4, target: 2, input: 'tap', fixedView: true, orient: 'landscape', board: [1600, 1000], layout: 'full',
+  id: 'unoflip', name: 'Uno Flip', icon: '🌗', cat: 'cartes', min: 2, max: 4, target: 2, input: 'tap', fixedView: true, orient: 'landscape', fit: 'center', board: [1600, 1000], layout: 'full',
   grad: ['#ff4fa3', '#1a1030'],
   tag: 'Le Uno qui se retourne',
   how: 'Comme le Uno : pose une carte de même couleur ou même symbole. Mais chaque carte a deux faces ! Face claire : +1, ⇄, ⊘, joker, joker +2. La carte 🔄 RETOURNE tout : la pioche, la défausse et les mains passent sur la face sombre, bien plus méchante : +5, ⊘⊘ (tout le monde passe, tu rejoues), joker 🎨 (le suivant pioche jusqu’à trouver la couleur choisie). Un autre 🔄 ramène la face claire. Pareil : n’importe qui peut poser à tout moment une carte IDENTIQUE (même couleur, même symbole sur la face visible) à celle du milieu en la touchant dans sa main, avant que le joueur suivant la recouvre ; le jeu reprend après lui. Mauvaise carte = 1 carte de pénalité. Quand il ne te reste qu’une carte, appuie vite sur UNO ! Si un autre appuie sur CONTRE-UNO ! avant toi, tu pioches 2 cartes. Le premier sans carte gagne la manche.',
@@ -11055,7 +11063,7 @@ const SR_LEFT = new Set(['🐧']);
 function srEm(c, e, x, y, z, r) { c.fillStyle = '#000'; emoji(c, e, x, y, z, r); }
 const SR_T = 60, SR_ROWS = 15, SR_G = 2900, SR_AN = ['🦊', '🐼', '🐸', '🐷', '🐰', '🐯', '🐶', '🐱', '🐵', '🐨', '🦁', '🐧'];
 defGame({
-  id: 'superrun', name: 'Super Run', icon: '🐾', cat: 'modernes', min: 1, max: 4, target: 3, orient: 'landscape', board: [1600, 900], layout: 'full', fixedView: true, input: 'raw', noCorners: true,
+  id: 'superrun', name: 'Super Run', icon: '🐾', cat: 'modernes', min: 1, max: 4, target: 3, orient: 'landscape', fit: 'center', board: [1600, 900], layout: 'full', fixedView: true, input: 'raw', noCorners: true,
   grad: ['#5ec8ff', '#e84a3a'],
   tag: 'La course de plateformes à plusieurs',
   how: 'Tout le monde court sur le même parcours, l’écran suit le premier. Chacun choisit d’abord son animal. Un seul bouton : touche pour sauter, plus tu gardes le doigt appuyé, plus le saut est haut et long : petite pression = petit saut, appui long = grand saut. Retouche en l’air pour un double saut ! Saute par-dessus les trous et les tuyaux, écrase les hérissons en leur sautant dessus (les toucher de face te sonne), ramasse les pièces. Si tu tombes dans un trou ou si tu sors de l’écran par la gauche, tu perds une vie. Le dernier coureur encore en jeu gagne la manche. Seul : va le plus loin possible !',
@@ -11113,7 +11121,7 @@ defGame({
     st.t += dt;
     const al = st.players.filter((q) => q.alive), lead = Math.max(...al.map((q) => q.x));
     st.cam = Math.max(st.cam, lead - 650, st.cam + dt * Math.min(220, 60 + st.t * 4));
-    while (st.gen * SR_T < st.cam + 2200) this.genCol(st);
+    while (st.gen * SR_T < st.cam + 2700) this.genCol(st);
     for (const k in st.col) if (+k * SR_T < st.cam - 400) delete st.col[k];
     st.en = st.en.filter((e) => e.x > st.cam - 200 && !(e.dead > 1));
     for (const e of st.en) { if (e.dead) { e.dead += dt * 2; continue; } const nx = e.x + e.vx * dt; if (this.solid(this.tile(st, nx + Math.sign(e.vx) * 26, e.y)) || !this.solid(this.tile(st, nx + Math.sign(e.vx) * 26, e.y + 40))) e.vx = -e.vx; else e.x = nx; }
@@ -11155,21 +11163,21 @@ defGame({
     }
   },
   draw(c, st) {
-    const g = c.createLinearGradient(0, 0, 0, 900); g.addColorStop(0, '#4fb3f6'); g.addColorStop(0.7, '#bfe8ff'); g.addColorStop(1, '#e8f7ff'); c.fillStyle = g; c.fillRect(0, 0, 1600, 900);
+    const g = c.createLinearGradient(0, 0, 0, 900); g.addColorStop(0, '#4fb3f6'); g.addColorStop(0.7, '#bfe8ff'); g.addColorStop(1, '#e8f7ff'); c.fillStyle = g; fitFill(c, 900);
     const cam = st.cam || 0;
-    c.fillStyle = 'rgba(255,255,255,.9)'; for (let i = 0; i < 6; i++) { const x = ((i * 420 - cam * 0.2) % 2400 + 2400) % 2400 - 300, y = 90 + (i % 3) * 60; c.beginPath(); c.ellipse(x, y, 70, 30, 0, 0, TAU); c.ellipse(x + 50, y - 18, 56, 34, 0, 0, TAU); c.ellipse(x + 100, y, 64, 28, 0, 0, TAU); c.fill(); }
+    c.fillStyle = 'rgba(255,255,255,.9)'; for (let i = 0; i < 7; i++) { const x = ((i * 420 - cam * 0.2) % 2800 + 2800) % 2800 - 500, y = 90 + (i % 3) * 60; c.beginPath(); c.ellipse(x, y, 70, 30, 0, 0, TAU); c.ellipse(x + 50, y - 18, 56, 34, 0, 0, TAU); c.ellipse(x + 100, y, 64, 28, 0, 0, TAU); c.fill(); }
     for (const [k, col, h, w] of [[0.25, '#9fd8a8', 330, 380], [0.45, '#6cc27a', 250, 300]]) { c.fillStyle = col; for (let i = 0; i < 7; i++) { const x = ((i * w * 1.3 - cam * k) % (w * 9) + w * 9) % (w * 9) - w; c.beginPath(); c.ellipse(x, 760, w, h, 0, Math.PI, TAU); c.fill(); } }
     if (!st.col) return;
     if (st.pk === 'pick') {
-      const s = this.pickOrder(st)[st.pickI], p = st.players[s]; c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(0, 0, 1600, 900);
+      const s = this.pickOrder(st)[st.pickI], p = st.players[s]; c.fillStyle = 'rgba(0,0,0,.35)'; fitFill(c, 900);
       c.fillStyle = '#fff'; c.font = `900 54px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('🐾 Choisissez vos animaux', 800, 110);
       c.font = `900 36px ${FONT}`; c.fillStyle = SEATS[s].c; c.fillText((p.bot ? '🤖 ' : '') + p.name + (p.bot ? ' choisit…' : ', touche ton animal !'), 800, 190);
       SR_AN.forEach((a, i) => { const [x, y, w, h] = this.pickRect(i), own = Object.keys(st.anim).find((k) => st.anim[k] === a); c.fillStyle = own !== undefined ? SEATS[+own].c : 'rgba(255,255,255,.9)'; rr(c, x, y, w, h, 34); c.fill(); srEm(c, a, x + w / 2, y + h / 2, 120, 0); if (own !== undefined) { c.fillStyle = '#fff'; c.font = `900 26px ${FONT}`; c.fillText(st.players[+own].name.slice(0, 8), x + w / 2, y + h - 18); } });
       return;
     }
-    c.save(); c.translate(-cam, 0);
+    c.save(); c.translate(-cam - (E.FX || 0), 0); /* écran plus large : on voit plus loin devant */
     const c0 = Math.floor(cam / SR_T) - 1;
-    for (let k = c0; k < c0 + 30; k++) { const col = st.col[k]; if (!col) continue; for (let r = 0; r < SR_ROWS; r++) { const tl = col[r], x = k * SR_T, y = r * SR_T; if (tl === '.') continue;
+    for (let k = c0; k < c0 + 30 + Math.ceil(2 * (E.FX || 0) / SR_T); k++) { const col = st.col[k]; if (!col) continue; for (let r = 0; r < SR_ROWS; r++) { const tl = col[r], x = k * SR_T, y = r * SR_T; if (tl === '.') continue;
       if (tl === 'G') { const top = col[r - 1] !== 'G'; const dg = c.createLinearGradient(0, y, 0, y + SR_T); dg.addColorStop(0, '#a8693a'); dg.addColorStop(1, '#8a5228'); c.fillStyle = dg; c.fillRect(x, y, SR_T + 1, SR_T + 1); c.fillStyle = 'rgba(0,0,0,.12)'; c.beginPath(); c.arc(x + 18 + (k * 7) % 20, y + 36, 5, 0, TAU); c.arc(x + 44, y + 18 + (k * 5) % 20, 4, 0, TAU); c.fill(); if (top) { c.fillStyle = '#5fc04a'; c.fillRect(x, y, SR_T + 1, 20); c.fillStyle = '#7ad65e'; for (let q = 0; q < 4; q++) { c.beginPath(); c.arc(x + 8 + q * 15, y + 18, 9, 0, Math.PI); c.fill(); } c.fillStyle = '#4aa638'; c.fillRect(x, y, SR_T + 1, 5); } }
       else if (tl === 'B') { c.fillStyle = '#d08a4a'; rr(c, x + 2, y + 2, SR_T - 4, SR_T - 4, 10); c.fill(); c.strokeStyle = '#8a5228'; c.lineWidth = 4; c.stroke(); c.strokeStyle = 'rgba(0,0,0,.18)'; c.lineWidth = 3; c.beginPath(); c.moveTo(x + 8, y + 22); c.lineTo(x + 52, y + 22); c.moveTo(x + 8, y + 40); c.lineTo(x + 52, y + 40); c.stroke(); }
       else if (tl === 'Q') { srEm(c, '🎁', x + 30, y + 30, 58, 0); }
@@ -13377,22 +13385,22 @@ function catLevel(n) { /* n = 1..60, toujours le même plan pour un numéro donn
 function catSky(c, st, T, cam) {
   const k = seaKey(), C = CAT_CH[st.lv ? catLevel(st.lv).ch : 0];
   const sky = k === 'noel' || k === 'hiver' || k === 'nouvelan' ? ['#5b7bb0', '#dde8f5'] : k === 'halloween' ? ['#1a0b2e', '#6a3a2a'] : k === 'ete' ? ['#3fb6ff', '#e0f6ff'] : C.sky;
-  const g = c.createLinearGradient(0, 0, 0, 900); g.addColorStop(0, sky[0]); g.addColorStop(1, sky[1]); c.fillStyle = g; c.fillRect(0, 0, 1600, 900);
+  const g = c.createLinearGradient(0, 0, 0, 900); g.addColorStop(0, sky[0]); g.addColorStop(1, sky[1]); c.fillStyle = g; fitFill(c, 900);
   /* astre */ if (k === 'halloween') emoji(c, '🌕', 1300 - cam * 10, 160, 150, 0); else { const sx = 1300 - cam * 10, sg = c.createRadialGradient(sx, 170, 10, sx, 170, 200); sg.addColorStop(0, 'rgba(255,255,220,1)'); sg.addColorStop(0.25, 'rgba(255,240,170,.75)'); sg.addColorStop(1, 'rgba(255,220,140,0)'); c.fillStyle = sg; c.fillRect(sx - 220, 0, 440, 400); }
-  /* nuages (dérivent) */ c.fillStyle = k === 'halloween' ? 'rgba(80,60,90,.6)' : 'rgba(255,255,255,.85)'; for (let i = 0; i < 6; i++) { const x = ((i * 330 + T * (8 + i * 3) - cam * 40) % 2000 + 2000) % 2000 - 200, y = 80 + (i % 3) * 55; c.beginPath(); c.arc(x, y, 34, 0, TAU); c.arc(x + 40, y - 14, 44, 0, TAU); c.arc(x + 84, y, 32, 0, TAU); c.fill(); }
+  /* nuages (dérivent) */ c.fillStyle = k === 'halloween' ? 'rgba(80,60,90,.6)' : 'rgba(255,255,255,.85)'; for (let i = 0; i < 6; i++) { const x = ((i * 330 + T * (8 + i * 3) - cam * 40) % 2600 + 2600) % 2600 - 500, y = 80 + (i % 3) * 55; c.beginPath(); c.arc(x, y, 34, 0, TAU); c.arc(x + 40, y - 14, 44, 0, TAU); c.arc(x + 84, y, 32, 0, TAU); c.fill(); }
   /* montagnes lointaines (parallaxe lente) */ const cold = k === 'noel' || k === 'hiver' || k === 'nouvelan';
-  c.fillStyle = k === 'halloween' ? '#3a2448' : cold ? '#9fb4cf' : C.far; c.beginPath(); c.moveTo(-50, 640); for (let i = 0; i <= 10; i++) { const x = i * 190 - 50 - cam * 50; c.lineTo(x, 420 + ((i * 53) % 5) * 30); c.lineTo(x + 95, 640); } c.lineTo(1700, 900); c.lineTo(-50, 900); c.fill();
-  if (cold) { c.fillStyle = '#fff'; for (let i = 0; i <= 10; i++) { const x = i * 190 - 50 - cam * 50, y = 420 + ((i * 53) % 5) * 30; c.beginPath(); c.moveTo(x - 30, y + 45); c.lineTo(x, y); c.lineTo(x + 30, y + 45); c.fill(); } }
-  /* collines (parallaxe moyenne) + moulin qui tourne */ c.fillStyle = k === 'halloween' ? '#2a1a33' : cold ? '#e9f1fa' : C.hill; c.beginPath(); c.moveTo(-50, 900); for (let x = -50; x <= 1750; x += 50) c.lineTo(x - cam * 110, 700 - Math.sin(x * 0.006 + 1) * 60 - Math.sin(x * 0.013) * 25); c.lineTo(1700, 900); c.fill();
+  c.fillStyle = k === 'halloween' ? '#3a2448' : cold ? '#9fb4cf' : C.far; c.beginPath(); c.moveTo(fitX0() - 300, 640); for (let i = -3; i <= 13; i++) { const x = i * 190 - 50 - cam * 50; c.lineTo(x, 420 + ((i * 53) % 5) * 30); c.lineTo(x + 95, 640); } c.lineTo(fitX0() + fitW() + 300, 900 + (E.FY || 0)); c.lineTo(fitX0() - 300, 900 + (E.FY || 0)); c.fill();
+  if (cold) { c.fillStyle = '#fff'; for (let i = -3; i <= 13; i++) { const x = i * 190 - 50 - cam * 50, y = 420 + ((i * 53) % 5) * 30; c.beginPath(); c.moveTo(x - 30, y + 45); c.lineTo(x, y); c.lineTo(x + 30, y + 45); c.fill(); } }
+  /* collines (parallaxe moyenne) + moulin qui tourne */ c.fillStyle = k === 'halloween' ? '#2a1a33' : cold ? '#e9f1fa' : C.hill; c.beginPath(); c.moveTo(fitX0() - 400, 900 + (E.FY || 0)); for (let x = fitX0() - 400; x <= fitX0() + fitW() + 400; x += 50) c.lineTo(x - cam * 110, 700 - Math.sin(x * 0.006 + 1) * 60 - Math.sin(x * 0.013) * 25); c.lineTo(fitX0() + fitW() + 400, 900 + (E.FY || 0)); c.fill();
   { const mx = 640 - cam * 110, my = 640; c.fillStyle = k === 'halloween' ? '#1b1020' : '#f3e6cf'; c.beginPath(); c.moveTo(mx - 26, my + 60); c.lineTo(mx - 16, my - 50); c.lineTo(mx + 16, my - 50); c.lineTo(mx + 26, my + 60); c.fill(); c.fillStyle = '#b3462f'; c.beginPath(); c.moveTo(mx - 22, my - 48); c.lineTo(mx, my - 78); c.lineTo(mx + 22, my - 48); c.fill(); c.save(); c.translate(mx, my - 50); c.rotate(T * 0.9); c.fillStyle = k === 'halloween' ? '#3a2a3a' : '#fff'; c.strokeStyle = '#8a6a4a'; c.lineWidth = 3; for (let i = 0; i < 4; i++) { c.rotate(Math.PI / 2); c.fillRect(4, -7, 70, 14); c.strokeRect(4, -7, 70, 14); } c.restore(); }
-  /* arbres (parallaxe rapide) */ for (let i = 0; i < 9; i++) { const x = ((i * 230 + 60 - cam * 190) % 2100 + 2100) % 2100 - 200, y = 790 - (i % 3) * 8; c.globalAlpha = 0.85; emoji(c, k === 'halloween' ? '🌲' : cold ? '🌲' : i % 3 ? '🌳' : '🌲', x, y - 30, 66 + (i % 2) * 16, Math.sin(T * 1.2 + i) * 0.03); c.globalAlpha = 1; if (cold) { c.fillStyle = 'rgba(255,255,255,.9)'; c.beginPath(); c.ellipse(x, y - 58, 20, 6, 0, 0, TAU); c.fill(); } }
+  /* arbres (parallaxe rapide) */ for (let i = 0; i < 12; i++) { const x = ((i * 230 + 60 - cam * 190) % 2760 + 2760) % 2760 - 530, y = 790 - (i % 3) * 8; c.globalAlpha = 0.85; emoji(c, k === 'halloween' ? '🌲' : cold ? '🌲' : i % 3 ? '🌳' : '🌲', x, y - 30, 66 + (i % 2) * 16, Math.sin(T * 1.2 + i) * 0.03); c.globalAlpha = 1; if (cold) { c.fillStyle = 'rgba(255,255,255,.9)'; c.beginPath(); c.ellipse(x, y - 58, 20, 6, 0, 0, TAU); c.fill(); } }
   /* oiseaux ou chauves-souris */ for (let i = 0; i < 4; i++) { const x = ((T * (60 + i * 15) + i * 500) % 2000) - 200, y = 230 + i * 40 + Math.sin(T * 3 + i) * 15; c.save(); c.translate(x, y); c.scale(-1, 1); emoji(c, k === 'halloween' ? '🦇' : '🐦', 0, 0, 30, Math.sin(T * 10 + i) * 0.2); c.restore(); }
-  if (k === 'noel') { const sea = seaTheme(); if (sea && sea.garland) seaGarland(c, 20, 1580, 6, T, sea.garland, 20); }
+  if (k === 'noel') { const sea = seaTheme(); if (sea && sea.garland) seaGarland(c, fitX0() + 20, fitX0() + fitW() - 20, 6 + fitY0(), T, sea.garland, 20); }
 }
 function catGround(c, st, T) {
   const k = seaKey(), cold = k === 'noel' || k === 'hiver' || k === 'nouvelan', C = CAT_CH[catLevel(st.lv || 1).ch];
-  c.fillStyle = cold ? '#f4f8ff' : k === 'halloween' ? '#2b2235' : C.grd; c.fillRect(0, CAT_GY, 1600, 80); c.fillStyle = cold ? '#c9d8ea' : '#7d5a3c'; c.fillRect(0, CAT_GY + 28, 1600, 60);
-  if (!cold) { c.strokeStyle = k === 'halloween' ? '#4a3a5a' : '#4f8f3f'; c.lineWidth = 3; for (let x = 6; x < 1600; x += 14) { const s = Math.sin(T * 2 + x * 0.05) * 4; c.beginPath(); c.moveTo(x, CAT_GY + 4); c.lineTo(x + s, CAT_GY - 8 - (x % 3) * 3); c.stroke(); } }
+  c.fillStyle = cold ? '#f4f8ff' : k === 'halloween' ? '#2b2235' : C.grd; c.fillRect(fitX0(), CAT_GY, fitW(), 80); c.fillStyle = cold ? '#c9d8ea' : '#7d5a3c'; c.fillRect(fitX0(), CAT_GY + 28, fitW(), 60 + 2 * (E.FY || 0) + 40);
+  if (!cold) { c.strokeStyle = k === 'halloween' ? '#4a3a5a' : '#4f8f3f'; c.lineWidth = 3; for (let x = fitX0() + 6; x < fitX0() + fitW(); x += 14) { const s = Math.sin(T * 2 + x * 0.05) * 4; c.beginPath(); c.moveTo(x, CAT_GY + 4); c.lineTo(x + s, CAT_GY - 8 - (x % 3) * 3); c.stroke(); } }
   c.fillStyle = cold ? '#f4f8ff' : C.grd; rr(c, 20, 690, 300, 150, 30); c.fill();
   /* papillons */ if (!cold && k !== 'halloween') for (let i = 0; i < 2; i++) emoji(c, '🦋', 500 + i * 300 + Math.sin(T * 0.7 + i) * 120, 760 + Math.sin(T * 2.3 + i * 2) * 30, 26, Math.sin(T * 8) * 0.3);
 }
@@ -13411,7 +13419,7 @@ function catBlock(c, x, y, a, w, h, m, hp, snow) {
 
 /* ------------------------- Catapulte : jeu ------------------------- */
 defGame({
-  id: 'chamboule', name: 'Catapulte à moutons', icon: '🐑', cat: 'physique', min: 1, max: 4, target: 1e9, input: 'raw', fixedView: true, orient: 'landscape', board: [1600, 900], layout: 'full',
+  id: 'chamboule', name: 'Catapulte à moutons', icon: '🐑', cat: 'physique', min: 1, max: 4, target: 1e9, input: 'raw', fixedView: true, orient: 'landscape', fit: 'center', board: [1600, 900], layout: 'full',
   grad: ['#f7971e', '#6b2a8a'],
   tag: '60 niveaux pour renverser les loups',
   how: 'Pose le doigt sur le mouton du lance-pierre, tire vers l’arrière (les points montrent la trajectoire) et lâche ! Touche l’écran pendant le vol pour le pouvoir : 🐑🐑🐑 Trio se sépare · 🐏 Bélier fonce · 🧨 Pétard explose · 🐑 Rebond (bleu) rebondit comme une balle. Bois, verre 🧊 et pierre n’ont pas la même solidité ; les caisses TNT explosent ; l’étoile 🌟 rapporte un gros bonus. Les loups à casque 🪖 sont plus coriaces. Seul : 60 niveaux, avec 1 à 3 ⭐ par niveau. À plusieurs : 3 niveaux, chacun son tour joue le même niveau avec les mêmes moutons ; le plus de points au total gagne.',
@@ -14555,7 +14563,11 @@ const BASTON_MOTEUR = {
     if (f.inv > 0 || f.bf.i > 0) return false;
     tr.dead = 1; if (tr.k === 'zap') tr.dead = 0, (tr.t = 0.6);
     this.ev(st, 'trap', { x: Math.round(f.x), y: Math.round(f.y - 80), tk: tr.k, ar: st.ar });
-    this.ko(st, f, f.x < 800 ? 1 : -1, null, 1); return true;
+    /* piège : -30 % de la jauge ; s'il en restait 30 % ou moins, la jauge tombe au minimum (le prochain coup reçu fait perdre la vie) */
+    const cut = f.mhp * 0.3, dir = f.x < 800 ? 1 : -1;
+    f.hp = f.hp > cut ? Math.max(1, f.hp - cut) : 1;
+    f.atk = null; f.ch = ''; f.s = 'air'; f.t = 0; f.gnd = 0; f.pl = -1; f.vx = dir * 420; f.vy = -720; f.spin = dir * 10; f.rot = 0; f.inv = Math.max(f.inv, 0.25);
+    st.shk = 1; this.ev(st, 'hit', { x: Math.round(f.x), y: Math.round(f.y - 80), d: Math.round(cut), p: 2, id: f.id, c: 0, a: -1 }); fx('njh'); return true;
   },
   /* ----- fin de manche ----- */
   endCheck(st, dt) {
@@ -15103,7 +15115,7 @@ defGame(Object.assign({}, BASTON_MOTEUR, {
   fixedView: true, noCorners: true, noCount: true, music: 'baston', fit: true,
   grad: ['#ff3d5a', '#2a0f4a'],
   tag: 'Combats de stickmen : combos, armes et pièges',
-  how: 'Joystick à gauche : ←→ pour bouger (à fond pour courir), ↑ pour sauter (encore ↑ en l’air pour le double saut), ↓ pour s’accroupir (reste appuyé sur une passerelle pour descendre). À droite : 👊 Poing et 🦶 Pied. Enchaîne vite les appuis pour des combos (👊👊👊, 🦶🦶🦶, 👊👊🦶, 🦶🦶👊) ; combine avec le joystick : ↓+👊 coup bas, ↓+🦶 balayette, en courant 👊 ou 🦶 coup élancé, en l’air ↑+👊 uppercut, ↓+🦶 coup de pied plongeant. Pour parer, ne touche à rien ou recule : la garde encaisse presque tout, mais le dernier coup d’un combo la brise. Passe sur une arme pour la ramasser, frappe avec 👊. Ramasse les bonus (❤️ vie, 🧪 soin, ⭐ invincible, ⚡ vitesse, 💪 force) et évite les pièges : le premier touché perd une vie. 3 vies par manche, 90 s par manche, le premier à 3 manches gagne. À 3 ou 4 : chacun pour soi ou en équipes. Seul : 50 niveaux contre des ninjas de plus en plus forts.',
+  how: 'Joystick à gauche : ←→ pour bouger (à fond pour courir), ↑ pour sauter (encore ↑ en l’air pour le double saut), ↓ pour s’accroupir (reste appuyé sur une passerelle pour descendre). À droite : 👊 Poing et 🦶 Pied. Enchaîne vite les appuis pour des combos (👊👊👊, 🦶🦶🦶, 👊👊🦶, 🦶🦶👊) ; combine avec le joystick : ↓+👊 coup bas, ↓+🦶 balayette, en courant 👊 ou 🦶 coup élancé, en l’air ↑+👊 uppercut, ↓+🦶 coup de pied plongeant. Pour parer, ne touche à rien ou recule : la garde encaisse presque tout, mais le dernier coup d’un combo la brise. Passe sur une arme pour la ramasser, frappe avec 👊. Ramasse les bonus (❤️ vie, 🧪 soin, ⭐ invincible, ⚡ vitesse, 💪 force) et évite les pièges : le premier touché perd 30 % de sa jauge (s’il lui en restait moins, elle tombe au minimum et le prochain coup le met K.O.). 3 vies par manche, 90 s par manche, le premier à 3 manches gagne. À 3 ou 4 : chacun pour soi ou en équipes. Seul : 50 niveaux contre des ninjas de plus en plus forts.',
   K: NJ, ATK: NJ_ATK, WPN: NJ_W, BON: NJ_B, PL: NJ_PL, AR: NJ_AR, TEAM: NJ_TEAM,
   level: njLevel,
   decor: (c, st, T, cam, layer) => njDecor(c, st, T, cam, layer), /* fond, sol, passerelles : propres au jeu */

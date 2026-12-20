@@ -71,7 +71,7 @@ function mjTapTile(st, t) {
 }
 function mjShuffle(st) { const rest = st.tiles.filter((t) => !t.gone), ks = shuffle(rest.map((t) => [t.k, t.v])); rest.forEach((t, i) => { t.k = ks[i][0]; t.v = ks[i][1]; }); fx('deal'); }
 defGame({
-  id: 'mahjong', name: 'Mahjong', icon: '🀄', cat: 'strategie', min: 1, max: 4, target: 999, input: 'tap', fixedView: true, music: 'calm', orient: 'landscape', board: [1600, 1000], layout: 'full',
+  id: 'mahjong', name: 'Mahjong', icon: '🀄', cat: 'strategie', min: 1, max: 4, target: 999, input: 'tap', fixedView: true, music: 'calm', orient: 'landscape', fit: 'center', board: [1600, 1000], layout: 'full',
   grad: ['#c0392b', '#1b5e3a'],
   tag: 'Solitaire ou chacun son tour',
   how: 'Retire les tuiles par paires identiques (toutes les fleurs vont ensemble, toutes les saisons aussi). Une tuile n’est libre que si rien n’est posé dessus et qu’un de ses côtés gauche ou droit est dégagé. Seul : vide le plateau. À plusieurs : chacun son tour, une paire trouvée rapporte 1 point et on rejoue ; une erreur ou 15 secondes sans rien trouver, et la main passe.',
@@ -114,7 +114,7 @@ defGame({
     }
   },
   draw(c, st) {
-    const g = c.createRadialGradient(800, 480, 80, 800, 500, 1000); g.addColorStop(0, '#2b6e4f'); g.addColorStop(1, '#10301f'); c.fillStyle = g; c.fillRect(0, 0, 1600, 1000);
+    const g = c.createRadialGradient(800, 480, 80, 800, 500, 1000); g.addColorStop(0, '#2b6e4f'); g.addColorStop(1, '#10301f'); c.fillStyle = g; fitFill(c, 1000);
     if (!st.tiles) return;
     mjDraw(c, st, st.sel, st.hint);
     const solo = st.players.length === 1, cur = st.players[st.turn], left = st.tiles.filter((t) => !t.gone).length;

@@ -305,7 +305,7 @@ const SR_LEFT = new Set(['🐧']);
 function srEm(c, e, x, y, z, r) { c.fillStyle = '#000'; emoji(c, e, x, y, z, r); }
 const SR_T = 60, SR_ROWS = 15, SR_G = 2900, SR_AN = ['🦊', '🐼', '🐸', '🐷', '🐰', '🐯', '🐶', '🐱', '🐵', '🐨', '🦁', '🐧'];
 defGame({
-  id: 'superrun', name: 'Super Run', icon: '🐾', cat: 'modernes', min: 1, max: 4, target: 3, orient: 'landscape', board: [1600, 900], layout: 'full', fixedView: true, input: 'raw', noCorners: true,
+  id: 'superrun', name: 'Super Run', icon: '🐾', cat: 'modernes', min: 1, max: 4, target: 3, orient: 'landscape', fit: 'center', board: [1600, 900], layout: 'full', fixedView: true, input: 'raw', noCorners: true,
   grad: ['#5ec8ff', '#e84a3a'],
   tag: 'La course de plateformes à plusieurs',
   how: 'Tout le monde court sur le même parcours, l’écran suit le premier. Chacun choisit d’abord son animal. Un seul bouton : touche pour sauter, plus tu gardes le doigt appuyé, plus le saut est haut et long : petite pression = petit saut, appui long = grand saut. Retouche en l’air pour un double saut ! Saute par-dessus les trous et les tuyaux, écrase les hérissons en leur sautant dessus (les toucher de face te sonne), ramasse les pièces. Si tu tombes dans un trou ou si tu sors de l’écran par la gauche, tu perds une vie. Le dernier coureur encore en jeu gagne la manche. Seul : va le plus loin possible !',
@@ -363,7 +363,7 @@ defGame({
     st.t += dt;
     const al = st.players.filter((q) => q.alive), lead = Math.max(...al.map((q) => q.x));
     st.cam = Math.max(st.cam, lead - 650, st.cam + dt * Math.min(220, 60 + st.t * 4));
-    while (st.gen * SR_T < st.cam + 2200) this.genCol(st);
+    while (st.gen * SR_T < st.cam + 2700) this.genCol(st);
     for (const k in st.col) if (+k * SR_T < st.cam - 400) delete st.col[k];
     st.en = st.en.filter((e) => e.x > st.cam - 200 && !(e.dead > 1));
     for (const e of st.en) { if (e.dead) { e.dead += dt * 2; continue; } const nx = e.x + e.vx * dt; if (this.solid(this.tile(st, nx + Math.sign(e.vx) * 26, e.y)) || !this.solid(this.tile(st, nx + Math.sign(e.vx) * 26, e.y + 40))) e.vx = -e.vx; else e.x = nx; }
@@ -405,21 +405,21 @@ defGame({
     }
   },
   draw(c, st) {
-    const g = c.createLinearGradient(0, 0, 0, 900); g.addColorStop(0, '#4fb3f6'); g.addColorStop(0.7, '#bfe8ff'); g.addColorStop(1, '#e8f7ff'); c.fillStyle = g; c.fillRect(0, 0, 1600, 900);
+    const g = c.createLinearGradient(0, 0, 0, 900); g.addColorStop(0, '#4fb3f6'); g.addColorStop(0.7, '#bfe8ff'); g.addColorStop(1, '#e8f7ff'); c.fillStyle = g; fitFill(c, 900);
     const cam = st.cam || 0;
-    c.fillStyle = 'rgba(255,255,255,.9)'; for (let i = 0; i < 6; i++) { const x = ((i * 420 - cam * 0.2) % 2400 + 2400) % 2400 - 300, y = 90 + (i % 3) * 60; c.beginPath(); c.ellipse(x, y, 70, 30, 0, 0, TAU); c.ellipse(x + 50, y - 18, 56, 34, 0, 0, TAU); c.ellipse(x + 100, y, 64, 28, 0, 0, TAU); c.fill(); }
+    c.fillStyle = 'rgba(255,255,255,.9)'; for (let i = 0; i < 7; i++) { const x = ((i * 420 - cam * 0.2) % 2800 + 2800) % 2800 - 500, y = 90 + (i % 3) * 60; c.beginPath(); c.ellipse(x, y, 70, 30, 0, 0, TAU); c.ellipse(x + 50, y - 18, 56, 34, 0, 0, TAU); c.ellipse(x + 100, y, 64, 28, 0, 0, TAU); c.fill(); }
     for (const [k, col, h, w] of [[0.25, '#9fd8a8', 330, 380], [0.45, '#6cc27a', 250, 300]]) { c.fillStyle = col; for (let i = 0; i < 7; i++) { const x = ((i * w * 1.3 - cam * k) % (w * 9) + w * 9) % (w * 9) - w; c.beginPath(); c.ellipse(x, 760, w, h, 0, Math.PI, TAU); c.fill(); } }
     if (!st.col) return;
     if (st.pk === 'pick') {
-      const s = this.pickOrder(st)[st.pickI], p = st.players[s]; c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(0, 0, 1600, 900);
+      const s = this.pickOrder(st)[st.pickI], p = st.players[s]; c.fillStyle = 'rgba(0,0,0,.35)'; fitFill(c, 900);
       c.fillStyle = '#fff'; c.font = `900 54px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('🐾 Choisissez vos animaux', 800, 110);
       c.font = `900 36px ${FONT}`; c.fillStyle = SEATS[s].c; c.fillText((p.bot ? '🤖 ' : '') + p.name + (p.bot ? ' choisit…' : ', touche ton animal !'), 800, 190);
       SR_AN.forEach((a, i) => { const [x, y, w, h] = this.pickRect(i), own = Object.keys(st.anim).find((k) => st.anim[k] === a); c.fillStyle = own !== undefined ? SEATS[+own].c : 'rgba(255,255,255,.9)'; rr(c, x, y, w, h, 34); c.fill(); srEm(c, a, x + w / 2, y + h / 2, 120, 0); if (own !== undefined) { c.fillStyle = '#fff'; c.font = `900 26px ${FONT}`; c.fillText(st.players[+own].name.slice(0, 8), x + w / 2, y + h - 18); } });
       return;
     }
-    c.save(); c.translate(-cam, 0);
+    c.save(); c.translate(-cam - (E.FX || 0), 0); /* écran plus large : on voit plus loin devant */
     const c0 = Math.floor(cam / SR_T) - 1;
-    for (let k = c0; k < c0 + 30; k++) { const col = st.col[k]; if (!col) continue; for (let r = 0; r < SR_ROWS; r++) { const tl = col[r], x = k * SR_T, y = r * SR_T; if (tl === '.') continue;
+    for (let k = c0; k < c0 + 30 + Math.ceil(2 * (E.FX || 0) / SR_T); k++) { const col = st.col[k]; if (!col) continue; for (let r = 0; r < SR_ROWS; r++) { const tl = col[r], x = k * SR_T, y = r * SR_T; if (tl === '.') continue;
       if (tl === 'G') { const top = col[r - 1] !== 'G'; const dg = c.createLinearGradient(0, y, 0, y + SR_T); dg.addColorStop(0, '#a8693a'); dg.addColorStop(1, '#8a5228'); c.fillStyle = dg; c.fillRect(x, y, SR_T + 1, SR_T + 1); c.fillStyle = 'rgba(0,0,0,.12)'; c.beginPath(); c.arc(x + 18 + (k * 7) % 20, y + 36, 5, 0, TAU); c.arc(x + 44, y + 18 + (k * 5) % 20, 4, 0, TAU); c.fill(); if (top) { c.fillStyle = '#5fc04a'; c.fillRect(x, y, SR_T + 1, 20); c.fillStyle = '#7ad65e'; for (let q = 0; q < 4; q++) { c.beginPath(); c.arc(x + 8 + q * 15, y + 18, 9, 0, Math.PI); c.fill(); } c.fillStyle = '#4aa638'; c.fillRect(x, y, SR_T + 1, 5); } }
       else if (tl === 'B') { c.fillStyle = '#d08a4a'; rr(c, x + 2, y + 2, SR_T - 4, SR_T - 4, 10); c.fill(); c.strokeStyle = '#8a5228'; c.lineWidth = 4; c.stroke(); c.strokeStyle = 'rgba(0,0,0,.18)'; c.lineWidth = 3; c.beginPath(); c.moveTo(x + 8, y + 22); c.lineTo(x + 52, y + 22); c.moveTo(x + 8, y + 40); c.lineTo(x + 52, y + 40); c.stroke(); }
       else if (tl === 'Q') { srEm(c, '🎁', x + 30, y + 30, 58, 0); }

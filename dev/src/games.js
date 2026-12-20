@@ -2,10 +2,10 @@
 /* ===== Les mini-jeux ===== */
 function bgGrad(c, a, b) {
   const g = c.createRadialGradient(500, 420, 80, 500, 500, 760);
-  g.addColorStop(0, a); g.addColorStop(1, b); c.fillStyle = g; const o = E.inDraw ? E.OY || 0 : 0, W = Math.max(1000, E.BW || 1000), H = Math.max(1000, E.BH || 1000); c.fillRect(0, -o, W, H);
+  g.addColorStop(0, a); g.addColorStop(1, b); c.fillStyle = g; const o = E.inDraw ? E.OY || 0 : 0, W = Math.max(1000, E.BW || 1000), H = Math.max(1000, E.BH || 1000); c.fillRect(-(E.inDraw ? E.FX || 0 : 0), -o - (E.inDraw ? E.FY || 0 : 0), W, H);
   // lumière douce en haut et vignette sur les bords : plus de profondeur
-  const l = c.createRadialGradient(W / 2, -o + H * 0.15, 20, W / 2, -o + H * 0.15, W * 0.8); l.addColorStop(0, 'rgba(255,255,255,.10)'); l.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = l; c.fillRect(0, -o, W, H);
-  const v = c.createRadialGradient(W / 2, -o + H / 2, Math.min(W, H) * 0.45, W / 2, -o + H / 2, Math.max(W, H) * 0.8); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.28)'); c.fillStyle = v; c.fillRect(0, -o, W, H);
+  const l = c.createRadialGradient(W / 2, -o + H * 0.15, 20, W / 2, -o + H * 0.15, W * 0.8); l.addColorStop(0, 'rgba(255,255,255,.10)'); l.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = l; c.fillRect(-(E.inDraw ? E.FX || 0 : 0), -o - (E.inDraw ? E.FY || 0 : 0), W, H);
+  const v = c.createRadialGradient(W / 2, -o + H / 2, Math.min(W, H) * 0.45, W / 2, -o + H / 2, Math.max(W, H) * 0.8); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.28)'); c.fillStyle = v; c.fillRect(-(E.inDraw ? E.FX || 0 : 0), -o - (E.inDraw ? E.FY || 0 : 0), W, H);
 }
 /* ===== Habillage de saison dans les jeux (purement visuel : aucun effet sur la physique ni les règles) ===== */
 function seaKey() { return E.running && typeof AU !== 'undefined' && AU.sea ? AU.sea : null; }

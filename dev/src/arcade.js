@@ -9,7 +9,7 @@ const lastAlive = (st, alive, label) => {
 /* ---------- DUEL DE CANONS ---------- */
 const CN_X = [200, 1400], CN_G = 900;
 defGame({
-  id: 'canons', name: 'Duel de canons', icon: '💥', cat: 'physique', min: 2, max: 2, target: 2, input: 'flick', fixedView: true, sling: true, orient: 'landscape', board: [1600, 900], layout: 'full',
+  id: 'canons', name: 'Duel de canons', icon: '💥', cat: 'physique', min: 2, max: 2, target: 2, input: 'flick', fixedView: true, sling: true, orient: 'landscape', fit: 'center', board: [1600, 900], layout: 'full',
   grad: ['#4b6cb7', '#182848'],
   tag: 'Vise par-dessus la colline',
   how: 'Chacun son tour. Pose le doigt, tire vers l’arrière comme une fronde (la ligne montre l’angle et la force), puis lâche : le boulet part en cloche. Attention au vent 🌬️ ! Chaque explosion creuse le terrain. Touche le canon adverse 3 fois pour gagner la manche.',
@@ -49,10 +49,10 @@ defGame({
     for (const f of flicks) { if (f.seat !== st.turn || !isFinite(f.sx)) continue; this.fire(st, f.sx - f.px, f.sy - f.py); return; }
   },
   draw(c, st) {
-    const g = c.createLinearGradient(0, 0, 0, 900); g.addColorStop(0, '#5b86e5'); g.addColorStop(1, '#bfe3ff'); c.fillStyle = g; c.fillRect(0, 0, 1600, 900);
+    const g = c.createLinearGradient(0, 0, 0, 900); g.addColorStop(0, '#5b86e5'); g.addColorStop(1, '#bfe3ff'); c.fillStyle = g; fitFill(c, 900);
     if (!st.h) return;
     c.fillStyle = 'rgba(255,255,255,.85)'; for (const [x, y, k] of [[200, 140, 1], [760, 100, 0.8], [1300, 170, 1.1]]) { c.beginPath(); c.ellipse(x, y, 80 * k, 28 * k, 0, 0, TAU); c.ellipse(x + 55 * k, y - 18 * k, 55 * k, 34 * k, 0, 0, TAU); c.fill(); }
-    { const g = c.createLinearGradient(0, 400, 0, 900); g.addColorStop(0, '#6fb04f'); g.addColorStop(1, '#2f5a22'); c.fillStyle = g; } c.beginPath(); c.moveTo(0, 900); st.h.forEach((y, i) => c.lineTo(i * 20, y)); c.lineTo(1600, 900); c.closePath(); c.fill();
+    { const g = c.createLinearGradient(0, 400, 0, 900); g.addColorStop(0, '#6fb04f'); g.addColorStop(1, '#2f5a22'); c.fillStyle = g; } c.beginPath(); c.moveTo(fitX0(), fitY0() + fitH(900)); c.lineTo(fitX0(), st.h[0]); st.h.forEach((y, i) => c.lineTo(i * 20, y)); c.lineTo(fitX0() + fitW(), st.h[st.h.length - 1]); c.lineTo(fitX0() + fitW(), fitY0() + fitH(900)); c.closePath(); c.fill();
     c.save(); c.clip(); c.fillStyle = 'rgba(0,0,0,.08)'; for (let i = 0; i < 300; i++) c.fillRect((i * 397) % 1600, 400 + ((i * 613) % 500), 4, 4); c.restore();
     c.strokeStyle = '#3a6a2a'; c.lineWidth = 8; c.beginPath(); st.h.forEach((y, i) => (i ? c.lineTo(i * 20, y) : c.moveTo(0, y))); c.stroke();
     const d = myDrag(st);
@@ -142,7 +142,7 @@ defGame({
 /* ---------- GRAVITY RUN ---------- */
 const GR_FLOOR = 760, GR_CEIL = 140;
 defGame({
-  id: 'gravity', name: 'Gravity run', icon: '🔄', cat: 'modernes', min: 1, max: 4, target: 3, orient: 'landscape', board: [1600, 900],
+  id: 'gravity', name: 'Gravity run', icon: '🔄', cat: 'modernes', min: 1, max: 4, target: 3, orient: 'landscape', fit: 'center', board: [1600, 900],
   grad: ['#00c9ff', '#6a3093'],
   tag: 'Inverse la gravité au bon moment',
   how: 'Ton coureur avance tout seul. Appuie pour inverser la gravité : il tombe vers le plafond, puis vers le sol au prochain appui. Il faut toujours atterrir sur une plateforme ! Celui qui tombe dans le vide est éliminé ; ça accélère petit à petit. Le dernier en course gagne.',
@@ -158,7 +158,7 @@ defGame({
       // on laisse un trou sur une voie pendant que l'autre continue : il y a toujours un chemin
       const x0 = st.gen; O.push([x0 - 40, x0 + gap + len * 0.6]); L.push([x0 + gap, x0 + gap + len]); st.gen = x0 + gap + len * 0.6;
     }
-    st.floor = st.floor.filter((s) => s[1] > st.cam - 300); st.ceil = st.ceil.filter((s) => s[1] > st.cam - 300);
+    st.floor = st.floor.filter((s) => s[1] > st.cam - 800); st.ceil = st.ceil.filter((s) => s[1] > st.cam - 800);
   },
   on(segs, x) { return segs.some(([a, b]) => x >= a - 14 && x <= b + 14); },
   update(st, dt, pr) {
@@ -186,10 +186,10 @@ defGame({
     lastAlive(st, (p) => p.alive, 'court le plus loin !');
   },
   draw(c, st) {
-    const g = c.createLinearGradient(0, 0, 0, 900); g.addColorStop(0, '#1a0b3a'); g.addColorStop(1, '#0b2a4a'); c.fillStyle = g; c.fillRect(0, 0, 1600, 900);
+    const g = c.createLinearGradient(0, 0, 0, 900); g.addColorStop(0, '#1a0b3a'); g.addColorStop(1, '#0b2a4a'); c.fillStyle = g; fitFill(c, 900);
     if (st.cam === undefined) return;
-    c.fillStyle = 'rgba(255,255,255,.5)'; for (let i = 0; i < 60; i++) { const x = ((i * 397 - st.cam * 0.2) % 1700 + 1700) % 1700 - 50; c.fillRect(x, (i * 131) % 900, 2, 2); }
-    c.fillStyle = 'rgba(120,60,200,.18)'; for (let i = 0; i < 5; i++) { const x = ((i * 520 - st.cam * 0.08) % 2100 + 2100) % 2100 - 300; c.beginPath(); c.arc(x, 200 + (i % 3) * 220, 180 + (i % 2) * 90, 0, TAU); c.fill(); }
+    c.fillStyle = 'rgba(255,255,255,.5)'; for (let i = 0; i < 90; i++) { const x = ((i * 397 - st.cam * 0.2) % 2500 + 2500) % 2500 - 450; c.fillRect(x, (i * 131) % 900, 2, 2); }
+    c.fillStyle = 'rgba(120,60,200,.18)'; for (let i = 0; i < 5; i++) { const x = ((i * 520 - st.cam * 0.08) % 2600 + 2600) % 2600 - 500; c.beginPath(); c.arc(x, 200 + (i % 3) * 220, 180 + (i % 2) * 90, 0, TAU); c.fill(); }
     for (const [segs, y] of [[st.floor, GR_FLOOR], [st.ceil, GR_CEIL - 40]]) for (const [a, b] of segs) { const x = a - st.cam, pg = c.createLinearGradient(0, y, 0, y + 40); pg.addColorStop(0, y === GR_FLOOR ? '#6ff0ff' : '#0077a8'); pg.addColorStop(1, y === GR_FLOOR ? '#0077a8' : '#6ff0ff'); c.shadowColor = '#00c9ff'; c.shadowBlur = 18; c.fillStyle = pg; c.fillRect(x, y, b - a, 40); c.shadowBlur = 0; c.fillStyle = 'rgba(255,255,255,.3)'; c.fillRect(x, y === GR_FLOOR ? y : y + 34, b - a, 6); }
     for (const p of st.players) {
       if (!p.alive) continue; const col = SEATS[p.seat], run = Math.sin(st.cam / 18 + p.seat) * 10;
@@ -203,7 +203,7 @@ defGame({
 
 /* ---------- FLAPPY ---------- */
 defGame({
-  id: 'flappy', name: 'Flappy', icon: '🐤', cat: 'modernes', min: 1, max: 4, target: 3, orient: 'landscape', board: [1600, 900],
+  id: 'flappy', name: 'Flappy', icon: '🐤', cat: 'modernes', min: 1, max: 4, target: 3, orient: 'landscape', fit: 'center', board: [1600, 900],
   grad: ['#f9d423', '#ff4e50'],
   tag: 'Passe entre les tuyaux',
   how: 'Chaque appui sur ton bouton fait battre des ailes ton oiseau. Passe entre les tuyaux sans les toucher, ni le sol ni le plafond ! Tous les oiseaux volent en même temps : le dernier en l’air gagne. Seul, fais le meilleur score.',
@@ -213,8 +213,8 @@ defGame({
     if (st.cam === undefined || st.phase !== 'play') return;
     if (st.go > 0) { st.go -= dt; for (const p of st.players) if (pr.includes(p.seat)) st.go = 0; if (st.go > 0) return; }
     const v = 300 + st.cam * 0.01; st.cam += v * dt;
-    while (st.next < st.cam + 1800) { const gap = Math.max(210, 290 - st.cam / 200); st.pipes.push({ x: st.next, gy: rnd(200, 700), gap }); st.next += rnd(380, 480); }
-    st.pipes = st.pipes.filter((q) => q.x - st.cam > -200);
+    while (st.next < st.cam + 2300) { const gap = Math.max(210, 290 - st.cam / 200); st.pipes.push({ x: st.next, gy: rnd(200, 700), gap }); st.next += rnd(380, 480); }
+    st.pipes = st.pipes.filter((q) => q.x - st.cam > -700);
     for (const p of st.players) {
       if (!p.alive) continue;
       let flap = pr.includes(p.seat);
@@ -229,14 +229,14 @@ defGame({
     lastAlive(st, (p) => p.alive, 'vole le plus longtemps !');
   },
   draw(c, st) {
-    const g = c.createLinearGradient(0, 0, 0, 900); g.addColorStop(0, '#7fd6ff'); g.addColorStop(1, '#d8f4ff'); c.fillStyle = g; c.fillRect(0, 0, 1600, 900);
+    const g = c.createLinearGradient(0, 0, 0, 900); g.addColorStop(0, '#7fd6ff'); g.addColorStop(1, '#d8f4ff'); c.fillStyle = g; fitFill(c, 900);
     if (st.cam === undefined) return;
-    c.fillStyle = 'rgba(255,255,255,.8)'; for (let i = 0; i < 6; i++) { const x = ((i * 410 - st.cam * 0.3) % 1900 + 1900) % 1900 - 150; c.beginPath(); c.ellipse(x, 120 + (i % 3) * 60, 90, 34, 0, 0, TAU); c.fill(); }
-    for (const [k, col, hh] of [[0.15, '#a8dca0', 160], [0.35, '#7cc46e', 110]]) { c.fillStyle = col; for (let i = 0; i < 8; i++) { const x = ((i * 300 - st.cam * k) % 2400 + 2400) % 2400 - 300; c.beginPath(); c.ellipse(x, 860, 220, hh, 0, Math.PI, TAU); c.fill(); } }
+    c.fillStyle = 'rgba(255,255,255,.8)'; for (let i = 0; i < 7; i++) { const x = ((i * 410 - st.cam * 0.3) % 2500 + 2500) % 2500 - 450; c.beginPath(); c.ellipse(x, 120 + (i % 3) * 60, 90, 34, 0, 0, TAU); c.fill(); }
+    for (const [k, col, hh] of [[0.15, '#a8dca0', 160], [0.35, '#7cc46e', 110]]) { c.fillStyle = col; for (let i = 0; i < 10; i++) { const x = ((i * 300 - st.cam * k) % 3000 + 3000) % 3000 - 600; c.beginPath(); c.ellipse(x, 860, 220, hh, 0, Math.PI, TAU); c.fill(); } }
     const pipe = (x, y, h) => { const g = c.createLinearGradient(x - 60, 0, x + 60, 0); g.addColorStop(0, '#3e9a28'); g.addColorStop(0.3, '#9be86f'); g.addColorStop(0.55, '#5ac43a'); g.addColorStop(1, '#2f7a1e'); c.fillStyle = g; c.fillRect(x - 60, y, 120, h); c.strokeStyle = '#24601a'; c.lineWidth = 4; c.strokeRect(x - 60, y, 120, h); };
     const cap = (x, y) => { const g = c.createLinearGradient(x - 70, 0, x + 70, 0); g.addColorStop(0, '#3e9a28'); g.addColorStop(0.3, '#a8f07c'); g.addColorStop(0.55, '#5ac43a'); g.addColorStop(1, '#2a6e1a'); c.fillStyle = g; rr(c, x - 70, y, 140, 36, 6); c.fill(); c.strokeStyle = '#24601a'; c.lineWidth = 4; c.stroke(); };
     for (const q of st.pipes) { const x = q.x - st.cam; pipe(x, -4, q.gy - q.gap / 2 + 4); pipe(x, q.gy + q.gap / 2, 900); cap(x, q.gy - q.gap / 2 - 36); cap(x, q.gy + q.gap / 2); }
-    c.fillStyle = '#d9b26a'; c.fillRect(0, 860, 1600, 40); c.fillStyle = '#7ccf4f'; c.fillRect(0, 856, 1600, 10); c.fillStyle = 'rgba(150,100,40,.35)'; for (let x = -((st.cam * 1) % 40); x < 1600; x += 40) { c.beginPath(); c.moveTo(x, 900); c.lineTo(x + 20, 866); c.lineTo(x + 30, 866); c.lineTo(x + 10, 900); c.fill(); }
+    c.fillStyle = '#d9b26a'; c.fillRect(fitX0(), 860, fitW(), 40 + 2 * (E.FY || 0)); c.fillStyle = '#7ccf4f'; c.fillRect(fitX0(), 856, fitW(), 10); c.fillStyle = 'rgba(150,100,40,.35)'; for (let x = fitX0() - ((st.cam * 1) % 40); x < fitX0() + fitW(); x += 40) { c.beginPath(); c.moveTo(x, 900); c.lineTo(x + 20, 866); c.lineTo(x + 30, 866); c.lineTo(x + 10, 900); c.fill(); }
     for (const p of st.players) {
       if (!p.alive) continue; c.save(); c.translate(p.x, p.y); c.rotate(clamp(p.vy / 900, -0.5, 0.9));
       { const g = c.createRadialGradient(-8, -10, 3, 0, 0, 32); g.addColorStop(0, '#fff'); g.addColorStop(0.25, SEATS[p.seat].c); g.addColorStop(1, SEATS[p.seat].d); c.fillStyle = g; c.beginPath(); c.ellipse(0, 0, 30, 24, 0, 0, TAU); c.fill(); c.strokeStyle = 'rgba(0,0,0,.35)'; c.lineWidth = 2.5; c.stroke(); c.fillStyle = 'rgba(255,240,200,.7)'; c.beginPath(); c.ellipse(4, 10, 14, 8, 0, 0, TAU); c.fill(); } c.fillStyle = '#fff'; c.beginPath(); c.arc(12, -8, 9, 0, TAU); c.fill(); c.fillStyle = '#111'; c.beginPath(); c.arc(15, -8, 4, 0, TAU); c.fill();
