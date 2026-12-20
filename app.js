@@ -14277,7 +14277,7 @@ const BASTON_MOTEUR = {
         const s = ev.seat >= 0 ? ev.seat : hs.length === 1 ? hs[0] : hs[+kset]; const f = this.fOf(st, s); if (!f || f.bot) continue; const dn = ev.ty === 'kd';
         if (st.pk !== undefined && dn) this.pickKey(st, a);
         f.kb = f.kb || {};
-        if (a === 'left' || a === 'right' || a === 'up' || a === 'down') { if (dn && a === 'up' && !f.kb.up) f.jq = 0.15; f.kb[a] = dn; f.ix = (f.kb.right ? 1 : 0) - (f.kb.left ? 1 : 0); f.iy = (f.kb.down ? 1 : 0) - (f.kb.up ? 1 : 0); }
+        if (a === 'left' || a === 'right' || a === 'up' || a === 'down') { if (dn && a === 'up' && !f.kb.up) f.jq = 0.15; if (dn && !f.kb[a] && (a === 'left' || a === 'right')) { const tm = ev.tm || performance.now(); f.kbRun = f._kt && f._kt[0] === a && tm - f._kt[1] < 380 ? 1 : 0; f._kt = [a, tm]; } f.kb[a] = dn; f.ix = ((f.kb.right ? 1 : 0) - (f.kb.left ? 1 : 0)) * (f.kbRun ? 1 : 0.7); f.iy = (f.kb.down ? 1 : 0) - (f.kb.up ? 1 : 0); }
         else if (dn && (a === 'btn' || a === 'jump')) { f.bq.push(['P', 0]); f.pP = 0.12; } else if (dn && a === 'act') { f.bq.push(['K', 0]); f.pK = 0.12; }
         continue;
       }
@@ -14291,7 +14291,11 @@ const BASTON_MOTEUR = {
             /* appui sur le joystick dessiné : direction immédiate (haut/bas/gauche/droite sans glisser) ; ailleurs : joystick sous le pouce */
             const onBase = dist(ev.x, ev.y, C.st.x, C.st.y) <= C.st.r * 1.3;
             const q = (st._pt[key] = { s: C.seat, ox: onBase ? C.st.x : clamp(ev.x, C.x + 115, C.x + C.w * 0.46 - 40), oy: onBase ? C.st.y : clamp(ev.y, 580, 790) }); f.so = [Math.round(q.ox), Math.round(q.oy)];
-            if (onBase) this.stickAt(f, q, ev.x, ev.y);
+            if (onBase) { /* double appui sur ← ou → : course */
+              const dx = ev.x - C.st.x, side = Math.abs(dx) > C.st.r * 0.3 && Math.abs(dx) > Math.abs(ev.y - C.st.y) ? Math.sign(dx) : 0, tm = ev.tm || performance.now();
+              q.run = side && f._tap && f._tap[0] === side && tm - f._tap[1] < 380 ? 1 : 0; f._tap = side ? [side, tm] : null;
+              this.stickAt(f, q, ev.x, ev.y);
+            }
             break;
           }
           const dP = dist(ev.x, ev.y, C.P.x, C.P.y) / C.P.r, dK = dist(ev.x, ev.y, C.K.x, C.K.y) / C.K.r;
@@ -14311,7 +14315,7 @@ const BASTON_MOTEUR = {
     let dx = (x - q.ox) / 92, dy = (y - q.oy) / 92; const m = Math.hypot(dx, dy);
     if (m > 1.6) { q.ox = x - (dx / m) * 92 * 1.6; q.oy = y - (dy / m) * 92 * 1.6; f.so = [Math.round(q.ox), Math.round(q.oy)]; } /* le socle suit le doigt s'il part trop loin */
     if (m > 1) { dx /= m; dy /= m; }
-    const piy = f.iy; f.ix = Math.abs(dx) < 0.3 ? 0 : dx; f.iy = Math.abs(dy) < 0.38 ? 0 : dy;
+    const piy = f.iy; f.ix = Math.abs(dx) < 0.3 ? 0 : q.run ? Math.sign(dx) : dx; f.iy = Math.abs(dy) < 0.38 ? 0 : dy; /* q.run : course après un double appui */
     if (f.iy < -0.55 && !(piy < -0.55)) f.jq = 0.15;
   },
   /* ----- choix chacun pour soi / équipes (3-4 joueurs) ----- */
@@ -15162,7 +15166,7 @@ defGame(Object.assign({}, BASTON_MOTEUR, {
   fixedView: true, noCorners: true, noCount: true, music: 'baston', fit: true,
   grad: ['#ff3d5a', '#2a0f4a'],
   tag: 'Combats de stickmen : combos, armes et pièges',
-  how: 'Joystick à gauche : ←→ pour bouger (à fond pour courir), ↑ pour sauter (encore ↑ en l’air pour le double saut), ↓ pour s’accroupir (reste appuyé sur une passerelle pour descendre). À droite : 👊 Poing et 🦶 Pied. Enchaîne vite les appuis pour des combos (👊👊👊, 🦶🦶🦶, 👊👊🦶, 🦶🦶👊) ; combine avec le joystick : ↓+👊 coup bas, ↓+🦶 balayette, en courant 👊 ou 🦶 coup élancé, en l’air ↑+👊 uppercut, ↓+🦶 coup de pied plongeant. Pour parer, ne touche à rien ou recule : la garde encaisse presque tout, mais le dernier coup d’un combo la brise. Passe sur une arme pour la ramasser, frappe avec 👊. Ramasse les bonus (❤️ vie, 🧪 soin, ⭐ invincible, ⚡ vitesse, 💪 force) et évite les pièges : le premier touché perd 30 % de sa jauge (s’il lui en restait moins, elle tombe au minimum et le prochain coup le met K.O.). 3 vies par manche, 90 s par manche, le premier à 3 manches gagne. À 3 ou 4 : chacun pour soi ou en équipes. Seul : 50 niveaux contre des ninjas de plus en plus forts.',
+  how: 'Joystick à gauche : ←→ pour bouger (glisse à fond, ou double appui sur la flèche, pour courir), ↑ pour sauter (encore ↑ en l’air pour le double saut), ↓ pour s’accroupir (reste appuyé sur une passerelle pour descendre). À droite : 👊 Poing et 🦶 Pied. Enchaîne vite les appuis pour des combos (👊👊👊, 🦶🦶🦶, 👊👊🦶, 🦶🦶👊) ; combine avec le joystick : ↓+👊 coup bas, ↓+🦶 balayette, en courant 👊 ou 🦶 coup élancé, en l’air ↑+👊 uppercut, ↓+🦶 coup de pied plongeant. Pour parer, ne touche à rien ou recule : la garde encaisse presque tout, mais le dernier coup d’un combo la brise. Passe sur une arme pour la ramasser, frappe avec 👊. Ramasse les bonus (❤️ vie, 🧪 soin, ⭐ invincible, ⚡ vitesse, 💪 force) et évite les pièges : le premier touché perd 30 % de sa jauge (s’il lui en restait moins, elle tombe au minimum et le prochain coup le met K.O.). 3 vies par manche, 90 s par manche, le premier à 3 manches gagne. À 3 ou 4 : chacun pour soi ou en équipes. Seul : 50 niveaux contre des ninjas de plus en plus forts.',
   K: NJ, ATK: NJ_ATK, WPN: NJ_W, BON: NJ_B, PL: NJ_PL, AR: NJ_AR, TEAM: NJ_TEAM,
   level: njLevel,
   decor: (c, st, T, cam, layer) => njDecor(c, st, T, cam, layer), /* fond, sol, passerelles : propres au jeu */
