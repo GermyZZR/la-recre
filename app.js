@@ -14333,7 +14333,7 @@ const BASTON_MOTEUR = {
     if (st.pause > 0) { st.pause -= dt; for (const f of st.F) { f.t += dt; f.bq = []; f.jq = 0; } if (st.pause <= 0) { st.pause = 0; if (this.afterPause) this.afterPause(st); } return; } /* célébration d'un but, d'un point… */
     let sdt = dt; if (st.slow > 0) { st.slow -= dt; sdt = dt * 0.32; }
     st.shk = Math.max(0, st.shk - dt * 2.6);
-    if (!st.endT) st.clock = Math.max(0, st.clock - dt);
+    if (!st.endT && !(st.solo && this.SOLO_NOCLOCK)) st.clock = Math.max(0, st.clock - dt); /* pas de chrono en solo (Ninja Baston) */
     for (const f of st.F) if (f.bot && !f.out) this.bot(st, f, sdt);
     for (const f of st.F) this.step(st, f, sdt);
     this.push(st);
@@ -14982,11 +14982,14 @@ function bmHud(c, g, st, T, dt, VW) {
     c.restore();
   });
   /* chrono */
+  const noClock = st.solo && g.SOLO_NOCLOCK;
   const tx = VW / 2, ty = n === 2 ? 50 : 120, sec = Math.ceil(st.clock), hot = st.clock <= 10 && st.clock > 0;
+  if (!noClock) {
   c.save(); c.translate(tx, ty); const pul = hot ? 1 + 0.08 * Math.sin(T * 12) : 1; c.scale(pul, pul);
   c.fillStyle = 'rgba(12,6,24,.8)'; c.beginPath(); for (let i = 0; i < 6; i++) c.lineTo(Math.cos((i / 6) * TAU + Math.PI / 6) * 44, Math.sin((i / 6) * TAU + Math.PI / 6) * 44); c.closePath(); c.fill(); c.strokeStyle = hot ? '#ff3b4a' : '#ffd84a'; c.lineWidth = 4; c.stroke();
   c.font = `900 36px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = hot ? '#ff6a6a' : '#fff'; c.fillText(String(sec), 0, 2); c.restore();
-  if (st.solo) { c.font = `900 18px ${FONT}`; c.textAlign = 'center'; c.fillStyle = 'rgba(255,255,255,.85)'; c.fillText('NIVEAU ' + st.lv + ' · ' + g.AR[st.ar].n, VW / 2, n === 2 ? 108 : 178); }
+  }
+  if (st.solo) { c.font = `900 18px ${FONT}`; c.textAlign = 'center'; c.fillStyle = 'rgba(255,255,255,.85)'; c.fillText('NIVEAU ' + st.lv + ' · ' + g.AR[st.ar].n, VW / 2, noClock ? (n === 2 ? 50 : 120) : n === 2 ? 108 : 178); }
   else { c.font = `900 18px ${FONT}`; c.textAlign = 'center'; c.fillStyle = 'rgba(255,255,255,.85)'; c.fillText('MANCHE ' + ((st.round || 0) + 1) + ' · ' + g.AR[st.ar].n, VW / 2, n === 2 ? 108 : 178); }
 }
 /* ---------- commandes tactiles ---------- */
@@ -15166,7 +15169,8 @@ defGame(Object.assign({}, BASTON_MOTEUR, {
   fixedView: true, noCorners: true, noCount: true, music: 'baston', fit: true,
   grad: ['#ff3d5a', '#2a0f4a'],
   tag: 'Combats de stickmen : combos, armes et pièges',
-  how: 'Joystick à gauche : ←→ pour bouger (glisse à fond, ou double appui sur la flèche, pour courir), ↑ pour sauter (encore ↑ en l’air pour le double saut), ↓ pour s’accroupir (reste appuyé sur une passerelle pour descendre). À droite : 👊 Poing et 🦶 Pied. Enchaîne vite les appuis pour des combos (👊👊👊, 🦶🦶🦶, 👊👊🦶, 🦶🦶👊) ; combine avec le joystick : ↓+👊 coup bas, ↓+🦶 balayette, en courant 👊 ou 🦶 coup élancé, en l’air ↑+👊 uppercut, ↓+🦶 coup de pied plongeant. Pour parer, ne touche à rien ou recule : la garde encaisse presque tout, mais le dernier coup d’un combo la brise. Passe sur une arme pour la ramasser, frappe avec 👊. Ramasse les bonus (❤️ vie, 🧪 soin, ⭐ invincible, ⚡ vitesse, 💪 force) et évite les pièges : le premier touché perd 30 % de sa jauge (s’il lui en restait moins, elle tombe au minimum et le prochain coup le met K.O.). 3 vies par manche, 90 s par manche, le premier à 3 manches gagne. À 3 ou 4 : chacun pour soi ou en équipes. Seul : 50 niveaux contre des ninjas de plus en plus forts.',
+  how: 'Joystick à gauche : ←→ pour bouger (glisse à fond, ou double appui sur la flèche, pour courir), ↑ pour sauter (encore ↑ en l’air pour le double saut), ↓ pour s’accroupir (reste appuyé sur une passerelle pour descendre). À droite : 👊 Poing et 🦶 Pied. Enchaîne vite les appuis pour des combos (👊👊👊, 🦶🦶🦶, 👊👊🦶, 🦶🦶👊) ; combine avec le joystick : ↓+👊 coup bas, ↓+🦶 balayette, en courant 👊 ou 🦶 coup élancé, en l’air ↑+👊 uppercut, ↓+🦶 coup de pied plongeant. Pour parer, ne touche à rien ou recule : la garde encaisse presque tout, mais le dernier coup d’un combo la brise. Passe sur une arme pour la ramasser, frappe avec 👊. Ramasse les bonus (❤️ vie, 🧪 soin, ⭐ invincible, ⚡ vitesse, 💪 force) et évite les pièges : le premier touché perd 30 % de sa jauge (s’il lui en restait moins, elle tombe au minimum et le prochain coup le met K.O.). 3 vies par manche, 90 s par manche, le premier à 3 manches gagne (en solo, pas de chrono). À 3 ou 4 : chacun pour soi ou en équipes. Seul : 50 niveaux contre des ninjas de plus en plus forts.',
+  SOLO_NOCLOCK: 1,
   K: NJ, ATK: NJ_ATK, WPN: NJ_W, BON: NJ_B, PL: NJ_PL, AR: NJ_AR, TEAM: NJ_TEAM,
   level: njLevel,
   decor: (c, st, T, cam, layer) => njDecor(c, st, T, cam, layer), /* fond, sol, passerelles : propres au jeu */

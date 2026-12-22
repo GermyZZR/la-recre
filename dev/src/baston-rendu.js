@@ -295,11 +295,14 @@ function bmHud(c, g, st, T, dt, VW) {
     c.restore();
   });
   /* chrono */
+  const noClock = st.solo && g.SOLO_NOCLOCK;
   const tx = VW / 2, ty = n === 2 ? 50 : 120, sec = Math.ceil(st.clock), hot = st.clock <= 10 && st.clock > 0;
+  if (!noClock) {
   c.save(); c.translate(tx, ty); const pul = hot ? 1 + 0.08 * Math.sin(T * 12) : 1; c.scale(pul, pul);
   c.fillStyle = 'rgba(12,6,24,.8)'; c.beginPath(); for (let i = 0; i < 6; i++) c.lineTo(Math.cos((i / 6) * TAU + Math.PI / 6) * 44, Math.sin((i / 6) * TAU + Math.PI / 6) * 44); c.closePath(); c.fill(); c.strokeStyle = hot ? '#ff3b4a' : '#ffd84a'; c.lineWidth = 4; c.stroke();
   c.font = `900 36px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = hot ? '#ff6a6a' : '#fff'; c.fillText(String(sec), 0, 2); c.restore();
-  if (st.solo) { c.font = `900 18px ${FONT}`; c.textAlign = 'center'; c.fillStyle = 'rgba(255,255,255,.85)'; c.fillText('NIVEAU ' + st.lv + ' · ' + g.AR[st.ar].n, VW / 2, n === 2 ? 108 : 178); }
+  }
+  if (st.solo) { c.font = `900 18px ${FONT}`; c.textAlign = 'center'; c.fillStyle = 'rgba(255,255,255,.85)'; c.fillText('NIVEAU ' + st.lv + ' · ' + g.AR[st.ar].n, VW / 2, noClock ? (n === 2 ? 50 : 120) : n === 2 ? 108 : 178); }
   else { c.font = `900 18px ${FONT}`; c.textAlign = 'center'; c.fillStyle = 'rgba(255,255,255,.85)'; c.fillText('MANCHE ' + ((st.round || 0) + 1) + ' · ' + g.AR[st.ar].n, VW / 2, n === 2 ? 108 : 178); }
 }
 /* ---------- commandes tactiles ---------- */

@@ -112,7 +112,7 @@ const BASTON_MOTEUR = {
     if (st.pause > 0) { st.pause -= dt; for (const f of st.F) { f.t += dt; f.bq = []; f.jq = 0; } if (st.pause <= 0) { st.pause = 0; if (this.afterPause) this.afterPause(st); } return; } /* célébration d'un but, d'un point… */
     let sdt = dt; if (st.slow > 0) { st.slow -= dt; sdt = dt * 0.32; }
     st.shk = Math.max(0, st.shk - dt * 2.6);
-    if (!st.endT) st.clock = Math.max(0, st.clock - dt);
+    if (!st.endT && !(st.solo && this.SOLO_NOCLOCK)) st.clock = Math.max(0, st.clock - dt); /* pas de chrono en solo (Ninja Baston) */
     for (const f of st.F) if (f.bot && !f.out) this.bot(st, f, sdt);
     for (const f of st.F) this.step(st, f, sdt);
     this.push(st);
