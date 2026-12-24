@@ -130,6 +130,13 @@ function coLocal(g, ty, id, x, y) {
   if (ty === 'u') { CL.P.delete(id); if (CL.mode === 'tap' && performance.now() - q.t0 < 700) coTap(g, st, q.x0, q.y0); if (CL.P.size === 0) CL.mode = ''; else if (CL.mode === 'pinch') CL.mode = 'pan'; return true; }
   return false;
 }
+function coLongPress(st) { /* doigt resté appuyé sur une zone : on prend sa couleur */
+  if (CL.mode !== 'tap' || CL.P.size !== 1 || st.ph !== 'paint' || !CL.img) return; const q = [...CL.P.values()][0];
+  if (performance.now() - q.t0 < 450 || Math.hypot(q.x - q.x0, q.y - q.y0) > 16 || q.y0 < COV.Y0 || q.y0 > COV.Y1) return;
+  const O = CL.img, s = (1000 / O.S) * CL.z, ix = Math.floor((q.x0 - CL.ox) / s), iy = Math.floor((q.y0 - CL.oy) / s); CL.mode = 'lp';
+  if (ix < 0 || iy < 0 || ix >= O.S || iy >= O.S) return; const l = O.lab[iy * O.S + ix]; if (l < 0 || O.auto[l]) return; const c = O.col[l];
+  if (c !== CL.sel) { coHilite(O, CL.sel, 0); CL.sel = c; coHilite(O, c, 1); } CL.pick = { x: q.x0, y: q.y0, t: 0.6, c }; fx('tick');
+}
 function coSend(ty, x, y) { rawEv(ty, 'c', x, y, true); }
 function coTap(g, st, x, y) {
   if (st.ph === 'theme') { const i = coThemeAt(x, y); if (i >= 0) { coSend('th', i, 0); fx('tick'); } return; }
@@ -202,10 +209,10 @@ function coDef(o) {
 }
 coDef({ id: 'coloenfant', name: 'Coloriage magique', icon: '🖍️', adult: false, grad: ['#ffd84a', '#ff6fa8'],
   tag: 'Colorie les jolis dessins : chaque zone montre sa couleur',
-  how: 'Choisis un thème (animaux, nature, mer, véhicules, objets, fêtes) puis un dessin : 50 dessins tous différents par thème. Touche une couleur en bas, puis les zones qui ont un rond de cette couleur (elles sont grisées pour t’aider). Écarte deux doigts pour zoomer, glisse un doigt pour te déplacer. 🔍 te montre une zone à colorier. Dans 📷 Mes images, transforme une photo en coloriage. Ton coloriage est gardé. À plusieurs, on colorie ensemble le même dessin.' });
+  how: 'Choisis un thème (animaux, nature, mer, véhicules, objets, fêtes) puis un dessin : 50 dessins tous différents par thème. Touche une couleur en bas, puis les zones qui ont un rond de cette couleur (elles sont grisées pour t’aider). Reste appuyé sur une zone pour prendre sa couleur. Écarte deux doigts pour zoomer, glisse un doigt pour te déplacer. 🔍 te montre une zone à colorier. Dans 📷 Mes images, transforme une photo en coloriage. Ton coloriage est gardé. À plusieurs, on colorie ensemble le même dessin.' });
 coDef({ id: 'coloadulte', name: 'Coloriage zen', icon: '🎨', adult: true, grad: ['#2ec4b6', '#6a3fd0'],
   tag: 'Coloriage par numéros détaillé, façon Color Oasis',
-  how: 'Choisis un thème puis une image : 50 images toutes différentes par thème, avec des centaines de zones et des dégradés de lumière. Prends la couleur du numéro dans la palette et touche les zones du même numéro (elles sont grisées). Écarte deux doigts pour zoomer (jusqu’à ×14), glisse un doigt pour te déplacer, ou ➕ ➖ ⤢. 🔍 t’emmène vers une zone qui reste à colorier. Dans 📷 Mes images, importe n’importe quelle image ou photo : elle est transformée en coloriage par numéros sur ton téléphone. La progression est sauvegardée. À plusieurs, tout le monde colorie la même image.' });
+  how: 'Choisis un thème puis une image : 50 images toutes différentes par thème, avec des centaines de zones et des dégradés de lumière. Prends la couleur du numéro dans la palette et touche les zones du même numéro (elles sont grisées). Reste appuyé sur une zone pour prendre directement sa couleur. Écarte deux doigts pour zoomer (jusqu’à ×14), glisse un doigt pour te déplacer, ou ➕ ➖ ⤢. 🔍 t’emmène vers une zone qui reste à colorier. Dans 📷 Mes images, importe n’importe quelle image ou photo : elle est transformée en coloriage par numéros sur ton téléphone. La progression est sauvegardée. À plusieurs, tout le monde colorie la même image.' });
 /* ---------- rendu ---------- */
 function coDraw(c, st, g) {
   const T = performance.now() / 1000, sea = typeof seaTheme === 'function' ? seaTheme() : null;
@@ -240,6 +247,7 @@ function coDraw(c, st, g) {
   }
   const O = coSync(st, g);
   if (!O) { c.fillStyle = ink; c.font = `900 50px ${FONT}`; c.fillText(CL.err === CL.key && CL.key ? '📡 Image introuvable (connexion ?)' : '🎨 Préparation du dessin…', 500, 760); return; }
+  coLongPress(st);
   if (O.dirty) { O.cx2.putImageData(O.ID, 0, 0); O.dirty = 0; }
   if (st.ph === 'done') { if (!CL.doneV) { CL.doneV = 1; coView(1); } } else CL.doneV = 0;
   /* image */
@@ -253,6 +261,7 @@ function coDraw(c, st, g) {
     if (CL.ping && CL.ping.t > 0) { const l = CL.ping.l, X = CL.ox + O.cx[l] * s, Y = CL.oy + O.cy[l] * s; CL.ping.t -= 1 / 60; c.strokeStyle = '#ffb43a'; c.lineWidth = 6; c.globalAlpha = Math.min(1, CL.ping.t * 2); c.beginPath(); c.arc(X, Y, 30 + (1.2 - CL.ping.t) * 60, 0, TAU); c.stroke(); c.globalAlpha = 1; }
     if (CL.wrong && CL.wrong.t > 0) { CL.wrong.t -= 1 / 60; const X = CL.ox + CL.wrong.x * s, Y = CL.oy + CL.wrong.y * s; c.globalAlpha = Math.min(1, CL.wrong.t * 2); c.fillStyle = '#ff4d5e'; c.beginPath(); c.arc(X + Math.sin(T * 60) * 6, Y, 24, 0, TAU); c.fill(); c.fillStyle = '#fff'; c.font = `900 26px ${FONT}`; c.fillText(g.adult ? String(CL.wrong.c + 1) : '✖', X + Math.sin(T * 60) * 6, Y + 1); c.globalAlpha = 1; }
   }
+  if (CL.pick && CL.pick.t > 0) { CL.pick.t -= 1 / 60; const k = 1 - CL.pick.t / 0.6; c.globalAlpha = 1 - k; c.fillStyle = O.pal[CL.pick.c]; c.strokeStyle = '#fff'; c.lineWidth = 5; c.beginPath(); c.arc(CL.pick.x, CL.pick.y - 70 - k * 30, 34, 0, TAU); c.fill(); c.stroke(); c.globalAlpha = 1; }
   c.restore();
   /* en-tête */
   const t = CO_THEMES[st.th], fl = st.fp.length / 3, pc = O.tot ? Math.floor((fl / O.tot) * 100) : 0;
