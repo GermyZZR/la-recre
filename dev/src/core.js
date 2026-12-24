@@ -303,6 +303,7 @@ function render() {
   try { g.draw(c, st, E.view); } catch (e) { console.error(e); }
   if (E.mode === 'guest' && E.lastS && performance.now() - E.lastS > 4000) { /* plus de nouvelles de l'hôte : on le dit au lieu de rester figé */ c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(0, 0, c.canvas.width, c.canvas.height); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `900 ${Math.round(c.canvas.width / 16)}px ${FONT}`; c.fillText('📡 L’hôte ne répond plus…', c.canvas.width / 2, c.canvas.height / 2 - 20); c.font = `700 ${Math.round(c.canvas.width / 26)}px ${FONT}`; c.fillText('Pause chez l’hôte ou connexion coupée · ⏸ pour quitter', c.canvas.width / 2, c.canvas.height / 2 + 30); c.restore(); }
   E.inDraw = false; c.restore();
+  if (E.dbg) dbgDraw(c);
   if (typeof seasonGameFx === 'function') try { seasonGameFx(c, BW, BH); } catch (e) {}
   // surcouches
   if (st.phase === 'count') {
@@ -468,6 +469,7 @@ function sendTouch(s, force) {
   if (force || now - E.sendS > 33) { E.sendS = now; const t = E.touch[s]; netSend({ t: 'in', k: 'p', x: Math.round(t.x), y: Math.round(t.y), on: t.on }); }
 }
 function rawEv(ty, id, x, y, force) {
+  if (E.dbg) { E.dbg.raw[ty] = (E.dbg.raw[ty] || 0) + 1; E.dbg.rxy = [Math.round(x), Math.round(y)]; }
   if (E.mode === 'guest') { const now = performance.now(); if (ty === 'm' && !force && now - E.sendS < 30) return; if (ty !== 'm') E.sendS = now - 30; else E.sendS = now; netSend({ t: 'in', k: 'r', ty, id, x: Math.round(x), y: Math.round(y), tm: Math.round(now), vw: E.BW, vh: E.BH }); return; }
   E.raw.push({ seat: E.mode === 'local' ? -1 : E.mySeat, ty, id, x, y, tm: performance.now(), vw: E.BW, vh: E.BH }); /* tm : heure du toucher sur l'appareil du joueur (double tap fiable même en ligne) */
 }
@@ -594,6 +596,9 @@ function pHover(x, y) {
 function initInput() {
   const cv = E.cv;
   E.pd = {}; /* doigts posés (certains téléphones annoncent un toucher comme une « souris » sans bouton) */
+  const DBG = (k, e) => { if (!E.dbg) return; const d = E.dbg; d.n[k] = (d.n[k] || 0) + 1; if (e) { d.pt = e.pointerType || (e.touches ? 'touch-ev' : '?'); d.btn = e.buttons; d.xy = [Math.round(e.clientX || (e.touches && e.touches[0] ? e.touches[0].clientX : 0)), Math.round(e.clientY || (e.touches && e.touches[0] ? e.touches[0].clientY : 0))]; } d.last = k + ' @' + Math.round(performance.now() / 100) / 10 + 's'; };
+  for (const k of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) window.addEventListener(k, (e) => DBG(k, e), { passive: true, capture: true });
+  for (const k of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'lostpointercapture']) cv.addEventListener(k, (e) => DBG(k, e), { capture: true });
   cv.addEventListener('pointerdown', (e) => { e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (er) {} E.pd[e.pointerId] = 1; const [x, y] = vpt(e.clientX, e.clientY); E.ptype = e.pointerType; pDown(x, y, e.pointerId); }, { passive: false });
   cv.addEventListener('pointermove', (e) => { e.preventDefault(); const [x, y] = vpt(e.clientX, e.clientY); if (e.pointerType === 'mouse' && !e.buttons && !E.pd[e.pointerId]) pHover(x, y); else pMove(x, y, e.pointerId); }, { passive: false });
   const up = (e) => { delete E.pd[e.pointerId]; pUp(e.pointerId); };
@@ -633,3 +638,19 @@ function fitY0() { return E.inDraw ? -(E.FY || 0) : 0; }
 function fitW(w) { return (w || 1600) + 2 * (E.inDraw ? E.FX || 0 : 0); }
 function fitH(h) { return (h || 900) + 2 * (E.inDraw ? E.FY || 0 : 0); }
 function fitFill(c, h) { c.fillRect(fitX0(), fitY0(), fitW(), fitH(h)); }
+
+/* ---------- diagnostic du toucher (Paramètres) : ce que le téléphone envoie vraiment ---------- */
+function dbgDraw(c) {
+  const d = E.dbg, L = [
+    'DIAGNOSTIC TOUCHER  ' + (typeof APP_VER !== 'undefined' ? APP_VER : ''),
+    'pointer  d:' + (d.n.pointerdown || 0) + ' m:' + (d.n.pointermove || 0) + ' u:' + (d.n.pointerup || 0) + ' annulé:' + (d.n.pointercancel || 0) + ' perdu:' + (d.n.lostpointercapture || 0),
+    'touch    d:' + (d.n.touchstart || 0) + ' m:' + (d.n.touchmove || 0) + ' u:' + (d.n.touchend || 0) + ' annulé:' + (d.n.touchcancel || 0),
+    'jeu      d:' + (d.raw.d || 0) + ' m:' + (d.raw.m || 0) + ' u:' + (d.raw.u || 0) + '  plateau ' + (d.rxy || '-'),
+    'type:' + (d.pt || '-') + ' boutons:' + (d.btn ?? '-') + ' écran ' + (d.xy || '-') + ' · ' + (d.last || ''),
+    innerWidth + '×' + innerHeight + ' dpr ' + devicePixelRatio + ' · ' + (matchMedia('(display-mode: fullscreen)').matches ? 'appli' : matchMedia('(display-mode: standalone)').matches ? 'appli std' : 'navigateur'),
+    (navigator.userAgent.match(/(SamsungBrowser|MiuiBrowser|XiaoMi|EdgA|Firefox|OPR|Chrome)\/[\d.]+/g) || ['?']).join(' ').slice(0, 60),
+  ];
+  c.save(); c.setTransform(1, 0, 0, 1, 0, 0); const fs = Math.max(11, Math.round(Math.min(c.canvas.width, c.canvas.height) / 48)); c.font = `700 ${fs}px monospace`; c.textBaseline = 'top';
+  const w = Math.max(...L.map((t) => c.measureText(t).width)) + 20; c.fillStyle = 'rgba(0,0,0,.78)'; c.fillRect(8, c.canvas.height * 0.3, w, L.length * fs * 1.3 + 14);
+  c.fillStyle = '#7dff6a'; L.forEach((t, i) => c.fillText(t, 18, c.canvas.height * 0.3 + 8 + i * fs * 1.3)); c.restore();
+}
