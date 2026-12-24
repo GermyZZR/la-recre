@@ -603,9 +603,10 @@ function pHover(x, y) {
 }
 function initInput() {
   const cv = E.cv;
-  cv.addEventListener('pointerdown', (e) => { e.preventDefault(); const [x, y] = vpt(e.clientX, e.clientY); E.ptype = e.pointerType; pDown(x, y, e.pointerId); }, { passive: false });
-  cv.addEventListener('pointermove', (e) => { e.preventDefault(); const [x, y] = vpt(e.clientX, e.clientY); if (e.pointerType === 'mouse' && !e.buttons) pHover(x, y); else pMove(x, y, e.pointerId); }, { passive: false });
-  const up = (e) => pUp(e.pointerId);
+  E.pd = {}; /* doigts posés (certains téléphones annoncent un toucher comme une « souris » sans bouton) */
+  cv.addEventListener('pointerdown', (e) => { e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (er) {} E.pd[e.pointerId] = 1; const [x, y] = vpt(e.clientX, e.clientY); E.ptype = e.pointerType; pDown(x, y, e.pointerId); }, { passive: false });
+  cv.addEventListener('pointermove', (e) => { e.preventDefault(); const [x, y] = vpt(e.clientX, e.clientY); if (e.pointerType === 'mouse' && !e.buttons && !E.pd[e.pointerId]) pHover(x, y); else pMove(x, y, e.pointerId); }, { passive: false });
+  const up = (e) => { delete E.pd[e.pointerId]; pUp(e.pointerId); };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   cv.addEventListener('contextmenu', (e) => e.preventDefault());
   window.addEventListener('keydown', (e) => { if (!E.running || !E.g) return; if (e.key === 'Escape') { UI.pause(); return; } if (e.repeat) { if (KB.isGameKey(e.code)) e.preventDefault(); return; } if (KB.down(e.code)) e.preventDefault(); });
@@ -12449,10 +12450,15 @@ defGame({
     for (const ev of raw || []) {
       let s = ev.seat; if (s < 0) { if (st.turnMode) s = cur.seat; else { const h = st.players.find((p) => !p.bot); s = h ? h.seat : -1; } }
       if (s < 0 || st.players[s].bot || (st.turnMode && s !== cur.seat)) continue;
-      const near = () => { for (let i = 0; i < st.letters.length; i++) { const [x, y] = this.lpos(st, i); if (dist(x, y, ev.x, ev.y) < 62) return i; } return -1; };
-      if (ev.ty === 'd') { if (dist(ev.x, ev.y, W.cx, W.cy) < 52) { st.letters = shuffle(st.letters); fx('flip'); continue; } const i = near(); st.dr[s] = i >= 0 ? { path: [i], x: ev.x, y: ev.y } : null; if (i >= 0) fx('tick'); continue; }
+      const hitR = Math.min(78, W.R * Math.sin(Math.PI / st.letters.length) * 0.92);
+      const nearAt = (px, py) => { for (let i = 0; i < st.letters.length; i++) { const [x, y] = this.lpos(st, i); if (dist(x, y, px, py) < hitR) return i; } return -1; }, near = () => nearAt(ev.x, ev.y);
+      const add = (i) => { const d = st.dr[s]; if (i < 0 || !d) return; if (d.path.length > 1 && d.path[d.path.length - 2] === i) d.path.pop(); else if (!d.path.includes(i)) { d.path.push(i); fx('tick'); } };
+      if (ev.ty === 'd') { if (dist(ev.x, ev.y, W.cx, W.cy) < 52) { st.letters = shuffle(st.letters); fx('flip'); continue; } const i = near(); st.dr[s] = i >= 0 || dist(ev.x, ev.y, W.cx, W.cy) < W.R + 110 ? { path: i >= 0 ? [i] : [], x: ev.x, y: ev.y } : null; if (i >= 0) fx('tick'); continue; } /* le tracé peut commencer à côté d'une lettre */
       const d = st.dr[s]; if (!d) continue;
-      if (ev.ty === 'm') { d.x = ev.x; d.y = ev.y; const i = near(); if (i >= 0) { if (d.path.length > 1 && d.path[d.path.length - 2] === i) d.path.pop(); else if (!d.path.includes(i)) { d.path.push(i); fx('tick'); } } }
+      if (ev.ty === 'm') { /* on suit tout le segment parcouru : un doigt rapide (ou un téléphone qui envoie peu de points) ne saute plus de lettre */
+        const L0 = dist(d.x, d.y, ev.x, ev.y), n = Math.max(1, Math.ceil(L0 / 14)), x0 = d.x, y0 = d.y; let last = -1;
+        for (let k = 1; k <= n; k++) { const i = nearAt(x0 + ((ev.x - x0) * k) / n, y0 + ((ev.y - y0) * k) / n); if (i >= 0 && i !== last) { add(i); last = i; } }
+        d.x = ev.x; d.y = ev.y; }
       if (ev.ty === 'u') { const w = d.path.map((i) => st.letters[i]).join(''); st.dr[s] = null; if (w.length < 2) continue; const okw = this.submit(st, s, w); if (st.phase !== 'play') return; if (st.turnMode && !okw) { st.turn = (st.turn + 1) % st.players.length; st._bt = rnd(1.2, 2); } }
     }
     const left = st.puz.words.filter((q) => st.found[q.w] === undefined);

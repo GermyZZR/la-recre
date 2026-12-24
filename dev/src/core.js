@@ -593,9 +593,10 @@ function pHover(x, y) {
 }
 function initInput() {
   const cv = E.cv;
-  cv.addEventListener('pointerdown', (e) => { e.preventDefault(); const [x, y] = vpt(e.clientX, e.clientY); E.ptype = e.pointerType; pDown(x, y, e.pointerId); }, { passive: false });
-  cv.addEventListener('pointermove', (e) => { e.preventDefault(); const [x, y] = vpt(e.clientX, e.clientY); if (e.pointerType === 'mouse' && !e.buttons) pHover(x, y); else pMove(x, y, e.pointerId); }, { passive: false });
-  const up = (e) => pUp(e.pointerId);
+  E.pd = {}; /* doigts posés (certains téléphones annoncent un toucher comme une « souris » sans bouton) */
+  cv.addEventListener('pointerdown', (e) => { e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (er) {} E.pd[e.pointerId] = 1; const [x, y] = vpt(e.clientX, e.clientY); E.ptype = e.pointerType; pDown(x, y, e.pointerId); }, { passive: false });
+  cv.addEventListener('pointermove', (e) => { e.preventDefault(); const [x, y] = vpt(e.clientX, e.clientY); if (e.pointerType === 'mouse' && !e.buttons && !E.pd[e.pointerId]) pHover(x, y); else pMove(x, y, e.pointerId); }, { passive: false });
+  const up = (e) => { delete E.pd[e.pointerId]; pUp(e.pointerId); };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   cv.addEventListener('contextmenu', (e) => e.preventDefault());
   window.addEventListener('keydown', (e) => { if (!E.running || !E.g) return; if (e.key === 'Escape') { UI.pause(); return; } if (e.repeat) { if (KB.isGameKey(e.code)) e.preventDefault(); return; } if (KB.down(e.code)) e.preventDefault(); });
