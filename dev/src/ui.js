@@ -562,8 +562,6 @@ function openSettings() {
     <h4>Graphismes</h4>
     <div class="seg" id="pf"><button data-p="auto" class="${perfMode() === 'auto' ? 'on' : ''}">⚙️ Auto</button><button data-p="high" class="${perfMode() === 'high' ? 'on' : ''}">✨ Beaux</button><button data-p="eco" class="${perfMode() === 'eco' ? 'on' : ''}">⚡ Rapides</button></div>
     <p class="hint">${perfMode() === 'auto' ? 'Auto : la qualité baisse toute seule si l’appareil rame (actuellement ' + ['pleine', 'réduite', 'minimale'][PERF.lvl] + ').' : perfMode() === 'eco' ? 'Rapides : résolution réduite et sans effets lumineux, pour les appareils lents.' : 'Beaux : pleine qualité, pour les appareils puissants.'}</p>
-    <h4>Diagnostic</h4>
-    <label class="chk"><input type="checkbox" id="dbgt" ${DB.dbgTouch ? 'checked' : ''}> 🖐️ Afficher le diagnostic du toucher dans les jeux</label>
     <h4>Partager La Récré</h4>
     ${url ? shareBlock(url) : `<p class="how">Le partage fonctionne depuis la version installée de La Récré (sur GitHub Pages). Si tu l’as déjà mise en ligne, colle son adresse ci-dessous.</p>`}
     <h4>Adresse du jeu</h4>
@@ -579,7 +577,6 @@ function openSettings() {
   s.querySelectorAll('[data-v]').forEach((b) => (b.onclick = () => { SOUND = b.dataset.v === '1'; DB.sound = SOUND; saveDB(); auVolumes(); if (SOUND) musicPlay(menuStyle()); s.querySelectorAll('[data-v]').forEach((x) => x.classList.toggle('on', x === b)); const ic = $('#snd'); if (ic) ic.textContent = SOUND ? '🔊' : '🔇'; if (SOUND) speak('Le son est activé'); }));
   $('#sea', s).onchange = (e) => { DB.season = e.target.value; saveDB(); renderHub(); if (!E.running && SOUND) musicPlay(menuStyle()); };
   $('#seag', s).onchange = (e) => { DB.seaGames = e.target.checked; saveDB(); seasonApply(); };
-  $('#dbgt', s).onchange = (e) => { DB.dbgTouch = e.target.checked; saveDB(); E.dbg = DB.dbgTouch ? { n: {}, raw: {} } : null; };
   s.querySelectorAll('[data-p]').forEach((b) => (b.onclick = () => { DB.perf = b.dataset.p; if (DB.perf === 'auto') DB.perfLvl = 0; saveDB(); perfApply(); s.querySelector('[data-close]') && s.querySelector('[data-close]').click(); openSettings(); }));
   $('#mv', s).oninput = (e) => { DB.mvol = e.target.value / 100; saveDB(); auVolumes(); };
   $('#sv', s).oninput = (e) => { DB.svol = e.target.value / 100; saveDB(); auVolumes(); };
@@ -602,7 +599,7 @@ function confetti(host, n) {
 }
 
 /* ---------- Démarrage ---------- */
-if (typeof DB !== 'undefined' && DB.dbgTouch) E.dbg = { n: {}, raw: {} };
+if (typeof DB !== 'undefined' && DB.dbgTouch) { delete DB.dbgTouch; saveDB(); } /* ancien diagnostic du toucher, retiré */
 function perfProbe() { /* premier lancement en mode auto : on mesure la fluidité du menu pendant 1,5 s */
   if (perfMode() !== 'auto' || DB.perfLvl !== undefined) return; let n = 0, t0 = 0;
   const f = (now) => { if (!t0) t0 = now; n++; if (now - t0 < 1500) requestAnimationFrame(f); else { const avg = (now - t0) / n / 1000; DB.perfLvl = avg > 1 / 40 ? 1 : 0; saveDB(); if (DB.perfLvl) perfApply(); } };
