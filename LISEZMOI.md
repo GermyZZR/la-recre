@@ -42,3 +42,6 @@ Joueurs → Exporter → copier le code, puis Joueurs → Importer sur l'autre a
 
 ## 6. Mettre à jour
 Remplace les fichiers sur GitHub et change `recre-v7` en `recre-v8` (etc.) dans `sw.js`. Les profils ne sont pas touchés.
+
+## Crédits
+- Images des coloriages : composées à partir des Fluent Emoji de Microsoft (licence MIT).
