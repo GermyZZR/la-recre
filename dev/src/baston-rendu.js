@@ -258,6 +258,7 @@ function bmProj(c, p, T) {
 }
 /* ---------- caméra ---------- */
 function bmCam(g, st, dt, VW, VH) {
+  if (g.camHook) return g.camHook(g, st, dt, VW, VH, BMC.cam); /* caméra propre au jeu (niveaux qui défilent) */
   const al = st.F.filter((f) => !f.out && f.s !== 'ko'), C = BMC.cam, z0 = Math.max(VW / 1600, VH / 1010);
   let tx = 800, ty = 450, tz = z0;
   if (al.length) { const xs = al.map((f) => f.x).concat((st.B || []).map((b) => b.x)), ys = al.map((f) => f.y).concat((st.B || []).map((b) => Math.max(b.y, 250))), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
