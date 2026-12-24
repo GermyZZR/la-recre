@@ -599,9 +599,20 @@ function initInput() {
   const DBG = (k, e) => { if (!E.dbg) return; const d = E.dbg; d.n[k] = (d.n[k] || 0) + 1; if (e) { d.pt = e.pointerType || (e.touches ? 'touch-ev' : '?'); d.btn = e.buttons; d.xy = [Math.round(e.clientX || (e.touches && e.touches[0] ? e.touches[0].clientX : 0)), Math.round(e.clientY || (e.touches && e.touches[0] ? e.touches[0].clientY : 0))]; } d.last = k + ' @' + Math.round(performance.now() / 100) / 10 + 's'; };
   for (const k of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) window.addEventListener(k, (e) => DBG(k, e), { passive: true, capture: true });
   for (const k of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'lostpointercapture']) cv.addEventListener(k, (e) => DBG(k, e), { capture: true });
-  cv.addEventListener('pointerdown', (e) => { e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (er) {} E.pd[e.pointerId] = 1; const [x, y] = vpt(e.clientX, e.clientY); E.ptype = e.pointerType; pDown(x, y, e.pointerId); }, { passive: false });
-  cv.addEventListener('pointermove', (e) => { e.preventDefault(); const [x, y] = vpt(e.clientX, e.clientY); if (e.pointerType === 'mouse' && !e.buttons && !E.pd[e.pointerId]) pHover(x, y); else pMove(x, y, e.pointerId); }, { passive: false });
-  const up = (e) => { delete E.pd[e.pointerId]; pUp(e.pointerId); };
+  /* Appareils tactiles : on lit directement les contacts (touch*), certains téléphones (Xiaomi HyperOS…) perdant des pointerdown en route.
+     Les événements pointer de type « touch » sont alors ignorés pour ne rien compter deux fois ; souris et stylet restent en pointer. */
+  E.tIn = 'ontouchstart' in window;
+  if (E.tIn) {
+    const tOK = (e) => E.running && !(e.target && e.target.closest && e.target.closest('.sheet-wrap'));
+    const tH = (fn) => (e) => { if (!tOK(e)) return; e.preventDefault(); E.ptype = 'touch'; for (const t of e.changedTouches) { const [x, y] = vpt(t.clientX, t.clientY); fn(x, y, 't' + t.identifier); } };
+    window.addEventListener('touchstart', tH((x, y, id) => pDown(x, y, id)), { passive: false, capture: true });
+    window.addEventListener('touchmove', tH((x, y, id) => pMove(x, y, id)), { passive: false, capture: true });
+    const tEnd = (e) => { if (!E.running) return; for (const t of e.changedTouches) pUp('t' + t.identifier); };
+    window.addEventListener('touchend', tEnd, { capture: true }); window.addEventListener('touchcancel', tEnd, { capture: true });
+  }
+  cv.addEventListener('pointerdown', (e) => { if (E.tIn && e.pointerType === 'touch') return; e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (er) {} E.pd[e.pointerId] = 1; const [x, y] = vpt(e.clientX, e.clientY); E.ptype = e.pointerType; pDown(x, y, e.pointerId); }, { passive: false });
+  cv.addEventListener('pointermove', (e) => { if (E.tIn && e.pointerType === 'touch') return; e.preventDefault(); const [x, y] = vpt(e.clientX, e.clientY); if (e.pointerType === 'mouse' && !e.buttons && !E.pd[e.pointerId]) pHover(x, y); else pMove(x, y, e.pointerId); }, { passive: false });
+  const up = (e) => { if (E.tIn && e.pointerType === 'touch') return; delete E.pd[e.pointerId]; pUp(e.pointerId); };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   cv.addEventListener('contextmenu', (e) => e.preventDefault());
   window.addEventListener('keydown', (e) => { if (!E.running || !E.g) return; if (e.key === 'Escape') { UI.pause(); return; } if (e.repeat) { if (KB.isGameKey(e.code)) e.preventDefault(); return; } if (KB.down(e.code)) e.preventDefault(); });
