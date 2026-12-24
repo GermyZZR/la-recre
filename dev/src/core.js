@@ -301,6 +301,7 @@ function render() {
   if (E.OY) { c.fillStyle = g.bandBg || (g.grad ? g.grad[1] : '#111'); c.fillRect(0, 0, E.BW, E.BH); }
   c.save(); if (E.OY) c.translate(0, E.OY); if (E.FX || E.FY) c.translate(E.FX, E.FY); E.inDraw = true;
   try { g.draw(c, st, E.view); } catch (e) { console.error(e); }
+  if (E.dbg && E.dbg.tr) { /* diagnostic : où le jeu croit que le doigt est passé */ c.save(); for (const [x, y, ty] of E.dbg.tr) { c.fillStyle = ty === 'd' ? '#00ff66' : ty === 'u' ? '#ff3b3b' : 'rgba(255,230,0,.9)'; c.beginPath(); c.arc(x, y, ty === 'm' ? 7 : 16, 0, TAU); c.fill(); } c.restore(); }
   if (E.mode === 'guest' && E.lastS && performance.now() - E.lastS > 4000) { /* plus de nouvelles de l'hôte : on le dit au lieu de rester figé */ c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(0, 0, c.canvas.width, c.canvas.height); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `900 ${Math.round(c.canvas.width / 16)}px ${FONT}`; c.fillText('📡 L’hôte ne répond plus…', c.canvas.width / 2, c.canvas.height / 2 - 20); c.font = `700 ${Math.round(c.canvas.width / 26)}px ${FONT}`; c.fillText('Pause chez l’hôte ou connexion coupée · ⏸ pour quitter', c.canvas.width / 2, c.canvas.height / 2 + 30); c.restore(); }
   E.inDraw = false; c.restore();
   if (E.dbg) dbgDraw(c);
@@ -469,7 +470,7 @@ function sendTouch(s, force) {
   if (force || now - E.sendS > 33) { E.sendS = now; const t = E.touch[s]; netSend({ t: 'in', k: 'p', x: Math.round(t.x), y: Math.round(t.y), on: t.on }); }
 }
 function rawEv(ty, id, x, y, force) {
-  if (E.dbg) { E.dbg.raw[ty] = (E.dbg.raw[ty] || 0) + 1; E.dbg.rxy = [Math.round(x), Math.round(y)]; }
+  if (E.dbg) { E.dbg.raw[ty] = (E.dbg.raw[ty] || 0) + 1; E.dbg.rxy = [Math.round(x), Math.round(y)]; const tr = (E.dbg.tr = E.dbg.tr || []); tr.push([x, y, ty]); if (tr.length > 60) tr.shift(); }
   if (E.mode === 'guest') { const now = performance.now(); if (ty === 'm' && !force && now - E.sendS < 30) return; if (ty !== 'm') E.sendS = now - 30; else E.sendS = now; netSend({ t: 'in', k: 'r', ty, id, x: Math.round(x), y: Math.round(y), tm: Math.round(now), vw: E.BW, vh: E.BH }); return; }
   E.raw.push({ seat: E.mode === 'local' ? -1 : E.mySeat, ty, id, x, y, tm: performance.now(), vw: E.BW, vh: E.BH }); /* tm : heure du toucher sur l'appareil du joueur (double tap fiable même en ligne) */
 }
@@ -657,6 +658,7 @@ function dbgDraw(c) {
     'pointer  d:' + (d.n.pointerdown || 0) + ' m:' + (d.n.pointermove || 0) + ' u:' + (d.n.pointerup || 0) + ' annulé:' + (d.n.pointercancel || 0) + ' perdu:' + (d.n.lostpointercapture || 0),
     'touch    d:' + (d.n.touchstart || 0) + ' m:' + (d.n.touchmove || 0) + ' u:' + (d.n.touchend || 0) + ' annulé:' + (d.n.touchcancel || 0),
     'jeu      d:' + (d.raw.d || 0) + ' m:' + (d.raw.m || 0) + ' u:' + (d.raw.u || 0) + '  plateau ' + (d.rxy || '-'),
+    'résolution plateau ' + Math.round(E.BW) + '×' + Math.round(E.BH) + (E.st && E.st.H ? ' (H jeu ' + Math.round(E.st.H) + ')' : '') + ' · ' + (E.tIn ? 'mode tactile' : 'mode pointer'),
     'type:' + (d.pt || '-') + ' boutons:' + (d.btn ?? '-') + ' écran ' + (d.xy || '-') + ' · ' + (d.last || ''),
     innerWidth + '×' + innerHeight + ' dpr ' + devicePixelRatio + ' · ' + (matchMedia('(display-mode: fullscreen)').matches ? 'appli' : matchMedia('(display-mode: standalone)').matches ? 'appli std' : 'navigateur'),
     (navigator.userAgent.match(/(SamsungBrowser|MiuiBrowser|XiaoMi|EdgA|Firefox|OPR|Chrome)\/[\d.]+/g) || ['?']).join(' ').slice(0, 60),

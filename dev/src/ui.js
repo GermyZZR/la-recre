@@ -335,6 +335,8 @@ function openGame0(gid) {
 
 function playLocal(gid, players, party) {
   const g = GMAP[gid];
+  /* aucun humain choisi (équipe vide sur ce téléphone) : on joue quand même, ce n'est pas aux robots de jouer seuls */
+  if (!party && !players.some((p) => !p.bot)) { const P = (DB.profiles || [])[0]; players.unshift(P ? { name: P.name, emo: P.emo, pid: P.id } : { name: 'Joueur', emo: '🙂' }); }
   players = players.slice(0, g.max);
   if (g.tilt && E.tilt && E.tilt.on) tiltRecal();
   while (players.length < g.min) players.push({ name: BOT_NAMES[players.length % 4], emo: '🤖', bot: DB.diff || 2, temp: 1 });
