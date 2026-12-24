@@ -9,6 +9,7 @@ const CATS = [
   { id: 'agilite', n: 'Agilité', e: '🎯', soon: [] },
   { id: 'sports', n: 'Sports', e: '🏅', soon: [] },
   { id: 'strategie', n: 'Stratégie & mémoire', e: '🧩', soon: [] },
+  { id: 'creatif', n: 'Créatif', e: '🎨', soon: [] },
   { id: 'plateau', n: 'Jeux de plateau', e: '🎲', soon: [] },
   { id: 'cartes', n: 'Cartes', e: '🃏', soon: [] },
   { id: 'adresse', n: 'Adresse & tir', e: '🏹', soon: [] },

@@ -470,6 +470,7 @@ function sendTouch(s, force) {
   if (force || now - E.sendS > 33) { E.sendS = now; const t = E.touch[s]; netSend({ t: 'in', k: 'p', x: Math.round(t.x), y: Math.round(t.y), on: t.on }); }
 }
 function rawEv(ty, id, x, y, force) {
+  if (E.g && E.g.localRaw && (ty === 'd' || ty === 'm' || ty === 'u') && E.g.localRaw(ty, id, x, y)) return; /* gestes gérés sur l'appareil (zoom, palette…) */
   if (E.dbg) { E.dbg.raw[ty] = (E.dbg.raw[ty] || 0) + 1; E.dbg.rxy = [Math.round(x), Math.round(y)]; const tr = (E.dbg.tr = E.dbg.tr || []); tr.push([x, y, ty]); if (tr.length > 60) tr.shift(); }
   if (E.mode === 'guest') { const now = performance.now(); if (ty === 'm' && !force && now - E.sendS < 30) return; if (ty !== 'm') E.sendS = now - 30; else E.sendS = now; netSend({ t: 'in', k: 'r', ty, id, x: Math.round(x), y: Math.round(y), tm: Math.round(now), vw: E.BW, vh: E.BH }); return; }
   E.raw.push({ seat: E.mode === 'local' ? -1 : E.mySeat, ty, id, x, y, tm: performance.now(), vw: E.BW, vh: E.BH }); /* tm : heure du toucher sur l'appareil du joueur (double tap fiable même en ligne) */
