@@ -13260,8 +13260,9 @@ function mfTile(c, x, y, s, ch, k, T, dim) {
   else if (k === 'valentin') { c.fillStyle = '#ff4d7e'; c.beginPath(); c.moveTo(0, h); c.bezierCurveTo(-h * 1.6, 0, -h * 0.8, -h * 1.3, 0, -h * 0.45); c.bezierCurveTo(h * 0.8, -h * 1.3, h * 1.6, 0, 0, h); c.fill(); txtCol = '#fff'; }
   else if (k === 'ete') { const cols = ['#ff3b4a', '#ffd93d', '#3b8bff', '#3ddc84']; c.fillStyle = '#fff'; c.beginPath(); c.arc(0, 0, h, 0, TAU); c.fill(); for (let i = 0; i < 4; i++) { c.fillStyle = cols[(i + code) % 4]; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, h, i * Math.PI / 2 + 0.3, i * Math.PI / 2 + 1.1); c.fill(); } c.fillStyle = 'rgba(255,255,255,.92)'; c.beginPath(); c.arc(0, 0, h * 0.55, 0, TAU); c.fill(); txtCol = '#1a3a6a'; }
   else { const g = c.createLinearGradient(0, -h, 0, h); g.addColorStop(0, '#fbe7bf'); g.addColorStop(1, '#e0bf86'); c.fillStyle = shade('#c9a066', -0.2); rr(c, -h, -h + 6, s, s, s * 0.16); c.fill(); c.fillStyle = g; rr(c, -h, -h, s, s - 4, s * 0.16); c.fill(); c.fillStyle = 'rgba(255,255,255,.5)'; rr(c, -h + 6, -h + 5, s - 12, s * 0.1, 5); c.fill(); }
-  c.font = `900 ${s * 0.58}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = txtCol; c.fillText(ch, 0, s * 0.04);
-  if (!k || !SEA_GAME[k] || ['printemps', 'automne', 'carnaval', 'musique', 'quatorze'].includes(k)) { c.font = `900 ${s * 0.2}px ${FONT}`; c.fillText(MF_VAL[ch] || 1, h * 0.62, h * 0.6); }
+  /* lettre blanche détourée de noir : lisible sur tous les fonds de saison */
+  c.font = `900 ${s * 0.6}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.lineWidth = s * 0.13; c.strokeStyle = '#111'; c.strokeText(ch, 0, s * 0.04); c.fillStyle = '#fff'; c.fillText(ch, 0, s * 0.04);
+  if (!k || !SEA_GAME[k] || ['printemps', 'automne', 'carnaval', 'musique', 'quatorze'].includes(k)) { c.font = `900 ${s * 0.22}px ${FONT}`; c.lineWidth = s * 0.06; c.strokeText(MF_VAL[ch] || 1, h * 0.62, h * 0.6); c.fillText(MF_VAL[ch] || 1, h * 0.62, h * 0.6); }
   c.restore();
 }
 defGame({
