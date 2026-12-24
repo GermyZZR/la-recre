@@ -467,7 +467,7 @@ function setStick(s, x, y, force) {
 }
 function sendTouch(s, force) {
   if (E.mode !== 'guest') return; const now = performance.now();
-  if (force || now - E.sendS > 33) { E.sendS = now; const t = E.touch[s]; netSend({ t: 'in', k: 'p', x: Math.round(t.x), y: Math.round(t.y), on: t.on }); }
+  if (force || now - E.sendS > (E.g && E.g.netHz >= 60 ? 16 : 33)) { E.sendS = now; const t = E.touch[s]; netSend({ t: 'in', k: 'p', x: Math.round(t.x), y: Math.round(t.y), on: t.on }); }
 }
 function rawEv(ty, id, x, y, force) {
   if (E.g && E.g.localRaw && (ty === 'd' || ty === 'm' || ty === 'u') && E.g.localRaw(ty, id, x, y)) return; /* gestes gérés sur l'appareil (zoom, palette…) */

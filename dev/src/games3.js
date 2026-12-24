@@ -124,7 +124,7 @@ defGame({
 /* ---------- 18. AIR HOCKEY ---------- */
 const AH_A = [-Math.PI / 2, Math.PI / 2, 0, Math.PI], AH_GR = 215, AH_ZONE = 470, AH_MR = 84, AH_PR = 46, AH_GW = 190;
 defGame({
-  id: 'hockey', name: 'Air hockey', icon: '🏒', cat: 'agilite', min: 2, max: 4, target: 7, input: 'touch',
+  id: 'hockey', name: 'Air hockey', icon: '🏒', cat: 'agilite', min: 2, max: 4, target: 7, input: 'touch', netHz: 60,
   seatRot(s) { return E.st && E.st.players.length === 2 ? (s === 0 ? 0 : Math.PI) : CORNER_ROT[s]; },
   // le maillet se place devant le doigt (vers le centre de la table) pour rester visible
   grip(st, s) { if (st.duo) return [0, s === 0 ? -AH_OFF : AH_OFF]; const [cx, cy] = BC[s], d = dist(cx, cy, 500, 500) || 1; return [(500 - cx) / d * AH_OFF, (500 - cy) / d * AH_OFF]; },
@@ -173,9 +173,11 @@ defGame({
         tx = p._tx; ty = p._ty;
         const sp = [0, 380, 540, 720][p.bot], d = dist(tx, ty, p.mx, p.my);
         const k = Math.min(1, d / 30); vx = d ? (tx - p.mx) / d * sp * k : 0; vy = d ? (ty - p.my) / d * sp * k : 0;
-      } else { const t = touch[p.seat]; if (t.on) { const [ox, oy] = this.grip(st, p.seat), gx = t.x + ox, gy = t.y + oy, d = dist(gx, gy, p.mx, p.my), mxs = 2600; const k = d > mxs * dt ? mxs * dt / d : 1; vx = (gx - p.mx) * k / dt; vy = (gy - p.my) * k / dt; } else { vx = 0; vy = 0; } }
+      } else { const t = touch[p.seat]; if (t.on) { const [ox, oy] = this.grip(st, p.seat), gx = t.x + ox, gy = t.y + oy, d = dist(gx, gy, p.mx, p.my), mxs = 5200; const k = d > mxs * dt ? mxs * dt / d : 1; vx = (gx - p.mx) * k / dt; vy = (gy - p.my) * k / dt; } else { vx = 0; vy = 0; } }
       p.mx += vx * dt; p.my += vy * dt; this.clampM(st, p);
       p.mvx = (p.mx - ox) / dt; p.mvy = (p.my - oy) / dt;
+      /* élan du maillet gardé ~0,12 s : en ligne le doigt arrive par à-coups, la frappe garde quand même sa puissance */
+      const kf = Math.exp(-dt * 9); if (Math.hypot(p.mvx, p.mvy) >= Math.hypot(p.hvx || 0, p.hvy || 0) * kf) { p.hvx = p.mvx; p.hvy = p.mvy; } else { p.hvx *= kf; p.hvy *= kf; }
     }
     if (st.wait > 0) { st.wait -= dt; return; }
     const f = Math.exp(-0.35 * dt); st.vx *= f; st.vy *= f;
@@ -219,9 +221,9 @@ defGame({
       if (d < r + AH_MR && d > 0) {
         const nx = (st.px - p.mx) / d, ny = (st.py - p.my) / d;
         st.px = p.mx + nx * (r + AH_MR); st.py = p.my + ny * (r + AH_MR);
-        const rvx = st.vx - p.mvx, rvy = st.vy - p.mvy, dot = rvx * nx + rvy * ny;
-        if (dot < 0) { st.vx -= 1.9 * dot * nx; st.vy -= 1.9 * dot * ny; }
-        const sp = Math.hypot(st.vx, st.vy); if (sp > 1300) { st.vx *= 1300 / sp; st.vy *= 1300 / sp; }
+        const hx = p.hvx || p.mvx, hy = p.hvy || p.mvy, rvx = st.vx - hx, rvy = st.vy - hy, dot = rvx * nx + rvy * ny;
+        if (dot < 0) { st.vx -= 1.95 * dot * nx; st.vy -= 1.95 * dot * ny; p.hvx *= 0.3; p.hvy *= 0.3; }
+        const sp = Math.hypot(st.vx, st.vy), VM = 1900; if (sp > VM) { st.vx *= VM / sp; st.vy *= VM / sp; }
         fx('hit');
       }
     }
@@ -254,13 +256,17 @@ defGame({
         if (p && p.alive) for (let i = 0; i < p.lives; i++) { const a = AH_A[s] + Math.PI / 4 + (i - 1) * 0.3; c.fillStyle = SEATS[s].d; c.beginPath(); c.arc(cx + Math.cos(a) * 120, cy + Math.sin(a) * 120, 14, 0, TAU); c.fill(); }
       }
     }
+    if (E.mode === 'guest' && E.lastS) { /* invité : le palet avance entre deux nouvelles de l'hôte, et son maillet suit le doigt tout de suite */
+      const age = Math.min(0.08, (performance.now() - E.lastS) / 1000); if (st.wait <= 0 && st.px !== undefined) { st._gx = st.px + st.vx * age; st._gy = st.py + st.vy * age; } else { st._gx = st.px; st._gy = st.py; }
+      const me = st.players[E.mySeat], t = E.touch[E.mySeat]; if (me && me.alive && t && t.on) { const q = { seat: me.seat, mx: t.x + this.grip(st, me.seat)[0], my: t.y + this.grip(st, me.seat)[1] }; this.clampM(st, q); me._dx = q.mx; me._dy = q.my; } else if (me) { me._dx = undefined; }
+    }
     for (const p of st.players) {
       if (!p.alive || p.mx === undefined) continue;
-      const my = p.my;
-      token3d(c, p.mx, my, AH_MR, SEATS[p.seat].c, SEATS[p.seat].d); token3d(c, p.mx, my - 3, 28, SEATS[p.seat].c, SEATS[p.seat].d, { ridges: false });
-      emoji(c, p.bot ? '🤖' : p.emo, p.mx, my, 34);
+      const my = p._dx !== undefined ? p._dy : p.my, mxx = p._dx !== undefined ? p._dx : p.mx;
+      token3d(c, mxx, my, AH_MR, SEATS[p.seat].c, SEATS[p.seat].d); token3d(c, mxx, my - 3, 28, SEATS[p.seat].c, SEATS[p.seat].d, { ridges: false });
+      emoji(c, p.bot ? '🤖' : p.emo, mxx, my, 34);
     }
-    if (st.px !== undefined) { const py = st.py; c.fillStyle = '#1b1b2a'; c.shadowColor = '#0006'; c.shadowBlur = 10; c.beginPath(); c.arc(st.px, py, AH_PR, 0, TAU); c.fill(); c.shadowBlur = 0; c.strokeStyle = '#ffd84a'; c.lineWidth = 5; c.beginPath(); c.arc(st.px, py, AH_PR * 0.6, 0, TAU); c.stroke(); }
+    if (st.px !== undefined) { const gx = st._gx !== undefined ? clamp(st._gx, AH_PR, 1000 - AH_PR) : st.px, py = st._gy !== undefined ? st._gy : st.py; c.fillStyle = '#1b1b2a'; c.shadowColor = '#0006'; c.shadowBlur = 10; c.beginPath(); c.arc(gx, py, AH_PR, 0, TAU); c.fill(); c.shadowBlur = 0; c.strokeStyle = '#ffd84a'; c.lineWidth = 5; c.beginPath(); c.arc(gx, py, AH_PR * 0.6, 0, TAU); c.stroke(); }
   },
 });
 

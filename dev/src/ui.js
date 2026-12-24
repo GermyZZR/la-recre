@@ -606,7 +606,30 @@ function perfProbe() { /* premier lancement en mode auto : on mesure la fluidit�
   const f = (now) => { if (!t0) t0 = now; n++; if (now - t0 < 1500) requestAnimationFrame(f); else { const avg = (now - t0) / n / 1000; DB.perfLvl = avg > 1 / 40 ? 1 : 0; saveDB(); if (DB.perfLvl) perfApply(); } };
   requestAnimationFrame(f);
 }
+/* Geste « retour » d'Android (glisser depuis le bord) : on ne quitte jamais l'appli par accident.
+   En jeu → menu pause ; fenêtre ouverte → on la ferme ; à l'accueil → il faut faire « retour » deux fois. */
+const BACKG = { t: 0, toastEl: null, armed: false };
+function backGuardInit() {
+  /* Chrome ignore les entrées d'historique créées sans geste de l'utilisateur : on (ré)arme la protection au premier toucher */
+  const arm = () => { if (BACKG.armed) return; BACKG.armed = true; try { history.pushState({ recre: 1 }, ''); } catch (e) {} };
+  window.addEventListener('pointerdown', arm, true); window.addEventListener('touchstart', arm, { capture: true, passive: true }); window.addEventListener('keydown', arm, true);
+  try { history.pushState({ recre: 1 }, ''); } catch (e) {}
+  window.addEventListener('popstate', () => {
+    const rearm = () => { BACKG.armed = false; try { history.pushState({ recre: 1 }, ''); } catch (e) {} };
+    if (E.running) { rearm(); if (!$('#sheet')) UI.pause(); return; }
+    if ($('#sheet')) { rearm(); closeSheet(); return; }
+    const now = performance.now();
+    if (now - BACKG.t < 2200) { BACKG.armed = true; history.back(); return; } /* deuxième « retour » rapide : on sort vraiment */
+    BACKG.t = now; rearm(); backToast('Refais « retour » pour quitter La Récré');
+  });
+}
+function backToast(txt) {
+  try { if (BACKG.toastEl) BACKG.toastEl.remove(); const d = document.createElement('div'); d.textContent = txt;
+    d.style.cssText = 'position:fixed;left:50%;bottom:9%;transform:translateX(-50%);background:rgba(20,20,35,.92);color:#fff;padding:12px 20px;border-radius:24px;font:700 15px var(--f);z-index:9999;pointer-events:none;transition:opacity .4s';
+    document.body.appendChild(d); BACKG.toastEl = d; setTimeout(() => { d.style.opacity = '0'; setTimeout(() => d.remove(), 500); }, 1800); } catch (e) {}
+}
 function boot() {
+  backGuardInit();
   try { loadDB(); } catch (e) { console.error(e); }
   E.cv = $('#cv'); E.ctx = E.cv.getContext('2d');
   try { initInput(); perfApply(); renderHub(); window._recreOK = true; perfProbe(); } catch (e) { if (window._recreShow) window._recreShow((e && e.message) + ' [démarrage]'); throw e; }
