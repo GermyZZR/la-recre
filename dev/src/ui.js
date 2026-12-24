@@ -175,7 +175,7 @@ function renderHub() {
   }
   hub.innerHTML = `
     <header class="top">
-      <div class="logo"><span class="dots"><i></i><i></i><i></i><i></i></span><div><h1>La Récré${SEA ? ' <span class="sdeco">' + SEA.e + '</span>' : ''}</h1><p>${GAMES.length} mini-jeux · seul ou jusqu’à 4</p></div></div>
+      <div class="logo"><span class="dots"><i></i><i></i><i></i><i></i></span><div><h1>La Récré${SEA ? ' <span class="sdeco">' + SEA.e + '</span>' : ''} <span class="ver">${typeof APP_VER !== 'undefined' ? APP_VER : ''}</span></h1><p>${GAMES.length} mini-jeux · seul ou jusqu’à 4</p></div></div>
       <div class="tbtns"><button class="icon" id="snd" aria-label="Son">${SOUND ? '🔊' : '🔇'}</button><button class="icon" id="cfg" aria-label="Paramètres">⚙️</button></div>
     </header>
     ${SEA && SEA.garland ? '<div class="garland">' + [...Array(24)].map((_, i) => '<i style="--d:' + (i % 4) * 0.35 + 's;--c:' + ['#ff4d5e', '#ffd84a', '#4dd2ff', '#7ed957'][i % 4] + '"></i>').join('') + '</div>' : ''}

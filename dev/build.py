@@ -3,6 +3,9 @@ R = pathlib.Path(__file__).parent
 css = (R / 'src/style.css').read_text()
 qr = (R / 'src/qrcode.min.js').read_text() + '\n;\n' + (R / 'src/matter.min.js').read_text()  # moteur physique Matter.js (MIT)
 js = '\n'.join((R / f'src/{f}.js').read_text() for f in ['core', 'games', 'games2', 'games3', 'games4', 'levels.gen', 'billes', 'sports', 'beach', 'cards', 'mahjong', 'echecs', 'plateau', 'fete', 'adresse', 'physique', 'arcade', 'idees', 'nouveaux', 'nouveaux2', 'nouveaux3', 'nouveaux4', 'nouveaux5', 'nouveaux6', 'nouveaux7', 'nouveaux8', 'nouveaux9', 'audio', 'baston-moteur', 'baston-rendu', 'ninja', 'ninja-decor', 'sport-moteur', 'sports-baston', 'net', 'ui'])
+import re
+VER = re.search(r"recre-(v\d+)", (R.parent / 'sw.js').read_text()).group(1)  # version affichée dans l'appli (celle du service worker)
+js = f"const APP_VER = '{VER}';\n" + js
 html = f'''<!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -11,7 +14,7 @@ html = f'''<!DOCTYPE html>
 <meta name="theme-color" content="#0d1022">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>La Récré</title>
+<title>La Récré {VER}</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <style>{css}</style>
