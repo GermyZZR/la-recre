@@ -19,7 +19,7 @@ function ftLocalHumans(st) { return st.players.filter((p) => !p.bot).map((p) => 
 defGame({
   id: 'foot', name: 'Foot', icon: '⚽', cat: 'sports', min: 1, max: 4, target: 1, input: 'raw', layout: 'full', orient: 'landscape', fit: true, board: [1600, 900], fixedView: true, noCorners: true, noCount: true, netHz: 40, music: 'sport', grad: ['#3fae4a', '#1d6b2a'],
   tag: 'Un vrai match à 4 contre 4 : passes, tirs, tacles',
-  how: 'Le joystick fait courir ton joueur (entouré de ta couleur). Avec le ballon : Ⓐ passe vers le coéquipier dans ta direction, Ⓑ tire (garde le doigt pour tirer plus fort). Sans le ballon : Ⓐ change de joueur, Ⓑ fait un tacle glissé : le joueur touché reste au sol un moment, de quoi jouer en surnombre ! Les gardiens jouent tout seuls. Match de 2 minutes ; en cas d’égalité, le premier but gagne. À plusieurs : les joueurs sont répartis dans les deux équipes, les robots complètent. Seul : 30 niveaux d’adversaires de plus en plus forts ; si tu ne gagnes pas, tu rejoues le même niveau.',
+  how: 'Le joystick fait courir ton joueur (entouré de ta couleur). Avec le ballon : Ⓐ passe vers le coéquipier dans ta direction, Ⓑ tire : garde le doigt appuyé, la jauge au-dessus du joueur se remplit, et plus elle est pleine, plus la frappe est forte. Une frappe à pleine charge 🔥 peut parfois transpercer le gardien ! Sans le ballon : Ⓐ change de joueur, Ⓑ fait un tacle glissé : le joueur touché reste au sol un moment, de quoi jouer en surnombre ! Les gardiens jouent tout seuls. Match de 2 minutes ; en cas d’égalité, le premier but gagne. À plusieurs : les joueurs sont répartis dans les deux équipes, les robots complètent. Seul : 30 niveaux d’adversaires de plus en plus forts ; si tu ne gagnes pas, tu rejoues le même niveau.',
   init(st) { st.solo = st.players.length === 1 && E.mode !== 'online' ? 1 : 0; if (st.solo) st.target = 1e9; st.evn = 0; st.ev = []; },
   round(st) {
     if (st.solo) { const D = (DB.foot = DB.foot || { lv: 1 }); st.lv = clamp(D.lv || 1, 1, FT.LV); } else st.lv = 15;
@@ -114,9 +114,9 @@ defGame({
   shoot(st, i, dx, dy, pw) {
     const p = st.P[i], gx = p.t ? FT.X0 - 20 : FT.X1 + 20, L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;
     const tg = Math.atan2(FT.CY - p.y, gx - p.x), a = Math.atan2(dy, dx); let da = ((tg - a + Math.PI * 3) % TAU) - Math.PI; const aim = Math.abs(da) < 0.6 ? a + da * 0.35 : a; /* petit coup de pouce vers le but */
-    const v = (650 + pw * 650) * (FT.K || 1); this.kickBall(st, i, Math.cos(aim) * v, Math.sin(aim) * v, pw * 0.45); fx('kick' in SFX ? 'kick' : 'boom');
+    const v = (520 + pw * 900) * (FT.K || 1); st.B.pw = pw; this.kickBall(st, i, Math.cos(aim) * v, Math.sin(aim) * v, pw * 0.45); fx('kick' in SFX ? 'kick' : 'boom');
   },
-  kickBall(st, i, vx, vy, lift) { const B = st.B, p = st.P[i]; B.own = -1; B.vx = vx; B.vy = vy; B.z = lift || 0; B.x = p.x + p.fx * (FT.PR + FT.BR + 2); B.y = p.y + p.fy * (FT.PR + FT.BR + 2); p.kick = 0.3; B.last = i; this.ev(st, 'kick', {}); },
+  kickBall(st, i, vx, vy, lift) { const B = st.B, p = st.P[i]; B.pow = B.pw >= 0.97 ? 1 : 0; B.pw = 0; if (B.pow) this.ev(st, 'pow', {}); B.own = -1; B.vx = vx; B.vy = vy; B.z = lift || 0; B.x = p.x + p.fx * (FT.PR + FT.BR + 2); B.y = p.y + p.fy * (FT.PR + FT.BR + 2); p.kick = 0.3; B.last = i; this.ev(st, 'kick', {}); },
   keeper(st, p, i, sp) {
     const B = st.B, gx = p.t ? FT.X1 - 26 : FT.X0 + 26, dir = p.t ? -1 : 1;
     if (B.own === i) { p._hold = (p._hold || 0) + 1 / 60; if (p._hold > 0.7) { p._hold = 0; const mates = st.P.map((q, j) => [q, j]).filter(([q, j]) => q.t === p.t && q.r); const [q] = mates[Math.floor(Math.random() * mates.length)]; const d = dist(p.x, p.y, q.x, q.y) || 1, v = clamp(d * 1.6 + 300, 600, 1100); this.kickBall(st, i, (q.x - p.x) / d * v, (q.y - p.y) / d * v, 0.4); } return [dir, 0, sp * 0.4]; }
@@ -130,7 +130,7 @@ defGame({
     if (B.own === i) {
       const dg = dist(p.x, p.y, gx, FT.CY), press = st.P.some((q) => q.t !== p.t && dist(q.x, q.y, p.x, p.y) < 85);
       if (p._dt <= 0) { p._dt = 0.25 / sk;
-        if (dg < 380 && Math.random() < 0.45 * sk + 0.15) { const ty = FT.CY + rnd(-1, 1) * FT.GH * 0.4, er = 0.05 + (1.15 - sk) * 0.3; const a = Math.atan2(ty - p.y, gx - p.x) + rnd(-er, er); p.fx = Math.cos(a); p.fy = Math.sin(a); this.shoot(st, i, p.fx, p.fy, rnd(0.6, 1)); return [0, 0]; }
+        if (dg < 380 && Math.random() < 0.45 * sk + 0.15) { const ty = FT.CY + rnd(-1, 1) * FT.GH * 0.4, er = 0.05 + (1.15 - sk) * 0.3; const a = Math.atan2(ty - p.y, gx - p.x) + rnd(-er, er); p.fx = Math.cos(a); p.fy = Math.sin(a); this.shoot(st, i, p.fx, p.fy, Math.random() < 0.2 + sk * 0.15 ? 1 : rnd(0.5, 0.9)); return [0, 0]; }
         if (press && Math.random() < 0.6) { const dir = p.t ? -1 : 1; this.pass(st, i, dir, rnd(-0.8, 0.8)); return [0, 0]; } }
       const avoid = st.P.filter((q) => q.t !== p.t && dist(q.x, q.y, p.x, p.y) < 120).reduce((a, q) => [a[0] + (p.x - q.x) / 60, a[1] + (p.y - q.y) / 40], [0, 0]);
       return [(gx - p.x) / 200 + avoid[0] * 0.5, (FT.CY - p.y) / 300 + avoid[1]];
@@ -157,7 +157,8 @@ defGame({
       if (B.x < FT.X0 - 40 || B.x > FT.X1 + 40) { B.x = clamp(B.x, FT.X0 + 30, FT.X1 - 30); B.vx = -B.vx * 0.5; }
       /* qui récupère le ballon */
       const sp = Math.hypot(B.vx, B.vy);
-      { let bi = -1, bd = 1e9; st.P.forEach((q, j) => { if (q.kick > 0 || q.stun > 0 || B.z > (q.r === 0 ? 0.6 : 0.15)) return; const d = dist(q.x, q.y, B.x, B.y), reach = q.r === 0 ? FT.PR + FT.BR + 36 : FT.PR + FT.BR + 4; if (d < reach && d < bd && (sp < 900 || q.r === 0 || Math.random() < 0.35)) { bd = d; bi = j; } }); if (bi >= 0) { B.own = bi; if (st.P[bi].r === 0 && sp > 500) fx('clang'); } }
+      { let bi = -1, bd = 1e9; st.P.forEach((q, j) => { if (q.kick > 0 || q.stun > 0 || B.z > (q.r === 0 ? 0.6 : 0.15)) return; const d = dist(q.x, q.y, B.x, B.y), reach = q.r === 0 ? FT.PR + FT.BR + 36 : FT.PR + FT.BR + 4; if (d < reach && d < bd && (sp < 900 || q.r === 0 || Math.random() < 0.35)) { bd = d; bi = j; } }); if (bi >= 0 && B.pow === 1 && st.P[bi].r === 0) { B.pow = 2; /* frappe pleine puissance contre le gardien */ if (Math.random() < 0.4) { const k = st.P[bi]; k.stun = 0.7; k.down = 0.7; k.kick = 0.5; B.vx *= 0.8; B.vy *= 0.8; this.ev(st, 'pierce', { x: Math.round(k.x), y: Math.round(k.y) }); fx('boom'); bi = -1; } else this.ev(st, 'save', { x: Math.round(st.P[bi].x), y: Math.round(st.P[bi].y) }); }
+      if (bi >= 0) { B.own = bi; B.pow = 0; if (st.P[bi].r === 0 && sp > 500) fx('clang'); } if (B.pow && sp < 450) B.pow = 0; }
     }
   },
   goal(st, team) {
@@ -176,7 +177,7 @@ defGame({
 const FTC = { last: 0, goal: 0, gt: 0, crowd: null };
 function ftDraw(c, st, g) {
   ftGeom(st); const T = performance.now() / 1000, sea = typeof seaTheme === 'function' ? seaTheme() : null, BW = E.BW || 1600, BH = E.BH || 900, FW = st.fw || 1600, FH = st.fh || 900, X0 = 0, VW = FW, Y0 = 0;
-  for (const e of st.ev || []) if (e.i > FTC.last) { FTC.last = e.i; if (e.k === 'goal') { FTC.goal = 2.2; FTC.gt = e.t; } if (e.k === 'gold') FTC.gold = 2; if (e.k === 'tackle') (FTC.pops = FTC.pops || []).push({ x: e.x, y: e.y, t: 1 }); }
+  for (const e of st.ev || []) if (e.i > FTC.last) { FTC.last = e.i; if (e.k === 'goal') { FTC.goal = 2.2; FTC.gt = e.t; } if (e.k === 'gold') FTC.gold = 2; if (e.k === 'tackle') (FTC.pops = FTC.pops || []).push({ x: e.x, y: e.y, t: 1, s: 'TACLE !' }); if (e.k === 'pierce') (FTC.pops = FTC.pops || []).push({ x: e.x, y: e.y, t: 1.2, s: '💥 TRANSPERCÉ !' }); if (e.k === 'save') (FTC.pops = FTC.pops || []).push({ x: e.x, y: e.y, t: 1, s: '🧤 ARRÊT !' }); }
   FTC.goal = Math.max(0, FTC.goal - 1 / 60); FTC.gold = Math.max(0, (FTC.gold || 0) - 1 / 60);
   /* tribunes et public */
   c.fillStyle = '#2a2f3a'; c.fillRect(-20, -20, BW + 40, BH + 40);
@@ -208,10 +209,12 @@ function ftDraw(c, st, g) {
     c.fillStyle = '#ffd8b0'; c.beginPath(); c.arc(p.fx * 4, -14, 10, 0, TAU); c.fill(); c.fillStyle = ['#3a2a1a', '#e8c060', '#1a1a1a', '#a0522d'][(i * 3) % 4]; c.beginPath(); c.arc(p.fx * 4, -17, 10, Math.PI, 0); c.fill();
     if (sea && sea.k === 'noel') { c.fillStyle = '#e8323c'; c.beginPath(); c.moveTo(-10 + p.fx * 4, -22); c.lineTo(10 + p.fx * 4, -22); c.lineTo(-p.fx * 14, -38); c.fill(); }
     c.restore();
+    if (hs !== undefined && B.own === i && st.inpV && st.inpV[hs] && st.inpV[hs][3] > 0) { const ch = Math.min(1, st.inpV[hs][3]), full = ch >= 0.97, w = 64; c.fillStyle = 'rgba(0,0,0,.55)'; rr(c, p.x - w / 2 - 3, p.y - 66, w + 6, 14, 7); c.fill(); c.fillStyle = full ? (Math.floor(T * 12) % 2 ? '#ff3b1a' : '#ffd84a') : ch > 0.66 ? '#ff9a3d' : ch > 0.33 ? '#ffd84a' : '#3ddc84'; rr(c, p.x - w / 2, p.y - 63, w * ch, 8, 4); c.fill(); if (full) emoji(c, '🔥', p.x + w / 2 + 16, p.y - 59, 22, 0); }
     if (p.down > 0) for (let k = 0; k < 3; k++) { const a = T * 6 + (k * TAU) / 3; emoji(c, '💫', p.x + Math.cos(a) * 22, p.y - 26 + Math.sin(a) * 7, 16, 0); }
     if (hs !== undefined) { const pl = st.players[hs]; c.font = `800 18px ${FONT}`; c.textAlign = 'center'; c.lineWidth = 4; c.strokeStyle = 'rgba(0,0,0,.6)'; c.strokeText(pl.emo, p.x, p.y - 38); c.fillStyle = '#fff'; c.fillText(pl.emo, p.x, p.y - 38); } }
-  for (const q of FTC.pops || []) { q.t -= 1 / 60; c.globalAlpha = Math.max(0, Math.min(1, q.t * 2)); c.font = `900 34px ${FONT}`; c.textAlign = 'center'; c.lineWidth = 7; c.strokeStyle = '#1a1a24'; const y = q.y - 50 - (1 - q.t) * 40; c.strokeText('TACLE !', q.x, y); c.fillStyle = '#ffd84a'; c.fillText('TACLE !', q.x, y); c.globalAlpha = 1; } FTC.pops = (FTC.pops || []).filter((q) => q.t > 0);
+  for (const q of FTC.pops || []) { q.t -= 1 / 60; c.globalAlpha = Math.max(0, Math.min(1, q.t * 2)); c.font = `900 34px ${FONT}`; c.textAlign = 'center'; c.lineWidth = 7; c.strokeStyle = '#1a1a24'; const y = q.y - 50 - (1 - q.t) * 40; c.strokeText(q.s, q.x, y); c.fillStyle = '#ffd84a'; c.fillText(q.s, q.x, y); c.globalAlpha = 1; } FTC.pops = (FTC.pops || []).filter((q) => q.t > 0);
   /* ballon */
+  if (B.pow === 1 || B.pow === 2) { for (let k = 1; k < 7; k++) { c.globalAlpha = 0.5 - k * 0.07; c.fillStyle = k < 3 ? '#ffd84a' : '#ff6a2a'; c.beginPath(); c.arc(B.x - B.vx * k * 0.012, B.y - B.vy * k * 0.012, FT.BR + 4 - k, 0, TAU); c.fill(); } c.globalAlpha = 1; }
   const bz = B.z * 40; c.fillStyle = 'rgba(0,0,0,.3)'; c.beginPath(); c.ellipse(B.x + 3, B.y + 6, FT.BR, 5, 0, 0, TAU); c.fill();
   if (sea && sea.k === 'halloween') emoji(c, '🎃', B.x, B.y - bz, 28, B.spin);
   else { c.save(); c.translate(B.x, B.y - bz); c.rotate(B.spin); c.fillStyle = '#fff'; c.beginPath(); c.arc(0, 0, FT.BR + bz * 0.08, 0, TAU); c.fill(); c.strokeStyle = '#1a1a24'; c.lineWidth = 2; c.stroke(); c.fillStyle = '#1a1a24'; for (let k = 0; k < 5; k++) { const a = (k * TAU) / 5; c.beginPath(); c.arc(Math.cos(a) * 7, Math.sin(a) * 7, 2.6, 0, TAU); c.fill(); } c.beginPath(); c.arc(0, 0, 3.4, 0, TAU); c.fill(); c.restore(); }
