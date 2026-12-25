@@ -19,7 +19,7 @@ function ftLocalHumans(st) { return st.players.filter((p) => !p.bot).map((p) => 
 defGame({
   id: 'foot', name: 'Foot', icon: '⚽', cat: 'sports', min: 1, max: 4, target: 1, input: 'raw', layout: 'full', orient: 'landscape', fit: true, board: [1600, 900], fixedView: true, noCorners: true, noCount: true, netHz: 40, music: 'sport', grad: ['#3fae4a', '#1d6b2a'],
   tag: 'Un vrai match à 4 contre 4 : passes, tirs, tacles',
-  how: 'Le joystick fait courir ton joueur (entouré de ta couleur). Avec le ballon : Ⓐ passe vers le coéquipier dans ta direction, Ⓑ tire (garde le doigt pour tirer plus fort). Sans le ballon : Ⓐ change de joueur, Ⓑ fait un tacle glissé pour voler le ballon. Les gardiens jouent tout seuls. Match de 2 minutes ; en cas d’égalité, le premier but gagne. À plusieurs : les joueurs sont répartis dans les deux équipes, les robots complètent. Seul : 30 niveaux d’adversaires de plus en plus forts ; si tu ne gagnes pas, tu rejoues le même niveau.',
+  how: 'Le joystick fait courir ton joueur (entouré de ta couleur). Avec le ballon : Ⓐ passe vers le coéquipier dans ta direction, Ⓑ tire (garde le doigt pour tirer plus fort). Sans le ballon : Ⓐ change de joueur, Ⓑ fait un tacle glissé : le joueur touché reste au sol un moment, de quoi jouer en surnombre ! Les gardiens jouent tout seuls. Match de 2 minutes ; en cas d’égalité, le premier but gagne. À plusieurs : les joueurs sont répartis dans les deux équipes, les robots complètent. Seul : 30 niveaux d’adversaires de plus en plus forts ; si tu ne gagnes pas, tu rejoues le même niveau.',
   init(st) { st.solo = st.players.length === 1 && E.mode !== 'online' ? 1 : 0; if (st.solo) st.target = 1e9; st.evn = 0; st.ev = []; },
   round(st) {
     if (st.solo) { const D = (DB.foot = DB.foot || { lv: 1 }); st.lv = clamp(D.lv || 1, 1, FT.LV); } else st.lv = 15;
@@ -68,9 +68,9 @@ defGame({
     if (st.clk <= 0 && !st.gold) { if (st.sc[0] !== st.sc[1]) return this.finish(st); st.gold = 1; st.clk = 0; this.ev(st, 'gold', {}); }
     const B = st.B;
     this.assign(st);
-    for (let i = 0; i < st.P.length; i++) { const p = st.P[i]; p.kick = Math.max(0, p.kick - dt); p.stun = Math.max(0, p.stun - dt);
+    for (let i = 0; i < st.P.length; i++) { const p = st.P[i]; p.kick = Math.max(0, p.kick - dt); p.stun = Math.max(0, p.stun - dt); p.down = Math.max(0, (p.down || 0) - dt);
       const hs = st.ctl[i]; let mx = 0, my = 0, sp = FT.SP * (FT.K || 1) * this.skill(st, p.t);
-      if (p.stun > 0) { p.vx *= 0.85; p.vy *= 0.85; }
+      if (p.stun > 0) { p.vx *= p.down > 0 ? 0.9 : 0.85; p.vy *= p.down > 0 ? 0.9 : 0.85; }
       else if (p.slide > 0) { p.slide -= dt; p.vx *= Math.exp(-2 * dt); p.vy *= Math.exp(-2 * dt); }
       else if (hs !== undefined) { const I = st.inp[hs] || { dx: 0, dy: 0 }; mx = I.dx; my = I.dy; this.humanAct(st, p, i, I); }
       else if (p.r === 0) [mx, my, sp] = this.keeper(st, p, i, sp);
@@ -80,7 +80,7 @@ defGame({
     }
     /* joueurs qui se bousculent */
     for (let i = 0; i < st.P.length; i++) for (let j = i + 1; j < st.P.length; j++) { const a = st.P[i], b = st.P[j], d = dist(a.x, a.y, b.x, b.y); if (d < FT.PR * 2 && d > 0) { const o = (FT.PR * 2 - d) / 2, nx = (a.x - b.x) / d, ny = (a.y - b.y) / d; a.x += nx * o; a.y += ny * o; b.x -= nx * o; b.y -= ny * o;
-      if ((a.slide > 0 || b.slide > 0) && B.own >= 0) { const sl = a.slide > 0 ? a : b, vi = sl === a ? b : a, vk = sl === a ? j : i; if (B.own === vk && sl.t !== vi.t) { vi.stun = 0.6; B.own = -1; B.vx = sl.vx * 0.8; B.vy = sl.vy * 0.8; fx('knock'); } } } }
+      if (a.slide > 0 || b.slide > 0) { const sl = a.slide > 0 ? a : b, vi = sl === a ? b : a, vk = sl === a ? j : i; if (sl.t !== vi.t && !(vi.down > 0) && vi.r) { /* tacle réussi : il reste au sol */ vi.down = 1.4; vi.stun = 1.4; vi.vx = sl.vx * 0.5; vi.vy = sl.vy * 0.5; if (B.own === vk) { B.own = -1; B.vx = sl.vx * 0.9; B.vy = sl.vy * 0.9; } this.ev(st, 'tackle', { x: Math.round(vi.x), y: Math.round(vi.y) }); fx('knock'); fx('njthud' in SFX ? 'njthud' : 'boom'); } } } }
     this.ball(st, dt);
     for (const s of st.humans) { const I = st.inp[s]; if (I) { I.ap = 0; I.br = 0; if (I.b) I.bt += dt; } }
     st.inpV = {}; for (const s of st.humans) { const I = st.inp[s]; if (I) st.inpV[s] = [Math.round(I.dx * 100) / 100, Math.round(I.dy * 100) / 100, I.a ? 1 : 0, I.b ? Math.min(1, I.bt / 0.9) + 0.01 : 0]; }
@@ -139,7 +139,7 @@ defGame({
     const mates = st.P.map((q, j) => [q, j]).filter(([q, j]) => q.t === p.t && q.r && st.ctl[j] === undefined);
     const chaser = mates.reduce((b, [q, j]) => (dist(q.x, q.y, B.x, B.y) < dist(b[0].x, b[0].y, B.x, B.y) ? [q, j] : b), mates[0]);
     const ours = B.own >= 0 && st.P[B.own].t === p.t;
-    if (!ours && chaser && chaser[1] === i) { const lead = 0.25; if (B.own >= 0 && dist(p.x, p.y, B.x, B.y) < 70 && Math.random() < 0.02 * sk && p.slide <= 0) { p.slide = 0.3; p.vx = (B.x - p.x) * 8; p.vy = (B.y - p.y) * 8; } return [B.x + B.vx * lead - p.x, B.y + B.vy * lead - p.y]; }
+    if (!ours && chaser && chaser[1] === i) { const lead = 0.25; if (B.own >= 0 && dist(p.x, p.y, B.x, B.y) < 110 && Math.random() < dt * (0.9 + sk) && p.slide <= 0) { const d = dist(p.x, p.y, B.x, B.y) || 1; p.slide = 0.35; p.vx = (B.x - p.x) / d * 560; p.vy = (B.y - p.y) / d * 560; p.fx = (B.x - p.x) / d; p.fy = (B.y - p.y) / d; fx('swish'); } return [B.x + B.vx * lead - p.x, B.y + B.vy * lead - p.y]; }
     let [hx, hy] = this.home(st, p); if (ours) hx += (p.t ? -1 : 1) * 160;
     const dx = hx - p.x, dy = hy - p.y; return Math.hypot(dx, dy) < 15 ? [0, 0] : [dx / 60, dy / 60];
   },
@@ -176,7 +176,7 @@ defGame({
 const FTC = { last: 0, goal: 0, gt: 0, crowd: null };
 function ftDraw(c, st, g) {
   ftGeom(st); const T = performance.now() / 1000, sea = typeof seaTheme === 'function' ? seaTheme() : null, BW = E.BW || 1600, BH = E.BH || 900, FW = st.fw || 1600, FH = st.fh || 900, X0 = 0, VW = FW, Y0 = 0;
-  for (const e of st.ev || []) if (e.i > FTC.last) { FTC.last = e.i; if (e.k === 'goal') { FTC.goal = 2.2; FTC.gt = e.t; } if (e.k === 'gold') FTC.gold = 2; }
+  for (const e of st.ev || []) if (e.i > FTC.last) { FTC.last = e.i; if (e.k === 'goal') { FTC.goal = 2.2; FTC.gt = e.t; } if (e.k === 'gold') FTC.gold = 2; if (e.k === 'tackle') (FTC.pops = FTC.pops || []).push({ x: e.x, y: e.y, t: 1 }); }
   FTC.goal = Math.max(0, FTC.goal - 1 / 60); FTC.gold = Math.max(0, (FTC.gold || 0) - 1 / 60);
   /* tribunes et public */
   c.fillStyle = '#2a2f3a'; c.fillRect(-20, -20, BW + 40, BH + 40);
@@ -201,14 +201,16 @@ function ftDraw(c, st, g) {
   for (const i of order) { const p = st.P[i], k = FT_KIT[p.t], hs = st.ctl ? st.ctl[i] : undefined, run = Math.hypot(p.vx, p.vy) > 30 ? Math.sin(T * 16 + i) : 0;
     c.fillStyle = 'rgba(0,0,0,.28)'; c.beginPath(); c.ellipse(p.x + 4, p.y + 14, FT.PR, 8, 0, 0, TAU); c.fill();
     if (hs !== undefined) { c.strokeStyle = SEATS[hs].c; c.lineWidth = 5; c.beginPath(); c.arc(p.x, p.y + 6, FT.PR + 10, 0, TAU); c.stroke(); c.fillStyle = SEATS[hs].c; c.beginPath(); const a = Math.atan2(p.fy, p.fx); c.moveTo(p.x + Math.cos(a) * (FT.PR + 22), p.y + 6 + Math.sin(a) * (FT.PR + 22)); c.lineTo(p.x + Math.cos(a + 0.35) * (FT.PR + 11), p.y + 6 + Math.sin(a + 0.35) * (FT.PR + 11)); c.lineTo(p.x + Math.cos(a - 0.35) * (FT.PR + 11), p.y + 6 + Math.sin(a - 0.35) * (FT.PR + 11)); c.fill(); }
-    c.save(); c.translate(p.x, p.y); if (p.slide > 0) c.rotate(Math.atan2(p.fy, p.fx) * 0.3); if (p.stun > 0) c.rotate(Math.sin(T * 30) * 0.2);
+    c.save(); c.translate(p.x, p.y); if (p.slide > 0) { c.rotate(Math.atan2(p.fy, p.fx) * 0.3); c.fillStyle = 'rgba(230,240,220,.5)'; for (let d = 1; d < 5; d++) { c.beginPath(); c.arc(-p.fx * d * 12, -p.fy * d * 12 + 10, 9 - d, 0, TAU); c.fill(); } } if (p.down > 0) { c.rotate(1.35 * (p.t ? -1 : 1)); c.scale(1, 0.8); } else if (p.stun > 0) c.rotate(Math.sin(T * 30) * 0.2);
     c.fillStyle = '#1a1a24'; c.fillRect(-9 + run * 3, 8, 7, 12); c.fillRect(2 - run * 3, 8, 7, 12); /* jambes */
     const gk = p.r === 0; c.fillStyle = gk ? (p.t ? '#3ddc84' : '#ffd84a') : k.c; c.beginPath(); c.ellipse(0, 0, FT.PR, FT.PR * 0.85, 0, 0, TAU); c.fill(); c.strokeStyle = gk ? '#1a1a24' : k.d; c.lineWidth = 3; c.stroke();
     c.fillStyle = '#fff'; c.font = `900 16px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(gk ? '1' : String(p.r + 6 + p.t * 3), 0, 3);
     c.fillStyle = '#ffd8b0'; c.beginPath(); c.arc(p.fx * 4, -14, 10, 0, TAU); c.fill(); c.fillStyle = ['#3a2a1a', '#e8c060', '#1a1a1a', '#a0522d'][(i * 3) % 4]; c.beginPath(); c.arc(p.fx * 4, -17, 10, Math.PI, 0); c.fill();
     if (sea && sea.k === 'noel') { c.fillStyle = '#e8323c'; c.beginPath(); c.moveTo(-10 + p.fx * 4, -22); c.lineTo(10 + p.fx * 4, -22); c.lineTo(-p.fx * 14, -38); c.fill(); }
     c.restore();
+    if (p.down > 0) for (let k = 0; k < 3; k++) { const a = T * 6 + (k * TAU) / 3; emoji(c, '💫', p.x + Math.cos(a) * 22, p.y - 26 + Math.sin(a) * 7, 16, 0); }
     if (hs !== undefined) { const pl = st.players[hs]; c.font = `800 18px ${FONT}`; c.textAlign = 'center'; c.lineWidth = 4; c.strokeStyle = 'rgba(0,0,0,.6)'; c.strokeText(pl.emo, p.x, p.y - 38); c.fillStyle = '#fff'; c.fillText(pl.emo, p.x, p.y - 38); } }
+  for (const q of FTC.pops || []) { q.t -= 1 / 60; c.globalAlpha = Math.max(0, Math.min(1, q.t * 2)); c.font = `900 34px ${FONT}`; c.textAlign = 'center'; c.lineWidth = 7; c.strokeStyle = '#1a1a24'; const y = q.y - 50 - (1 - q.t) * 40; c.strokeText('TACLE !', q.x, y); c.fillStyle = '#ffd84a'; c.fillText('TACLE !', q.x, y); c.globalAlpha = 1; } FTC.pops = (FTC.pops || []).filter((q) => q.t > 0);
   /* ballon */
   const bz = B.z * 40; c.fillStyle = 'rgba(0,0,0,.3)'; c.beginPath(); c.ellipse(B.x + 3, B.y + 6, FT.BR, 5, 0, 0, TAU); c.fill();
   if (sea && sea.k === 'halloween') emoji(c, '🎃', B.x, B.y - bz, 28, B.spin);
