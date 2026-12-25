@@ -5,22 +5,25 @@
    du ballon), les robots complètent les équipes. Seul : 30 niveaux d'adversaires.
    ===================================================================== */
 const FT = { X0: 110, X1: 1490, Y0: 150, Y1: 860, GH: 190, PR: 20, BR: 11, SP: 270, LV: 30 };
-FT.CY = (FT.Y0 + FT.Y1) / 2;
+FT.CY = (FT.Y0 + FT.Y1) / 2; FT.CX = 800;
+function ftGeom(st) { const w = st.fw || 1600, h = st.fh || 900; FT.X0 = 62; FT.X1 = w - 62; FT.Y0 = 112; FT.Y1 = h - 26; FT.CY = (FT.Y0 + FT.Y1) / 2; FT.CX = w / 2; FT.K = clamp((FT.X1 - FT.X0) / 1380, 0.8, 1.45); } /* le terrain prend tout l'écran (celui de l'hôte) */
 const FT_KIT = [{ c: '#2f7bff', d: '#1a3f9a', n: 'Bleus' }, { c: '#ff4d4d', d: '#a81e2a', n: 'Rouges' }];
 /* commandes à l'écran selon le nombre d'humains sur l'appareil */
-function ftPads(n) {
+function ftPads(n, vw, vh) { const P = ftPads0(n), dx = (vw || 1600) - 1600, dy = (vh || 900) - 900, m = ([x, y]) => [x > 800 ? x + dx : x, y > 450 ? y + dy : y]; return P.map((p) => ({ st: m(p.st), a: m(p.a), b: m(p.b) })); }
+function ftPads0(n) {
   if (n <= 1) return [{ st: [210, 700], a: [1330, 770], b: [1470, 650] }];
   if (n === 2) return [{ st: [200, 690], a: [380, 800], b: [420, 640] }, { st: [1400, 690], a: [1220, 800], b: [1180, 640] }];
   return [{ st: [190, 700], a: [360, 810], b: [400, 650] }, { st: [1410, 700], a: [1240, 810], b: [1200, 650] }, { st: [190, 300], a: [360, 190], b: [400, 350] }, { st: [1410, 300], a: [1240, 190], b: [1200, 350] }].slice(0, n);
 }
 function ftLocalHumans(st) { return st.players.filter((p) => !p.bot).map((p) => p.seat); }
 defGame({
-  id: 'foot', name: 'Foot', icon: '⚽', cat: 'sports', min: 1, max: 4, target: 1, input: 'raw', layout: 'full', orient: 'landscape', fit: 'center', board: [1600, 900], fixedView: true, noCorners: true, noCount: true, netHz: 40, music: 'sport', grad: ['#3fae4a', '#1d6b2a'],
+  id: 'foot', name: 'Foot', icon: '⚽', cat: 'sports', min: 1, max: 4, target: 1, input: 'raw', layout: 'full', orient: 'landscape', fit: true, board: [1600, 900], fixedView: true, noCorners: true, noCount: true, netHz: 40, music: 'sport', grad: ['#3fae4a', '#1d6b2a'],
   tag: 'Un vrai match à 4 contre 4 : passes, tirs, tacles',
   how: 'Le joystick fait courir ton joueur (entouré de ta couleur). Avec le ballon : Ⓐ passe vers le coéquipier dans ta direction, Ⓑ tire (garde le doigt pour tirer plus fort). Sans le ballon : Ⓐ change de joueur, Ⓑ fait un tacle glissé pour voler le ballon. Les gardiens jouent tout seuls. Match de 2 minutes ; en cas d’égalité, le premier but gagne. À plusieurs : les joueurs sont répartis dans les deux équipes, les robots complètent. Seul : 30 niveaux d’adversaires de plus en plus forts ; si tu ne gagnes pas, tu rejoues le même niveau.',
   init(st) { st.solo = st.players.length === 1 && E.mode !== 'online' ? 1 : 0; if (st.solo) st.target = 1e9; st.evn = 0; st.ev = []; },
   round(st) {
     if (st.solo) { const D = (DB.foot = DB.foot || { lv: 1 }); st.lv = clamp(D.lv || 1, 1, FT.LV); } else st.lv = 15;
+    st.fw = Math.round(E.BW || 1600); st.fh = Math.round(E.BH || 900); ftGeom(st);
     st.sc = [0, 0]; st.clk = st.solo ? 100 : 120; st.gold = 0; st.inp = {}; st.ctl = {};
     st.P = [];
     for (let t = 0; t < 2; t++) for (let r = 0; r < 4; r++) st.P.push({ t, r, x: 0, y: 0, vx: 0, vy: 0, fx: t ? -1 : 1, fy: 0, slide: 0, stun: 0, kick: 0 });
@@ -34,9 +37,9 @@ defGame({
     return [FT.X0 + fx * (FT.X1 - FT.X0), FT.Y0 + H[1] * (FT.Y1 - FT.Y0) + (p.r && st.B ? (st.B.y - FT.CY) * 0.35 : 0)];
   },
   kickoff(st, team) {
-    st.B = { x: 800, y: FT.CY, vx: 0, vy: 0, z: 0, own: -1, spin: 0 }; st.freeze = 1.2; st.koT = team;
-    for (const p of st.P) { const [x, y] = this.home(st, p); p.x = p.t ? Math.max(x, 860) : Math.min(x, 740); p.y = y; p.vx = p.vy = 0; p.slide = p.stun = 0; p.fx = p.t ? -1 : 1; p.fy = 0; }
-    const k = st.P.find((p) => p.t === team && p.r === 2); k.x = team ? 830 : 770; k.y = FT.CY;
+    st.B = { x: FT.CX, y: FT.CY, vx: 0, vy: 0, z: 0, own: -1, spin: 0 }; st.freeze = 1.2; st.koT = team;
+    for (const p of st.P) { const [x, y] = this.home(st, p); p.x = p.t ? Math.max(x, FT.CX + 60) : Math.min(x, FT.CX - 60); p.y = y; p.vx = p.vy = 0; p.slide = p.stun = 0; p.fx = p.t ? -1 : 1; p.fy = 0; }
+    const k = st.P.find((p) => p.t === team && p.r === 2); k.x = team ? FT.CX + 30 : FT.CX - 30; k.y = FT.CY;
   },
   ev(st, k, o) { st.evn++; st.ev.push(Object.assign({ i: st.evn, k }, o)); if (st.ev.length > 12) st.ev.shift(); },
   skill(st, t) { if (!st.solo) return 1; return t === 1 ? 0.78 + st.lv * 0.013 : 1; },
@@ -44,7 +47,7 @@ defGame({
   readInput(st, raw) {
     st._pt = st._pt || {};
     for (const ev of raw || []) {
-      const hs = ev.seat >= 0 ? [ev.seat] : ftLocalHumans(st), pads = ftPads(hs.length), key = (ev.seat >= 0 ? ev.seat : 'l') + ':' + ev.id;
+      const hs = ev.seat >= 0 ? [ev.seat] : ftLocalHumans(st), pads = ftPads(hs.length, ev.vw || (ev.seat >= 0 ? 1600 : E.BW), ev.vh || (ev.seat >= 0 ? 900 : E.BH)), key = (ev.seat >= 0 ? ev.seat : 'l') + ':' + ev.id;
       if (ev.ty === 'd') { let best = null, bd = 1e9; pads.forEach((pd, i) => { for (const r of ['st', 'a', 'b']) { const d = dist(ev.x, ev.y, pd[r][0], pd[r][1]), lim = r === 'st' ? 240 : 95; if (d < lim && d < bd) { bd = d; best = { s: hs[i], r, pd }; } } }); if (!best) continue; st._pt[key] = best;
         const I = (st.inp[best.s] = st.inp[best.s] || { dx: 0, dy: 0, a: 0, b: 0, bt: 0 }); if (best.r === 'a') { I.a = 1; I.ap = 1; } if (best.r === 'b') { I.b = 1; I.bt = 0; } if (best.r === 'st') this.stickMove(I, best.pd, ev.x, ev.y); }
       else { const q = st._pt[key]; if (!q) continue; const I = st.inp[q.s]; if (!I) continue;
@@ -55,14 +58,18 @@ defGame({
   stickMove(I, pd, x, y) { const dx = x - pd.st[0], dy = y - pd.st[1], L = Math.hypot(dx, dy), R = 95; if (L < 8) { I.dx = I.dy = 0; return; } const k = Math.min(1, L / R) / L; I.dx = dx * k; I.dy = dy * k; },
   /* ---------- boucle ---------- */
   update(st, dt, pr, held, taps, sticks, flicks, touch, raw) {
-    this.readInput(st, raw);
+    if (E.mode !== 'guest' && E.BW && (Math.round(E.BW) !== st.fw || Math.round(E.BH) !== st.fh)) { /* l'écran de l'hôte a changé (rotation, démarrage) : le terrain suit */
+      ftGeom(st); const o = [FT.X0, FT.X1, FT.Y0, FT.Y1]; st.fw = Math.round(E.BW); st.fh = Math.round(E.BH); ftGeom(st);
+      const mx = (x) => FT.X0 + ((x - o[0]) / (o[1] - o[0])) * (FT.X1 - FT.X0), my = (y) => FT.Y0 + ((y - o[2]) / (o[3] - o[2])) * (FT.Y1 - FT.Y0);
+      for (const q of st.P.concat([st.B])) { q.x = mx(q.x); q.y = my(q.y); } }
+    ftGeom(st); this.readInput(st, raw);
     if (st.freeze > 0) { st.freeze -= dt; for (const s of st.humans) { const I = st.inp[s]; if (I) { I.ap = 0; I.br = 0; } } return; }
     st.clk -= dt;
     if (st.clk <= 0 && !st.gold) { if (st.sc[0] !== st.sc[1]) return this.finish(st); st.gold = 1; st.clk = 0; this.ev(st, 'gold', {}); }
     const B = st.B;
     this.assign(st);
     for (let i = 0; i < st.P.length; i++) { const p = st.P[i]; p.kick = Math.max(0, p.kick - dt); p.stun = Math.max(0, p.stun - dt);
-      const hs = st.ctl[i]; let mx = 0, my = 0, sp = FT.SP * this.skill(st, p.t);
+      const hs = st.ctl[i]; let mx = 0, my = 0, sp = FT.SP * (FT.K || 1) * this.skill(st, p.t);
       if (p.stun > 0) { p.vx *= 0.85; p.vy *= 0.85; }
       else if (p.slide > 0) { p.slide -= dt; p.vx *= Math.exp(-2 * dt); p.vy *= Math.exp(-2 * dt); }
       else if (hs !== undefined) { const I = st.inp[hs] || { dx: 0, dy: 0 }; mx = I.dx; my = I.dy; this.humanAct(st, p, i, I); }
@@ -102,12 +109,12 @@ defGame({
     const p = st.P[i], L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L; let best = -1, bs = -1e9;
     st.P.forEach((q, j) => { if (j === i || q.t !== p.t) return; const vx = q.x - p.x, vy = q.y - p.y, d = Math.hypot(vx, vy); if (d < 60 || d > 900) return; const al = (vx * dx + vy * dy) / d; const sc = al * 2 - d / 900 + (q.r === 0 ? -1.5 : 0); if (al > 0.3 && sc > bs) { bs = sc; best = j; } });
     let tx, ty; if (best >= 0) { const q = st.P[best]; tx = q.x + q.vx * 0.35; ty = q.y + q.vy * 0.35; } else { tx = p.x + dx * 300; ty = p.y + dy * 300; }
-    const d = dist(p.x, p.y, tx, ty), v = clamp(d * 1.7 + 250, 450, 1050); this.kickBall(st, i, (tx - p.x) / d * v, (ty - p.y) / d * v, 0); fx('pop');
+    const d = dist(p.x, p.y, tx, ty), v = clamp(d * 1.7 + 250, 450, 1050 * (FT.K || 1)); this.kickBall(st, i, (tx - p.x) / d * v, (ty - p.y) / d * v, 0); fx('pop');
   },
   shoot(st, i, dx, dy, pw) {
     const p = st.P[i], gx = p.t ? FT.X0 - 20 : FT.X1 + 20, L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;
     const tg = Math.atan2(FT.CY - p.y, gx - p.x), a = Math.atan2(dy, dx); let da = ((tg - a + Math.PI * 3) % TAU) - Math.PI; const aim = Math.abs(da) < 0.6 ? a + da * 0.35 : a; /* petit coup de pouce vers le but */
-    const v = 650 + pw * 650; this.kickBall(st, i, Math.cos(aim) * v, Math.sin(aim) * v, pw * 0.45); fx('kick' in SFX ? 'kick' : 'boom');
+    const v = (650 + pw * 650) * (FT.K || 1); this.kickBall(st, i, Math.cos(aim) * v, Math.sin(aim) * v, pw * 0.45); fx('kick' in SFX ? 'kick' : 'boom');
   },
   kickBall(st, i, vx, vy, lift) { const B = st.B, p = st.P[i]; B.own = -1; B.vx = vx; B.vy = vy; B.z = lift || 0; B.x = p.x + p.fx * (FT.PR + FT.BR + 2); B.y = p.y + p.fy * (FT.PR + FT.BR + 2); p.kick = 0.3; B.last = i; this.ev(st, 'kick', {}); },
   keeper(st, p, i, sp) {
@@ -168,20 +175,21 @@ defGame({
 /* ================= rendu ================= */
 const FTC = { last: 0, goal: 0, gt: 0, crowd: null };
 function ftDraw(c, st, g) {
-  const T = performance.now() / 1000, sea = typeof seaTheme === 'function' ? seaTheme() : null, X0 = fitX0(), VW = fitW(), Y0 = fitY0();
+  ftGeom(st); const T = performance.now() / 1000, sea = typeof seaTheme === 'function' ? seaTheme() : null, BW = E.BW || 1600, BH = E.BH || 900, FW = st.fw || 1600, FH = st.fh || 900, X0 = 0, VW = FW, Y0 = 0;
   for (const e of st.ev || []) if (e.i > FTC.last) { FTC.last = e.i; if (e.k === 'goal') { FTC.goal = 2.2; FTC.gt = e.t; } if (e.k === 'gold') FTC.gold = 2; }
   FTC.goal = Math.max(0, FTC.goal - 1 / 60); FTC.gold = Math.max(0, (FTC.gold || 0) - 1 / 60);
   /* tribunes et public */
-  c.fillStyle = '#2a2f3a'; fitFill(c, 900);
+  c.fillStyle = '#2a2f3a'; c.fillRect(-20, -20, BW + 40, BH + 40);
+  const sc0 = Math.min(BW / FW, BH / FH); c.save(); c.translate((BW - FW * sc0) / 2, (BH - FH * sc0) / 2); c.scale(sc0, sc0); /* invité avec un autre écran : on ajuste */
   if (!FTC.crowd) { FTC.crowd = []; for (let i = 0; i < 520; i++) FTC.crowd.push([Math.random(), Math.random(), ['#ff4d4d', '#2f7bff', '#ffd84a', '#ffffff', '#3ddc84', '#ff8fc7'][i % 6], Math.random() * 6]); }
   const jump = FTC.goal > 0 ? 1 : 0.2;
-  for (const [u, v, col, ph] of FTC.crowd) { const top = v < 0.5, x = X0 + u * VW, y = top ? Y0 + 10 + (v * 2) * (FT.Y0 - 30 - Y0) : FT.Y1 + 22 + (v - 0.5) * 2 * (900 - FT.Y1 - 22); c.fillStyle = col; c.beginPath(); c.arc(x, y - Math.abs(Math.sin(T * 6 + ph)) * 6 * jump, 6, 0, TAU); c.fill(); }
+  for (const [u, v, col, ph] of FTC.crowd) { const top = v < 0.5, x = X0 + u * VW, y = top ? 8 + (v * 2) * (FT.Y0 - 34) : FT.Y1 + 20 + (v - 0.5) * 2 * Math.max(0, FH - FT.Y1 - 22); c.fillStyle = col; c.beginPath(); c.arc(x, y - Math.abs(Math.sin(T * 6 + ph)) * 6 * jump, 6, 0, TAU); c.fill(); }
   /* pelouse */
   const PW = FT.X1 - FT.X0, PH = FT.Y1 - FT.Y0, gm = 40;
   c.fillStyle = sea && sea.snow ? '#e8f1f6' : '#3f9f45'; rr(c, FT.X0 - gm, FT.Y0 - 18, PW + gm * 2, PH + 36, 18); c.fill();
   for (let k = 0; k < 12; k++) { c.fillStyle = sea && sea.snow ? (k % 2 ? 'rgba(200,220,235,.5)' : 'rgba(255,255,255,.4)') : k % 2 ? '#47ad4d' : '#3a9540'; c.fillRect(FT.X0 + (k * PW) / 12, FT.Y0, PW / 12 + 1, PH); }
-  c.strokeStyle = sea && sea.snow ? '#7fa8c8' : 'rgba(255,255,255,.9)'; c.lineWidth = 5; c.strokeRect(FT.X0, FT.Y0, PW, PH); c.beginPath(); c.moveTo(800, FT.Y0); c.lineTo(800, FT.Y1); c.stroke();
-  c.beginPath(); c.arc(800, FT.CY, 95, 0, TAU); c.stroke(); c.fillStyle = c.strokeStyle; c.beginPath(); c.arc(800, FT.CY, 6, 0, TAU); c.fill();
+  c.strokeStyle = sea && sea.snow ? '#7fa8c8' : 'rgba(255,255,255,.9)'; c.lineWidth = 5; c.strokeRect(FT.X0, FT.Y0, PW, PH); c.beginPath(); c.moveTo(FT.CX, FT.Y0); c.lineTo(FT.CX, FT.Y1); c.stroke();
+  c.beginPath(); c.arc(FT.CX, FT.CY, 95, 0, TAU); c.stroke(); c.fillStyle = c.strokeStyle; c.beginPath(); c.arc(FT.CX, FT.CY, 6, 0, TAU); c.fill();
   for (const s of [-1, 1]) { const gx = s < 0 ? FT.X0 : FT.X1; c.strokeRect(s < 0 ? gx : gx - 230, FT.CY - 220, 230, 440); c.strokeRect(s < 0 ? gx : gx - 90, FT.CY - 140, 90, 280); c.beginPath(); c.arc(gx - s * 160, FT.CY, 5, 0, TAU); c.fill(); c.beginPath(); c.arc(gx - s * 160, FT.CY, 90, s < 0 ? -0.9 : Math.PI - 0.9, s < 0 ? 0.9 : Math.PI + 0.9); c.stroke(); }
   /* buts */
   for (const s of [0, 1]) { const gx = s ? FT.X1 : FT.X0, d = s ? 1 : -1, y0 = FT.CY - FT.GH / 2; c.fillStyle = 'rgba(255,255,255,.2)'; c.fillRect(s ? gx : gx - 42, y0, 42, FT.GH); c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 1.5; for (let k = 0; k <= 42; k += 8) { c.beginPath(); c.moveTo(gx + d * k, y0); c.lineTo(gx + d * k, y0 + FT.GH); c.stroke(); } for (let k = 0; k <= FT.GH; k += 10) { c.beginPath(); c.moveTo(gx, y0 + k); c.lineTo(gx + d * 42, y0 + k); c.stroke(); }
@@ -206,13 +214,14 @@ function ftDraw(c, st, g) {
   if (sea && sea.k === 'halloween') emoji(c, '🎃', B.x, B.y - bz, 28, B.spin);
   else { c.save(); c.translate(B.x, B.y - bz); c.rotate(B.spin); c.fillStyle = '#fff'; c.beginPath(); c.arc(0, 0, FT.BR + bz * 0.08, 0, TAU); c.fill(); c.strokeStyle = '#1a1a24'; c.lineWidth = 2; c.stroke(); c.fillStyle = '#1a1a24'; for (let k = 0; k < 5; k++) { const a = (k * TAU) / 5; c.beginPath(); c.arc(Math.cos(a) * 7, Math.sin(a) * 7, 2.6, 0, TAU); c.fill(); } c.beginPath(); c.arc(0, 0, 3.4, 0, TAU); c.fill(); c.restore(); }
   /* tableau d'affichage */
-  c.fillStyle = 'rgba(10,15,30,.85)'; rr(c, 560, 14, 480, 82, 22); c.fill();
-  c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `900 50px ${FONT}`; c.fillStyle = FT_KIT[0].c; c.fillText(st.sc[0], 650, 56); c.fillStyle = FT_KIT[1].c; c.fillText(st.sc[1], 950, 56);
-  const tm = Math.max(0, Math.ceil(st.clk)); c.fillStyle = st.gold ? '#ffd84a' : '#fff'; c.font = `900 36px ${FONT}`; c.fillText(st.gold ? 'BUT EN OR' : Math.floor(tm / 60) + ':' + String(tm % 60).padStart(2, '0'), 800, 46); c.font = `700 20px ${FONT}`; c.fillStyle = '#bbb'; c.fillText(st.solo ? 'Niveau ' + st.lv + ' / ' + FT.LV : 'Bleus  ·  Rouges', 800, 78);
-  if (sea && sea.garland) seaGarland(c, X0, X0 + VW, Y0 + 10, T, sea.garland, 12);
-  if (sea && sea.snow) { c.fillStyle = 'rgba(255,255,255,.8)'; for (let i = 0; i < 60; i++) { const x = X0 + ((i * 173 + Math.sin(T * 0.6 + i) * 40) % VW + VW) % VW, y = Y0 + ((i * 131 + T * (30 + (i % 4) * 15)) % (900 - Y0)); c.beginPath(); c.arc(x, y, 2 + (i % 3), 0, TAU); c.fill(); } }
+  const CX = FT.CX; c.fillStyle = 'rgba(10,15,30,.85)'; rr(c, CX - 240, 10, 480, 86, 22); c.fill();
+  c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `900 50px ${FONT}`; c.fillStyle = FT_KIT[0].c; c.fillText(st.sc[0], CX - 150, 54); c.fillStyle = FT_KIT[1].c; c.fillText(st.sc[1], CX + 150, 54);
+  const tm = Math.max(0, Math.ceil(st.clk)); c.fillStyle = st.gold ? '#ffd84a' : '#fff'; c.font = `900 36px ${FONT}`; c.fillText(st.gold ? 'BUT EN OR' : Math.floor(tm / 60) + ':' + String(tm % 60).padStart(2, '0'), CX, 44); c.font = `700 20px ${FONT}`; c.fillStyle = '#bbb'; c.fillText(st.solo ? 'Niveau ' + st.lv + ' / ' + FT.LV : 'Bleus  ·  Rouges', CX, 78);
+  c.restore();
+  if (sea && sea.garland) seaGarland(c, 0, BW, 8, T, sea.garland, 12);
+  if (sea && sea.snow) { c.fillStyle = 'rgba(255,255,255,.8)'; for (let i = 0; i < 60; i++) { const x = ((i * 173 + Math.sin(T * 0.6 + i) * 40) % BW + BW) % BW, y = (i * 131 + T * (30 + (i % 4) * 15)) % BH; c.beginPath(); c.arc(x, y, 2 + (i % 3), 0, TAU); c.fill(); } }
   /* commandes (celles de cet appareil) */
-  const hs = E.mode === 'guest' || E.mode === 'host' ? [E.mySeat] : ftLocalHumans(st), pads = ftPads(hs.length);
+  const hs = E.mode === 'guest' || E.mode === 'host' ? [E.mySeat] : ftLocalHumans(st), pads = ftPads(hs.length, BW, BH);
   pads.forEach((pd, k) => { const s = hs[k], v = (st.inpV && st.inpV[s]) || [0, 0, 0, 0], col = SEATS[s] ? SEATS[s].c : '#fff', own = B.own >= 0 && st.ctl && st.ctl[B.own] === s;
     c.globalAlpha = 0.85; c.fillStyle = 'rgba(255,255,255,.18)'; c.beginPath(); c.arc(pd.st[0], pd.st[1], 95, 0, TAU); c.fill(); c.strokeStyle = col; c.lineWidth = 4; c.stroke();
     c.fillStyle = col; c.beginPath(); c.arc(pd.st[0] + v[0] * 70, pd.st[1] + v[1] * 70, 42, 0, TAU); c.fill();
@@ -220,7 +229,7 @@ function ftDraw(c, st, g) {
       if (r === 'b' && v[3] > 0 && own) { c.strokeStyle = '#ffd84a'; c.lineWidth = 8; c.beginPath(); c.arc(x, y, 72, -Math.PI / 2, -Math.PI / 2 + v[3] * TAU); c.stroke(); }
       c.fillStyle = '#fff'; c.font = `900 40px ${FONT}`; c.fillText(lab, x, y - 6); c.font = `800 17px ${FONT}`; c.fillText(sub, x, y + 28); }
     c.globalAlpha = 1; });
-  if (st.freeze > 0 && FTC.goal <= 0) { c.fillStyle = 'rgba(10,15,30,.6)'; rr(c, 650, 400, 300, 90, 30); c.fill(); c.fillStyle = '#fff'; c.font = `900 44px ${FONT}`; c.fillText('Coup d’envoi', 800, 445); }
-  if (FTC.goal > 0) { const k = Math.min(1, (2.2 - FTC.goal) * 4); c.save(); c.translate(800, 450); c.scale(k, k); c.font = `900 150px ${FONT}`; c.lineWidth = 14; c.strokeStyle = '#1a1a24'; c.strokeText('BUT !', 0, 0); c.fillStyle = FT_KIT[FTC.gt].c; c.fillText('BUT !', 0, 0); c.restore(); }
-  if (FTC.gold > 0) { c.font = `900 70px ${FONT}`; c.fillStyle = '#ffd84a'; c.lineWidth = 10; c.strokeStyle = '#1a1a24'; c.strokeText('But en or !', 800, 450); c.fillText('But en or !', 800, 450); }
+  if (st.freeze > 0 && FTC.goal <= 0) { c.fillStyle = 'rgba(10,15,30,.6)'; rr(c, BW / 2 - 150, BH / 2 - 50, 300, 90, 30); c.fill(); c.fillStyle = '#fff'; c.font = `900 44px ${FONT}`; c.fillText('Coup d’envoi', BW / 2, BH / 2 - 5); }
+  if (FTC.goal > 0) { const k = Math.min(1, (2.2 - FTC.goal) * 4); c.save(); c.translate(BW / 2, BH / 2); c.scale(k, k); c.font = `900 150px ${FONT}`; c.lineWidth = 14; c.strokeStyle = '#1a1a24'; c.strokeText('BUT !', 0, 0); c.fillStyle = FT_KIT[FTC.gt].c; c.fillText('BUT !', 0, 0); c.restore(); }
+  if (FTC.gold > 0) { c.font = `900 70px ${FONT}`; c.fillStyle = '#ffd84a'; c.lineWidth = 10; c.strokeStyle = '#1a1a24'; c.strokeText('But en or !', BW / 2, BH / 2); c.fillText('But en or !', BW / 2, BH / 2); }
 }
