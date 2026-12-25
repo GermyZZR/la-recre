@@ -68,7 +68,7 @@ defGame({
     st.A = G.A.map((p, i) => ({ seat: i, x: p.x, y: p.y, plat: p.plat, hp: 100, dead: 0, face: p.x < st.W / 2 ? 1 : -1, aim: -0.5, pw: 0, team: st.teams ? i % 2 : i, hit: 0 }));
     if (st.solo) { st.players[1].bot = 1 + Math.min(2, Math.floor(st.lv / 12)); st.players[1].name = 'Robot niv. ' + st.lv; }
     st.turn = st.round % n; while (st.A[st.turn].dead) st.turn = (st.turn + 1) % n;
-    st.arrow = null; st.stuck = []; st.txt = []; st.drag = null; st.wait = 1.2; st.tt = 30; this.newWind(st);
+    st.arrow = null; st.stuck = []; st.txt = []; st.drag = null; st.wait = 0.6; st.tt = 30; this.newWind(st);
     st.camX = clamp(st.A[st.turn].x - (st.A[st.turn].face > 0 ? 450 : 1150), 0, Math.max(0, st.W - 1600)); st._bt = 0; st._plan = null; st._look = 0;
   },
   newWind(st) { const m = st.solo ? Math.min(1, 0.15 + st.lv / 40) : 1; st.wind = Math.round(rnd(-m, m) * 10) / 10; },
@@ -89,7 +89,7 @@ defGame({
   enemyOf(st, s) { return st.A.filter((a) => !a.dead && a.seat !== s && a.team !== st.A[s].team); },
   nextTurn(st) {
     const n = st.A.length; this.checkEnd(st); if (st.phase !== 'play') return;
-    let t = st.turn; for (let k = 0; k < n; k++) { t = (t + 1) % n; if (!st.A[t].dead) break; } st.turn = t; st.wait = 0.9; st.tt = 30; st._bt = 0; st._plan = null; st._look = 0;
+    let t = st.turn; for (let k = 0; k < n; k++) { t = (t + 1) % n; if (!st.A[t].dead) break; } st.turn = t; st.wait = 0.2; st.tt = 30; st._bt = 0; st._plan = null; st._look = 0;
     st.wind = clamp(Math.round((st.wind + rnd(-0.4, 0.4)) * 10) / 10, -1, 1); if (st.solo && Math.abs(st.wind) > 0.15 + st.lv / 40) this.newWind(st);
   },
   checkEnd(st) {
@@ -109,21 +109,21 @@ defGame({
     if (st.arrow) {
       const w = st.arrow;
       for (let k = 0; k < 4; k++) { const h = dt / 4; w.vx += st.wind * AR.WIND * h; w.vy += AR.G * h; w.x += w.vx * h; w.y += w.vy * h; w.t += h;
-        if (w.x < -200 || w.x > st.W + 200 || w.y > 1000) { st.arrow = null; this.ev(st, 'miss', {}); st.wait = 0.6; st._after = 1; break; }
+        if (w.x < -200 || w.x > st.W + 200 || w.y > 1000 || w.t > 4) { st.arrow = null; this.ev(st, 'miss', {}); st.wait = 0.3; st._after = 1; break; }
         const ha = arHitArcher(st, w.x, w.y, w.t < 0.15 ? w.by : -1);
         if (ha) { const [tg, z] = ha, ally = st.teams && tg.team === st.A[w.by].team && tg.seat !== w.by, dmg = ally ? 0 : z === 'tete' ? 50 : z === 'corps' ? 34 : 20;
           tg.hp = Math.max(0, tg.hp - dmg); tg.hit = 0.5; st.stuck.push({ s: tg.seat, dx: w.x - tg.x, dy: w.y - tg.y, a: Math.atan2(w.vy, w.vx) }); if (st.stuck.length > 30) st.stuck.shift();
           st.txt.push({ x: tg.x, y: tg.y - 150, s: ally ? 'Coéquipier !' : (z === 'tete' ? '🎯 TÊTE ! −' : '−') + dmg, c: z === 'tete' ? '#ffd84a' : '#fff', t: 1.6 });
           fx(dmg ? 'hit' : 'thunk'); if (tg.hp <= 0 && !tg.dead) { tg.dead = 1; fx('boom'); this.ev(st, 'ko', { s: tg.seat }); }
-          st.arrow = null; st.wait = 1.1; st._after = 1; break; }
+          st.arrow = null; st.wait = 0.55; st._after = 1; break; }
         const hw = w.y > -200 ? arHitWorld(st, w.x, w.y, st.T) : null;
-        if (hw) { st.stuck.push({ s: -1, x: w.x, y: w.y, a: Math.atan2(w.vy, w.vx), o: hw.k === 'float' ? st.ob.indexOf(hw) : -1, oy: hw.k === 'float' ? w.y - arObsY(hw, st.T) : 0 }); if (st.stuck.length > 30) st.stuck.shift(); fx('thunk'); st.arrow = null; st.wait = 0.8; st._after = 1; break; } }
+        if (hw) { st.stuck.push({ s: -1, x: w.x, y: w.y, a: Math.atan2(w.vy, w.vx), o: hw.k === 'float' ? st.ob.indexOf(hw) : -1, oy: hw.k === 'float' ? w.y - arObsY(hw, st.T) : 0 }); if (st.stuck.length > 30) st.stuck.shift(); fx('thunk'); st.arrow = null; st.wait = 0.35; st._after = 1; break; } }
       if (st.arrow) st.camX += (clamp(st.arrow.x - 800, 0, Math.max(0, st.W - 1600)) - st.camX) * Math.min(1, dt * 6);
       return;
     }
     if (st.wait > 0) { st.wait -= dt; if (st.wait <= 0 && st._after) { st._after = 0; this.nextTurn(st); } return; }
     if (st.phase !== 'play') return;
-    const tgt = clamp(a.x - (a.face > 0 ? 450 : 1150), 0, Math.max(0, st.W - 1600)); if (!st._look) st.camX += (tgt - st.camX) * Math.min(1, dt * 3);
+    const tgt = clamp(a.x - (a.face > 0 ? 450 : 1150), 0, Math.max(0, st.W - 1600)); if (!st._look) st.camX += (tgt - st.camX) * Math.min(1, dt * 7);
     if (!st.solo) { st.tt -= dt; if (st.tt <= 0) { st.txt.push({ x: a.x, y: a.y - 150, s: '⏰ Trop tard !', c: '#fff', t: 1.4 }); st.drag = null; this.nextTurn(st); return; } }
     if (st.players[a.seat].bot) { this.bot(st, dt, a); return; }
     for (const ev of raw || []) {
@@ -145,8 +145,8 @@ defGame({
       const ang = Math.atan2(best[1], best[0]) + rnd(-1, 1) * er, sp = Math.hypot(best[0], best[1]) * (1 + rnd(-1, 1) * er * 0.8);
       st._plan = { vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, p: best[2] };
     }
-    const P = st._plan, k = clamp((st._bt - 0.5) / 1.1, 0, 1); a.aim = Math.atan2(P.vy, P.vx); a.pw = P.p * k; a.face = P.vx >= 0 ? 1 : -1;
-    if (st._bt > 1.9) this.fire(st, P.vx, P.vy);
+    const P = st._plan, k = clamp((st._bt - 0.25) / 0.6, 0, 1); a.aim = Math.atan2(P.vy, P.vx); a.pw = P.p * k; a.face = P.vx >= 0 ? 1 : -1;
+    if (st._bt > 1.0) this.fire(st, P.vx, P.vy);
   },
   draw(c, st) { arDraw(c, st, this); },
 });
