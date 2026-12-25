@@ -31,10 +31,13 @@ defGame({
     st.team = {}; st.players.forEach((p, i) => (st.team[p.seat] = st.solo ? 0 : i % 2));
     this.kickoff(st, Math.random() < 0.5 ? 0 : 1);
   },
-  home(st, p) { /* positions de base (attaque vers la droite pour l'équipe 0) */
-    const H = [[0.03, 0.5], [0.24, 0.5], [0.42, 0.25], [0.42, 0.75]][p.r], bx = st.B ? (st.B.x - FT.X0) / (FT.X1 - FT.X0) : 0.5;
-    let fx = H[0] + (p.r ? (bx - 0.5) * (p.t ? -1 : 1) * 0.45 + 0.05 : 0); fx = clamp(fx, 0.02, 0.9); if (p.t) fx = 1 - fx;
-    return [FT.X0 + fx * (FT.X1 - FT.X0), FT.Y0 + H[1] * (FT.Y1 - FT.Y0) + (p.r && st.B ? (st.B.y - FT.CY) * 0.35 : 0)];
+  home(st, p) { /* placement selon la phase de jeu (repère : l'équipe attaque vers la droite) */
+    const B = st.B, W = FT.X1 - FT.X0, H = FT.Y1 - FT.Y0, bx = B ? (p.t ? (FT.X1 - B.x) / W : (B.x - FT.X0) / W) : 0.5, by = B ? (B.y - FT.Y0) / H : 0.5;
+    const own = B && B.own >= 0 ? st.P[B.own].t : -1, att = own === p.t, def = own >= 0 && own !== p.t; let fx, fy;
+    if (p.r === 0) { fx = 0.03; fy = 0.5; }
+    else if (p.r === 1) { fx = att ? clamp(bx - 0.24, 0.16, 0.5) : clamp(bx - 0.26, 0.07, 0.34); fy = 0.5 + (by - 0.5) * 0.55; }
+    else { const side = p.r === 2 ? 0.2 : 0.8; if (att) { fx = clamp(bx + 0.15, 0.3, 0.86); fy = side; } else if (def) { fx = clamp(bx - 0.1, 0.14, 0.62); fy = 0.5 + (side - 0.5) * 0.55 + (by - 0.5) * 0.3; } else { fx = clamp(bx, 0.24, 0.62); fy = side; } }
+    return [p.t ? FT.X1 - fx * W : FT.X0 + fx * W, FT.Y0 + fy * H];
   },
   kickoff(st, team) {
     st.B = { x: FT.CX, y: FT.CY, vx: 0, vy: 0, z: 0, own: -1, spin: 0 }; st.freeze = 1.2; st.koT = team;
@@ -119,7 +122,14 @@ defGame({
   kickBall(st, i, vx, vy, lift) { const B = st.B, p = st.P[i]; B.pow = B.pw >= 0.97 ? 1 : 0; B.pw = 0; if (B.pow) this.ev(st, 'pow', {}); B.own = -1; B.vx = vx; B.vy = vy; B.z = lift || 0; B.x = p.x + p.fx * (FT.PR + FT.BR + 2); B.y = p.y + p.fy * (FT.PR + FT.BR + 2); p.kick = 0.3; B.last = i; this.ev(st, 'kick', {}); },
   keeper(st, p, i, sp) {
     const B = st.B, gx = p.t ? FT.X1 - 26 : FT.X0 + 26, dir = p.t ? -1 : 1;
-    if (B.own === i) { p._hold = (p._hold || 0) + 1 / 60; if (p._hold > 0.7) { p._hold = 0; const mates = st.P.map((q, j) => [q, j]).filter(([q, j]) => q.t === p.t && q.r); const [q] = mates[Math.floor(Math.random() * mates.length)]; const d = dist(p.x, p.y, q.x, q.y) || 1, v = clamp(d * 1.6 + 300, 600, 1100); this.kickBall(st, i, (q.x - p.x) / d * v, (q.y - p.y) / d * v, 0.4); } return [dir, 0, sp * 0.4]; }
+    if (B.own === i) { p._hold = (p._hold || 0) + 1 / 60;
+      for (const q of st.P) if (q.t !== p.t && q.r) { const d = dist(q.x, q.y, p.x, p.y); if (d < 280) { const k = (280 - d) / d; q.x += (q.x - p.x) * k * 0.12; q.y += (q.y - p.y) * k * 0.12; } } /* zone protégée : les attaquants reculent pendant la relance */
+      if (p._hold > 0.8) { p._hold = 0; let best = null, bs = -1e9;
+        st.P.forEach((q, j) => { if (q.t !== p.t || !q.r) return; const d = dist(p.x, p.y, q.x, q.y); let near = 1e9; for (const o of st.P) { if (o.t === p.t || !o.r) continue; near = Math.min(near, dist(o.x, o.y, q.x, q.y)); for (let k = 0.2; k < 1; k += 0.2) near = Math.min(near, dist(o.x, o.y, p.x + (q.x - p.x) * k, p.y + (q.y - p.y) * k) * 1.4); }
+          const sc = Math.min(near, 320) * 2 + Math.abs(q.y - FT.CY) * 0.4 + (q.x - p.x) * dir * 0.3 - (d < 200 ? 300 : 0); if (sc > bs) { bs = sc; best = q; } });
+        let tx, ty; if (best && bs > 260) { tx = best.x + best.vx * 0.4; ty = best.y + best.vy * 0.4; } else { tx = p.x + dir * (FT.X1 - FT.X0) * 0.42; ty = p.y < FT.CY ? FT.Y0 + 90 : FT.Y1 - 90; } /* sinon : dégagement long sur un côté */
+        const d = dist(p.x, p.y, tx, ty) || 1, v = clamp(d * 1.5 + 350, 650, 1250) * (FT.K || 1); this.kickBall(st, i, (tx - p.x) / d * v, (ty - p.y) / d * v, 0.7); }
+      return [0, 0, 0]; }
     const ty = clamp(B.y + (B.vx * dir < 0 ? B.vy * Math.min(0.5, Math.abs((B.x - gx) / (B.vx || 1))) : 0), FT.CY - FT.GH / 2 - 10, FT.CY + FT.GH / 2 + 10), danger = Math.abs(B.x - gx) < 230 && Math.abs(B.y - FT.CY) < 170;
     const tx = danger && B.own >= 0 && st.P[B.own].t !== p.t ? gx + dir * 60 : gx, inc = B.own < 0 && B.vx * dir < -300 && Math.abs(B.x - gx) < 420; const s2 = sp * (inc ? 1.9 : 1) * (0.9 + 0.2 * this.skill(st, p.t));
     return [(tx - p.x) / 30, (ty - p.y) / 20, s2];
@@ -140,14 +150,17 @@ defGame({
     const chaser = mates.reduce((b, [q, j]) => (dist(q.x, q.y, B.x, B.y) < dist(b[0].x, b[0].y, B.x, B.y) ? [q, j] : b), mates[0]);
     const ours = B.own >= 0 && st.P[B.own].t === p.t;
     if (!ours && chaser && chaser[1] === i) { const lead = 0.25; if (B.own >= 0 && dist(p.x, p.y, B.x, B.y) < 110 && Math.random() < dt * (0.9 + sk) && p.slide <= 0) { const d = dist(p.x, p.y, B.x, B.y) || 1; p.slide = 0.35; p.vx = (B.x - p.x) / d * 560; p.vy = (B.y - p.y) / d * 560; p.fx = (B.x - p.x) / d; p.fy = (B.y - p.y) / d; fx('swish'); } return [B.x + B.vx * lead - p.x, B.y + B.vy * lead - p.y]; }
-    let [hx, hy] = this.home(st, p); if (ours) hx += (p.t ? -1 : 1) * 160;
+    let [hx, hy] = this.home(st, p);
+    if (B.own >= 0 && !ours && p.r >= 1) { /* marquage : se placer entre un attaquant et le but */ const gxo = p.t ? FT.X1 : FT.X0; let m = null, md = 1e9; for (const o of st.P) { if (o.t === p.t || !o.r || st.P.indexOf(o) === B.own) continue; const d = Math.abs(o.x - gxo); if (d < md && !st.P.some((q, j) => j !== i && q.t === p.t && q._mk === o)) { md = d; m = o; } } if (m && Math.abs(m.x - gxo) < (FT.X1 - FT.X0) * 0.6) { p._mk = m; hx = m.x + (gxo - m.x) * 0.22; hy = m.y + (FT.CY - m.y) * 0.15; } else p._mk = null; } else p._mk = null;
+    for (const q of st.P) { if (q === p || q.t !== p.t) continue; const d = dist(q.x, q.y, hx, hy); if (d < 170) { hx += (hx - q.x) / (d || 1) * (170 - d) * 0.8; hy += (hy - q.y) / (d || 1) * (170 - d) * 0.8; } } /* pas de paquet */
+    hx = clamp(hx, FT.X0 + 30, FT.X1 - 30); hy = clamp(hy, FT.Y0 + 30, FT.Y1 - 30);
     const dx = hx - p.x, dy = hy - p.y; return Math.hypot(dx, dy) < 15 ? [0, 0] : [dx / 60, dy / 60];
   },
   ball(st, dt) {
     const B = st.B;
     if (B.own >= 0) { const p = st.P[B.own]; B.x = p.x + p.fx * (FT.PR + FT.BR - 2); B.y = p.y + p.fy * (FT.PR + FT.BR - 2); B.vx = p.vx; B.vy = p.vy; B.spin += Math.hypot(p.vx, p.vy) * dt * 0.05;
       /* vol de balle au contact */
-      st.P.forEach((q, j) => { if (q.t !== p.t && q.stun <= 0 && dist(q.x, q.y, B.x, B.y) < FT.PR + FT.BR + 2 && Math.random() < dt * 2.2 * (st.ctl[j] !== undefined ? 1.4 : this.skill(st, q.t))) { B.own = j; p.stun = 0.35; fx('knock'); } });
+      if (p.r) st.P.forEach((q, j) => { if (q.t !== p.t && q.stun <= 0 && dist(q.x, q.y, B.x, B.y) < FT.PR + FT.BR + 2 && Math.random() < dt * 2.2 * (st.ctl[j] !== undefined ? 1.4 : this.skill(st, q.t))) { B.own = j; p.stun = 0.35; fx('knock'); } });
     } else {
       const f = Math.exp(-(B.z > 0 ? 0.4 : 1.15) * dt); B.vx *= f; B.vy *= f; B.z = Math.max(0, B.z - dt * 1.2); B.x += B.vx * dt; B.y += B.vy * dt; B.spin += Math.hypot(B.vx, B.vy) * dt * 0.05;
       const mouth = Math.abs(B.y - FT.CY) < FT.GH / 2 - FT.BR;
