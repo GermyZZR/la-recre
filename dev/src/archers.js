@@ -59,7 +59,7 @@ defGame({
   id: 'archers', name: 'Duel d’archers', icon: '🏹', cat: 'adresse', min: 1, max: 4, target: 2, input: 'raw', layout: 'full', orient: 'landscape', fit: 'center', board: [1600, 900], fixedView: true, noCorners: true, noCount: true, netHz: 45, music: 'western', grad: ['#7ec8ff', '#4f8a3c'],
   tag: 'Vise tes adversaires par-dessus collines et obstacles',
   how: 'Chacun son tour. Pose le doigt n’importe où, tire vers l’arrière pour bander l’arc (plus tu tires, plus c’est fort), puis lâche. Le début de la trajectoire s’affiche. Attention au vent 🌬️ et aux obstacles (murs, arbres, rochers volants). Tête 50 dégâts, corps 34, jambes 20 : à 0, l’archer tombe. La petite carte en haut montre où sont tous les archers. À 3 ou 4, vise qui tu veux ; à 4 on peut jouer 2 contre 2 (tes coéquipiers ne sont pas blessés). Seul : 50 niveaux contre un robot de plus en plus précis, avec plus de vent et plus d’obstacles ; si tu perds, tu rejoues le même niveau.',
-  init(st) { st.solo = st.players.length === 1 && E.mode !== 'online' ? 1 : 0; if (st.solo) { st.target = 1e9; st.players.push({ seat: 1, name: 'Robot', emo: '🤖', bot: 2, score: 0, alive: 1 }); } st.teams = 0; st.ph = st.players.length === 4 && !st.players.every((p) => p.bot) ? 'mode' : 'play'; st.evn = 0; st.ev = []; },
+  init(st) { st.solo = st.players.length === 1 && E.mode === 'local' ? 1 : 0; if (st.solo) { st.target = 1e9; st.players.push({ seat: 1, name: 'Robot', emo: '🤖', bot: 2, score: 0, alive: 1 }); } st.teams = 0; st.ph = st.players.length === 4 && !st.players.every((p) => p.bot) ? 'mode' : 'play'; st.evn = 0; st.ev = []; },
   round(st) {
     const n = st.players.length; let seed;
     if (st.solo) { const D = (DB.arc = DB.arc || { lv: 1 }); st.lv = clamp(D.lv || 1, 1, AR.LV); seed = 1000 + st.lv * 7919; } else { st.lv = 20; seed = (Math.random() * 1e9) | 0; }
@@ -127,7 +127,7 @@ defGame({
     if (!st.solo) { st.tt -= dt; if (st.tt <= 0) { st.txt.push({ x: a.x, y: a.y - 150, s: '⏰ Trop tard !', c: '#fff', t: 1.4 }); st.drag = null; this.nextTurn(st); return; } }
     if (st.players[a.seat].bot) { this.bot(st, dt, a); return; }
     for (const ev of raw || []) {
-      const s = E.mode === 'online' ? ev.seat : a.seat; if (s !== a.seat) continue;
+      const s = E.mode !== 'local' ? ev.seat : a.seat; if (s !== a.seat) continue;
       if (ev.ty === 'd') { if (ev.y < 120 && Math.abs(ev.x - 800) < 330) { st._look = 1; st.camX = clamp((ev.x - 470) / 660 * st.W - 800, 0, Math.max(0, st.W - 1600)); continue; } st.drag = { x0: ev.x, y0: ev.y, x: ev.x, y: ev.y }; st._look = 0; }
       else if (ev.ty === 'm') { if (st._look === 1 && !st.drag) { st.camX = clamp((ev.x - 470) / 660 * st.W - 800, 0, Math.max(0, st.W - 1600)); continue; } if (st.drag) { st.drag.x = ev.x; st.drag.y = ev.y; const [vx, vy, p] = this.vel(st.drag.x - st.drag.x0, st.drag.y - st.drag.y0); a.aim = Math.atan2(vy, vx); a.pw = p; a.face = vx >= 0 ? 1 : -1; } }
       else if (ev.ty === 'u') { if (st._look === 1 && !st.drag) { st._look = 2; continue; } if (st.drag) { const dx = st.drag.x - st.drag.x0, dy = st.drag.y - st.drag.y0; if (Math.hypot(dx, dy) > 40) { const [vx, vy] = this.vel(dx, dy); this.fire(st, vx, vy); } else { st.drag = null; a.pw = 0; } } }

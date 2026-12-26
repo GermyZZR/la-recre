@@ -75,7 +75,7 @@ defGame({
   id: 'gribouille', name: 'Gribouille', icon: '✏️', cat: 'physique', min: 1, max: 4, target: 3, input: 'raw', layout: 'full', board: [GB.W, GB.H], fit: 'center', fixedView: true, noCorners: true, noCount: true, music: 'calm', grad: ['#ffd84a', '#3a7ad8'],
   tag: 'Dessine des formes qui prennent vie pour résoudre les énigmes',
   how: 'Trace avec le doigt : chaque trait devient un objet solide qui tombe, roule et pousse. Résous l’énigme écrite en haut (faire tomber la balle dans le trou, garder la balle loin du sol, renverser le verre…). Tout est figé jusqu’à ton premier trait. Tu ne peux pas dessiner dans les objets ni dans les zones hachurées, et l’encre est limitée. Moins tu utilises de traits, plus tu gagnes d’étoiles. ↺ recommence, 💡 montre un indice (2 étoiles maximum). Un trait qui passe sur un clou 📌 y reste accroché ; sur deux clous, il ne bouge plus. Seul : 30 énigmes de plus en plus dures, ta progression est gardée et 🗂️ permet de rejouer une énigme déjà ouverte. À plusieurs : chacun son tour sur la même énigme (50 s), le plus rapide et le plus économe gagne la manche.',
-  init(st) { st.solo = st.players.length === 1 && E.mode !== 'online' ? 1 : 0; if (st.solo) st.target = 1e9; st.evn = 0; st.ev = []; },
+  init(st) { st.solo = st.players.length === 1 && E.mode === 'local' ? 1 : 0; if (st.solo) st.target = 1e9; st.evn = 0; st.ev = []; },
   round(st) {
     if (st.solo) { const D = (DB.grib = DB.grib || { lv: 1, s: {} }); st.lv = Math.max(1, Math.min(GB_LV.length, D.lv || 1)); }
     else { st.used = st.used || []; const top = Math.min(GB_LV.length, 8 + st.round * 4); let k = 0; do { st.lv = ri(1, top); k++; } while (st.used.includes(st.lv) && k < 40); st.used.push(st.lv); }
@@ -127,7 +127,7 @@ defGame({
     const me = this.turnSeat(st);
     for (const ev of raw) {
       if (st.done || st.res) continue;
-      const s = E.mode === 'online' ? ev.seat : me; if (s !== me || (st.players[me] && st.players[me].bot)) continue;
+      const s = E.mode !== 'local' ? ev.seat : me; if (s !== me || (st.players[me] && st.players[me].bot)) continue;
       if (ev.ty === 'd') {
         const btn = this.btnAt(st, ev.x, ev.y); if (btn) { this.press(st, btn); continue; }
         if (st.tool === 'pin') { if (this.pinLeft(st) > 0 && !this.blocked(st, ev.x, ev.y)) { st.pins.push([Math.round(ev.x), Math.round(ev.y)]); fx('tick'); st.tool = 'draw'; } continue; }

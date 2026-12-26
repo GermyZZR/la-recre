@@ -94,6 +94,7 @@ async function netHost() {
 function hostData(c, d) {
   if (!d || typeof d !== 'object') return;
   if (d.t === 'hello') {
+    const hv = typeof APP_VER !== 'undefined' ? APP_VER : ''; if (hv && hv !== 'dev' && d.ver !== hv) { c.send({ t: 'ver', v: hv }); setTimeout(() => c.close(), 500); return; } /* versions différentes : le jeu ne serait pas le même des deux côtés */
     /* même joueur (même profil ou même appareil) déjà dans la partie : on ne l'ajoute pas une seconde fois */
     const same = NET.lobby.findIndex((x) => x.kind !== 'bot' && ((d.pid && x.pid === d.pid) || (x.conn && x.conn.peer === c.peer)));
     if (same === 0) { c.send({ t: 'dup' }); setTimeout(() => c.close(), 300); return; } /* c'est le profil de l'hôte */
@@ -222,7 +223,7 @@ async function netJoin(code) {
   peer.on('open', () => {
     const c = peer.connect(PREFIX + code.toLowerCase(), { reliable: true, serialization: 'json' });
     NET.hostConn = c;
-    c.on('open', () => { opened = true; c.send(Object.assign({ t: 'hello' }, myIdentity())); });
+    c.on('open', () => { opened = true; c.send(Object.assign({ t: 'hello', ver: typeof APP_VER !== 'undefined' ? APP_VER : '' }, myIdentity())); });
     c.on('data', guestData);
     c.on('close', () => { if (NET.peer && c === NET.hostConn && !c._dead) { if (opened) netLost(); else netErr('La partie est terminée ou l’hôte s’est déconnecté.'); } });
     setTimeout(() => { if (!opened && NET.peer) netErr('Aucune partie trouvée avec le code ' + code + '. Vérifie le code, ou passez tous en Wi-Fi.'); }, 12000);
@@ -236,6 +237,7 @@ function guestData(d) {
   if (d.t === 'hb') { NET.hostAway = 0; E.lastHb = performance.now(); return; }
   if (d.t === 'lobby' || d.t === 'start') NET.joined = true;
   if (d.t === 'full') return netErr('Cette partie est complète ou déjà commencée.');
+  if (d.t === 'ver') { NET.code = ''; const mine = typeof APP_VER !== 'undefined' ? APP_VER : '?', newer = parseInt(String(d.v).slice(1)) > parseInt(String(mine).slice(1)); if (newer) { netErr('L’hôte a une version plus récente (' + d.v + '). Mise à jour de l’appli…'); setTimeout(() => { try { navigator.serviceWorker && navigator.serviceWorker.getRegistration().then((r) => r && r.update()); } catch (e) {} setTimeout(() => location.reload(), 1500); }, 1200); } else netErr('Ta version (' + mine + ') est plus récente que celle de l’hôte (' + d.v + '). Demande-lui de fermer puis rouvrir l’appli pour la mettre à jour.'); return; }
   if (d.t === 'dup') return netErr('Tu es déjà dans cette partie (sur cet appareil ou sous le même profil).');
   if (d.t === 'lobby') {
     NET.left = false; if (E.running) stopEngine();
@@ -292,7 +294,7 @@ function netRejoinTry() {
   peer.on('open', () => {
     if (NET.peer !== peer) return;
     const c = peer.connect(PREFIX + code.toLowerCase(), { reliable: true, serialization: 'json' }); NET.hostConn = c;
-    c.on('open', () => { ok = true; NET.rejoining = false; NET.rjT0 = 0; E.lastS = performance.now(); c.send(Object.assign({ t: 'hello', re: 1 }, myIdentity())); });
+    c.on('open', () => { ok = true; NET.rejoining = false; NET.rjT0 = 0; E.lastS = performance.now(); c.send(Object.assign({ t: 'hello', re: 1, ver: typeof APP_VER !== 'undefined' ? APP_VER : '' }, myIdentity())); });
     c.on('data', guestData);
     c.on('close', () => { if (NET.peer === peer && c === NET.hostConn && !c._dead) netLost(); });
   });

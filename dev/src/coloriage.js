@@ -174,7 +174,7 @@ function coThSave(g, th) { const D = coSave(g), k = CO_THEMES[th].id; return (D[
 function coDef(o) {
   defGame(Object.assign({
     cat: 'creatif', min: 1, max: 4, target: 1, input: 'raw', layout: 'full', board: [1000, 1600], fit: 'center', fixedView: true, noCorners: true, noCount: true, music: 'calm',
-    init(st) { st.solo = st.players.length === 1 && E.mode !== 'online' ? 1 : 0; if (st.solo) st.target = 1e9; },
+    init(st) { st.solo = st.players.length === 1 && E.mode === 'local' ? 1 : 0; if (st.solo) st.target = 1e9; },
     round(st) { Object.assign(st, { ph: 'theme', th: -1, im: -1, fp: [], sc: st.players.map(() => 0), nf: 0, tot: 0 }); CL.key = ''; },
     localRaw(ty, id, x, y) { return coLocal(this, ty, id, x, y); },
     update(st, dt, pr, held, taps, sticks, flicks, touch, raw) {
