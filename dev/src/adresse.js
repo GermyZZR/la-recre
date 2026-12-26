@@ -20,23 +20,32 @@ function dartScore(x, y) { // cible au centre, rayon 380
   if (r > 1) return [0, 'À côté']; let a = Math.atan2(dx, -dy) / TAU * 20 + 0.5; a = ((Math.floor(a) % 20) + 20) % 20; const v = DT_ORDER[a];
   if (r > 0.94) return [v * 2, 'Double ' + v]; if (r > 0.55 && r < 0.62) return [v * 3, 'Triple ' + v]; return [v, String(v)];
 }
+function dartHit(x, y) { /* segment touché : n (1-20, 25 = centre), m (1, 2, 3) */
+  const dx = x - 500, dy = y - 500, r = Math.hypot(dx, dy) / 380;
+  if (r < 0.04) return { n: 25, m: 2, v: 50 }; if (r < 0.095) return { n: 25, m: 1, v: 25 }; if (r > 1) return { n: 0, m: 0, v: 0 };
+  let a = Math.atan2(dx, -dy) / TAU * 20 + 0.5; a = ((Math.floor(a) % 20) + 20) % 20; const n = DT_ORDER[a], m = r > 0.94 ? 2 : r > 0.55 && r < 0.62 ? 3 : 1; return { n, m, v: n * m };
+}
+function dartPt(n, m) { /* point visé pour un segment */ if (n === 25) return [500, 500]; const i = DT_ORDER.indexOf(n), a = (i / 20) * TAU - Math.PI / 2, r = m === 2 ? 0.97 : m === 3 ? 0.585 : 0.78; return [500 + Math.cos(a) * r * 380, 500 + Math.sin(a) * r * 380]; }
+const DT_MODES = [{ id: 'x501', n: '501', e: '🎯', d: 'Pars de 501, finis pile à 0 sur un double' }, { id: 'x301', n: '301', e: '🎯', d: 'Pars de 301, finis pile à 0 sur un double' }, { id: 'cricket', n: 'Cricket', e: '🏏', d: 'Ferme 15 à 20 et le centre, marque des points' }, { id: 'clock', n: 'Tour de l’horloge', e: '🕐', d: 'Touche 1, 2, 3… jusqu’à 20 puis le centre' }, { id: 'score', n: 'Meilleur score', e: '⭐', d: '3 tours, le plus gros total gagne' }];
+const DT_CR = [20, 19, 18, 17, 16, 15, 25];
 const DTY = 250; /* décalage de la cible dans l'écran (repère cible 1000×1000, centre 500,500) */
 defGame({
   id: 'flechettes', noCorners: true, name: 'Fléchettes', icon: '🎯', cat: 'adresse', min: 1, max: 4, target: 1, fixedView: true, input: 'raw', layout: 'full', board: [1000, 1600], fit: 'center',
   grad: ['#e84a5f', '#2a363b'],
   tag: 'Vise le triple 20',
-  how: 'Chacun son tour, 3 fléchettes. Une ligne verticale balaye la cible de gauche à droite : touche l’écran pour la bloquer. Puis une ligne horizontale monte et descend : touche encore pour lancer au croisement des deux lignes (la main tremble un tout petit peu). Anneau extérieur = double, anneau du milieu = triple, centre = 25 ou 50. Attention : une fléchette qui tape pile sur un fil métallique peut rebondir ! 3 tours chacun : le meilleur total gagne.',
-  round(st) { st.order = plOrder(st); st.ti = 0; st.turn = st.order[0]; st.dart = 0; st.end = 0; st.darts = []; st.t = 0; st.fb = null; st.players.forEach((p) => { p.pts = 0; p.lastT = []; }); st._bt = rnd(1, 2); st.aim = [500, 500]; st.stg = 'h'; st.gx = 500; st.gy = 500; st.gt = 0; st.fall = null; },
+  how: 'Chacun son tour, 3 fléchettes. Une ligne verticale balaye la cible : touche l’écran pour la bloquer, puis une ligne horizontale : touche encore pour lancer au croisement. Anneau extérieur = double, anneau du milieu = triple, centre = 25 (vert) ou 50 (rouge). Une fléchette sur un fil peut rebondir ! Jeux : 501 et 301 (on part de 501 ou 301 et on retire ses points ; il faut finir pile à 0 avec un double ou le centre rouge, sinon « dépassé » et le tour est annulé) ; Cricket (3 marques ferment un numéro de 15 à 20 ou le centre ; un numéro fermé rapporte des points tant que l’adversaire ne l’a pas fermé ; le premier qui ferme tout avec au moins autant de points gagne) ; Tour de l’horloge (touche 1, puis 2… jusqu’à 20 puis le centre ; double = +2, triple = +3) ; Meilleur score (3 tours).',
+  round(st) { if (!st.mode) { st.ph = 'mode'; if (st.players.every((p) => p.bot)) { st.mode = 'x301'; st.ph = null; } } else st.ph = null; st.order = plOrder(st); st.ti = 0; st.turn = st.order[0]; st.dart = 0; st.end = 0; st.darts = []; st.t = 0; st.fb = null; const M = st.mode || 'score'; st.players.forEach((p) => { p.pts = 0; p.lastT = []; p.rem = M === 'x301' ? 301 : 501; p.ts = p.rem; p.mk = { 15: 0, 16: 0, 17: 0, 18: 0, 19: 0, 20: 0, 25: 0 }; p.clk = 1; }); st._bt = rnd(1, 2); st.aim = [500, 500]; st.stg = 'h'; st.gx = 500; st.gy = 500; st.gt = 0; st.fall = null; },
   gauge(st) { const k = 1.6 + st.end * 0.25; return 500 + Math.sin(st.gt * k) * 400; },
   update(st, dt, pr, held, taps, sticks, flicks, touch, raw) {
     if (!st.order || st.phase !== 'play') return;
+    if (st.ph === 'mode') { for (const ev of raw || []) { if (ev.ty !== 'd') continue; const i = Math.floor((ev.y - 420) / 190); if (i >= 0 && i < DT_MODES.length && Math.abs(ev.x - 500) < 400) { st.mode = DT_MODES[i].id; st.ph = null; this.round(st); fx('tick'); } } return; }
     st.t += dt; if (st.fb) { st.fb.t -= dt; if (st.fb.t <= 0) st.fb = null; } if (st.fall) { st.fall.t += dt; if (st.fall.t > 1) st.fall = null; }
     if (st.pause > 0) { st.pause -= dt; if (st.pause <= 0) this.nextTurn(st); return; }
     const p = st.players[st.turn];
     if (st.fly) { st.fly.t += dt; if (st.fly.t < st.fly.T) return; st.fly = null; this.land(st, p); return; }
     st.gt += dt; const g = this.gauge(st); if (st.stg === 'h') st.gx = g; else st.gy = g;
     let fire = (raw || []).some((ev) => ev.ty === 'd' && (E.mode === 'local' ? !p.bot : ev.seat === p.seat));
-    if (p.bot) { const tgt = st.stg === 'h' ? 500 : 500 - 0.78 * 380; st._bt -= dt; if (st._bt <= 0 && (Math.abs(g - tgt) < [0, 70, 35, 14][p.bot] || st._bt < -3)) fire = true; }
+    if (p.bot) { const BT = this.botTarget(st, p), tgt = st.stg === 'h' ? BT[0] : BT[1]; st._bt -= dt; if (st._bt <= 0 && (Math.abs(g - tgt) < [0, 70, 35, 14][p.bot] || st._bt < -3)) fire = true; }
     if (!fire) return;
     if (st.stg === 'h') { st.stg = 'v'; st.gt = rnd(0, 3); fx('tick'); st._bt = rnd(0.3, 0.7); return; }
     st.stg = 'h'; st.gt = rnd(0, 3); const w = rnd(0, 10) + (p.bot ? rnd(0, [0, 40, 24, 14][p.bot]) : 0), wa = rnd(0, TAU); st.aim = [st.gx + Math.cos(wa) * w, st.gy + Math.sin(wa) * w];
@@ -46,9 +55,10 @@ defGame({
     const [x, y] = st.aim, [v0, lab0] = dartScore(x, y), dx = x - 500, dy = y - 500, r = Math.hypot(dx, dy) / 380, a = ((Math.atan2(dx, -dy) / TAU) * 20 + 0.5 + 20) % 1;
     /* sur un fil métallique : la fléchette peut rebondir */
     const wire = r < 1.01 && r > 0.09 && (Math.min(a, 1 - a) < 0.035 || [0.55, 0.62, 0.94, 1].some((q) => Math.abs(r - q) < 0.008));
-    if (wire && Math.random() < 0.35) { st.fall = { x, y, t: 0, s: p.seat, vx: rnd(-160, 160) }; st.fb = { lab: '💥 Rebond sur le fil !', t: 1.1 }; fx('clang' in SFX ? 'clang' : 'bad'); p.lastT.push(0); }
-    else { p.pts += v0; st.darts.push({ x, y, s: p.seat, t0: st.t, a: -0.35 + (st.fly0 || 0) }); st.fb = { lab: lab0 + (v0 ? ' : +' + v0 : ''), t: 1 }; fx(v0 >= 50 ? 'goal' : v0 ? 'knock' : 'bad'); p.lastT.push(v0); }
+    if (wire && Math.random() < 0.35) { st.fall = { x, y, t: 0, s: p.seat, vx: rnd(-160, 160) }; st.fb = { lab: '💥 Rebond sur le fil !', t: 1.1 }; fx('clang' in SFX ? 'clang' : 'bad'); p.lastT.push('✕'); }
+    else { st.darts.push({ x, y, s: p.seat, t0: st.t, a: -0.35 + (st.fly0 || 0) }); const H = dartHit(x, y); this.rule(st, p, H, lab0); fx(H.v >= 50 ? 'goal' : H.v ? 'knock' : 'bad'); }
     st.shake = 0.18; st.dart++; st._bt = rnd(0.6, 1.4);
+    if (st.winS !== undefined) { const w = st.winS; st.winS = undefined; st.pause = 0; st.fly = null; win(st, [w], pname(st, w) + ' gagne la partie de ' + DT_MODES.find((m) => m.id === st.mode).n + ' !', 2.8); return; }
     if (st.dart >= 3) st.pause = 1.3;
   },
   dart(c, x, y, k, col, a, fore) { /* pointe en (x, y) ; fore = raccourci (vue de face quand elle est plantée) */
@@ -59,11 +69,38 @@ defGame({
     c.fillStyle = col; c.beginPath(); c.moveTo(0, 76); c.lineTo(-20, 104); c.lineTo(-4, 98); c.lineTo(0, 104); c.lineTo(4, 98); c.lineTo(20, 104); c.closePath(); c.fill(); c.strokeStyle = 'rgba(0,0,0,.3)'; c.lineWidth = 2; c.stroke();
     c.restore();
   },
+  rule(st, p, H, lab) {
+    const M = st.mode || 'score', tag = H.n ? (H.n === 25 ? (H.m === 2 ? 'Centre 50' : '25') : (H.m === 3 ? 'T' : H.m === 2 ? 'D' : '') + H.n) : '✕';
+    if (M === 'score') { p.pts += H.v; p.lastT.push(H.v || '✕'); st.fb = { lab: lab + (H.v ? ' : +' + H.v : ''), t: 1 }; return; }
+    if (M === 'x501' || M === 'x301') {
+      const r = p.rem - H.v, dbl = H.m === 2;
+      if (r < 0 || r === 1 || (r === 0 && !dbl)) { p.rem = p.ts; p.lastT.push('💥'); st.fb = { lab: '💥 Dépassé ! Retour à ' + p.ts, t: 1.4 }; st.dart = 2; fx('bad'); return; }
+      p.rem = r; p.lastT.push(tag); st.fb = { lab: tag + (H.v ? ' : −' + H.v : '') + ' → reste ' + r, t: 1 };
+      if (r === 0) { st.fb = { lab: '🏁 ' + tag + ' : terminé !', t: 2 }; st.winS = p.seat; } return; }
+    if (M === 'cricket') {
+      p.lastT.push(tag); if (!DT_CR.includes(H.n)) { st.fb = { lab: tag + ' (hors jeu)', t: 1 }; return; }
+      const others = st.players.filter((q) => q !== p); let add = H.m, pts = 0;
+      while (add > 0) { if (p.mk[H.n] < 3) p.mk[H.n]++; else if (others.some((q) => q.mk[H.n] < 3)) pts += H.n; add--; }
+      p.pts += pts; st.fb = { lab: tag + (p.mk[H.n] >= 3 && !pts ? ' · fermé !' : '') + (pts ? ' : +' + pts : ''), t: 1 };
+      if (DT_CR.every((n) => p.mk[n] >= 3) && others.every((q) => p.pts >= q.pts)) st.winS = p.seat; return; }
+    if (M === 'clock') {
+      const tgt = p.clk === 21 ? 25 : p.clk; p.lastT.push(tag);
+      if (H.n === tgt) { p.clk = Math.min(22, p.clk + (tgt === 25 ? 1 : H.m)); if (p.clk > 20 && tgt !== 25) p.clk = 21; st.fb = { lab: '✅ ' + tag + (p.clk >= 22 ? ' : fini !' : ' → vise ' + (p.clk === 21 ? 'le centre' : p.clk)), t: 1 }; if (p.clk >= 22) st.winS = p.seat; }
+      else st.fb = { lab: tag + ' · il fallait le ' + (tgt === 25 ? 'centre' : tgt), t: 1 }; }
+  },
+  botTarget(st, p) {
+    const M = st.mode || 'score';
+    if (M === 'x501' || M === 'x301') { const r = p.rem; if (r === 50) return dartPt(25, 2); if (r <= 40 && r % 2 === 0) return dartPt(r / 2, 2); if (r <= 40) return dartPt(1, 1); if (r <= 60) return dartPt(r - 40, 1); return dartPt(20, 3); }
+    if (M === 'cricket') { const open = DT_CR.filter((n) => p.mk[n] < 3); const sc = DT_CR.filter((n) => p.mk[n] >= 3 && st.players.some((q) => q !== p && q.mk[n] < 3)); const n = open.length ? open[0] : sc.length ? sc[0] : 20; return dartPt(n, n === 25 ? 1 : 3); }
+    if (M === 'clock') return dartPt(p.clk >= 21 ? 25 : p.clk, 1);
+    return dartPt(20, 3);
+  },
   nextTurn(st) {
-    st.dart = 0; st.darts = []; st.ti++;
+    st.dart = 0; st.darts = []; st.ti++; const cur = st.players[st.turn]; if (cur) cur.ts = cur.rem;
     if (st.ti >= st.order.length) { st.ti = 0; st.end++; }
-    if (st.end >= 3) { const best = Math.max(...st.players.map((p) => p.pts)), ws = st.players.filter((p) => p.pts === best).map((p) => p.seat); win(st, ws, ws.length === 1 ? pname(st, ws[0]) + ' : ' + best + ' points !' : 'Égalité !', 2.6); return; }
-    st.turn = st.order[st.ti]; st.players[st.turn].lastT = []; st._bt = rnd(1, 1.8);
+    const M = st.mode || 'score', cap = M === 'score' ? 3 : 20;
+    if (st.end >= cap) { const val = (p) => (M === 'score' ? p.pts : M === 'cricket' ? p.pts + DT_CR.filter((n) => p.mk[n] >= 3).length * 1000 : M === 'clock' ? p.clk : -p.rem), best = Math.max(...st.players.map(val)), ws = st.players.filter((p) => val(p) === best).map((p) => p.seat); win(st, ws, ws.length === 1 ? pname(st, ws[0]) + ' gagne aux points !' : 'Égalité !', 2.6); return; }
+    st.turn = st.order[st.ti]; st.players[st.turn].lastT = []; st.players[st.turn].ts = st.players[st.turn].rem; st._bt = rnd(1, 1.8);
   },
   draw(c, st) {
     const T = performance.now() / 1000, sea = typeof seaTheme === 'function' ? seaTheme() : null;
@@ -84,6 +121,9 @@ defGame({
     c.strokeStyle = 'rgba(200,205,215,.55)'; c.lineWidth = 1.5; for (const q of [0.095, 0.55, 0.62, 0.94, 1]) { c.beginPath(); c.arc(500, 500, q * 380, 0, TAU); c.stroke(); } for (let i = 0; i < 20; i++) { const a = (i - 0.5) / 20 * TAU - Math.PI / 2; c.beginPath(); c.moveTo(500 + Math.cos(a) * 0.095 * 380, 500 + Math.sin(a) * 0.095 * 380); c.lineTo(500 + Math.cos(a) * 380, 500 + Math.sin(a) * 380); c.stroke(); } /* fils métalliques */
     const lg = c.createRadialGradient(380, 330, 40, 500, 500, 520); lg.addColorStop(0, 'rgba(255,255,240,.12)'); lg.addColorStop(1, 'rgba(0,0,0,.25)'); c.fillStyle = lg; c.beginPath(); c.arc(500, 500, 440, 0, TAU); c.fill();
     if (!st.order) { c.restore(); return; }
+    if (st.ph === 'mode') { c.restore(); c.fillStyle = 'rgba(8,12,24,.82)'; c.fillRect(-500, -500, 2000, 2600); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.font = `900 60px ${FONT}`; c.fillText('🎯 Quel jeu ?', 500, 330);
+      DT_MODES.forEach((m, i) => { const y = 420 + i * 190; c.fillStyle = ['#d4343f', '#e0702a', '#2e9e4f', '#3a7bd5', '#8a4fd6'][i]; rr(c, 100, y, 800, 165, 34); c.fill(); c.fillStyle = '#fff'; c.font = `900 50px ${FONT}`; c.fillText(m.e + ' ' + m.n, 500, y + 60); c.font = `700 27px ${FONT}`; c.fillStyle = 'rgba(255,255,255,.88)'; c.fillText(m.d, 500, y + 118); });
+      return; }
     /* fléchettes plantées (elles vibrent juste après l'impact) */
     for (const d of st.darts) { const age = st.t - (d.t0 || 0), wob = Math.sin(age * 42) * 0.22 * Math.exp(-age * 6); c.fillStyle = 'rgba(0,0,0,.35)'; c.beginPath(); c.ellipse(d.x + 16, d.y + 70, 10, 28, -0.4, 0, TAU); c.fill(); this.dart(c, d.x, d.y, 1.45, SEATS[d.s].c, d.a + wob, 0.72); }
     if (st.fall) { const f = st.fall, y = f.y + 40 * f.t + 900 * f.t * f.t, x = f.x + f.vx * f.t; c.globalAlpha = Math.max(0, 1 - f.t); this.dart(c, x, y, 1.45, SEATS[f.s].c, 1.2 + f.t * 6, 1); c.globalAlpha = 1; }
@@ -104,17 +144,22 @@ defGame({
     /* en-tête */
     const cur = st.players[st.turn]; c.textAlign = 'center'; c.textBaseline = 'middle';
     c.fillStyle = '#fff'; c.font = `900 40px ${FONT}`; c.fillText((cur.bot ? '🤖 ' : cur.emo + ' ') + cur.name, 500, 120);
-    c.font = `700 28px ${FONT}`; c.fillStyle = '#c8d0dc'; c.fillText('Fléchette ' + Math.min(3, st.dart + 1) + ' / 3 · Tour ' + Math.min(3, st.end + 1) + ' / 3', 500, 168);
+    c.font = `700 28px ${FONT}`; c.fillStyle = '#c8d0dc'; const M = st.mode || 'score', MD = DT_MODES.find((m) => m.id === M), tgt = M === 'clock' ? ' · Vise ' + (cur.clk >= 21 ? 'le centre' : 'le ' + cur.clk) : M === 'x501' || M === 'x301' ? ' · Reste ' + cur.rem : '';
+    c.fillText(MD.n + ' · Fléchette ' + Math.min(3, st.dart + 1) + '/3' + (M === 'score' ? ' · Tour ' + Math.min(3, st.end + 1) + '/3' : '') + tgt, 500, 168);
     if (st.phase === 'play' && !(st.pause > 0) && !st.fly) { c.fillStyle = 'rgba(0,0,0,.5)'; rr(c, 150, 196, 700, 50, 25); c.fill(); c.fillStyle = '#fff'; c.font = `800 26px ${FONT}`; c.fillText(st.stg === 'h' ? '① Touche pour bloquer la ligne verticale' : '② Touche pour lancer !', 500, 222); }
-    if (st.fb) { c.fillStyle = 'rgba(0,0,0,.6)'; rr(c, 220, 690, 560, 100, 30); c.fill(); c.fillStyle = '#ffd84a'; c.font = `900 50px ${FONT}`; c.fillText(st.fb.lab, 500, 742); }
+    if (st.fb) { c.fillStyle = 'rgba(0,0,0,.6)'; rr(c, 220, 690, 560, 100, 30); c.fill(); c.fillStyle = '#ffd84a'; let fs = 50; c.font = `900 ${fs}px ${FONT}`; while (fs > 26 && c.measureText(st.fb.lab).width > 530) { fs -= 2; c.font = `900 ${fs}px ${FONT}`; } c.fillText(st.fb.lab, 500, 742); }
     /* tableau des scores (jamais tronqué) */
     const n = st.players.length, cols = n <= 2 ? n : 2, rows = Math.ceil(n / cols), w = cols === 1 ? 560 : 440, h = 120, y0 = 1270;
     st.players.forEach((p, i) => { const cx = 500 + ((i % cols) - (cols - 1) / 2) * (w + 20), cy = y0 + Math.floor(i / cols) * (h + 16) + h / 2, act = i === st.turn && st.phase === 'play';
       c.fillStyle = act ? SEATS[p.seat].c : 'rgba(255,255,255,.1)'; rr(c, cx - w / 2, cy - h / 2, w, h, 26); c.fill(); if (act) { c.strokeStyle = '#fff'; c.lineWidth = 4; c.stroke(); }
-      c.textAlign = 'left'; c.fillStyle = '#fff'; c.font = `800 30px ${FONT}`; c.fillText((p.bot ? '🤖 ' : p.emo + ' ') + p.name.slice(0, 12), cx - w / 2 + 22, cy - 22);
-      c.font = `700 24px ${FONT}`; c.fillStyle = act ? '#fff' : '#c8d0dc'; c.fillText((p.lastT || []).map((v) => (v ? v : '✕')).join('  ·  ') || ' ', cx - w / 2 + 22, cy + 24);
-      c.textAlign = 'right'; c.font = `900 54px ${FONT}`; c.fillStyle = '#fff'; c.fillText(String(p.pts), cx + w / 2 - 22, cy + 2); });
+      c.textAlign = 'left'; c.fillStyle = '#fff'; c.font = `800 30px ${FONT}`; c.fillText((p.bot ? '🤖 ' : p.emo + ' ') + p.name.slice(0, M === 'cricket' ? 8 : 12), cx - w / 2 + 22, cy - 22);
+      if (M === 'cricket') { const cw = (w - 40) / 7; DT_CR.forEach((n, k) => { const x = cx - w / 2 + 20 + (k + 0.5) * cw, mk = p.mk[n]; c.textAlign = 'center'; c.font = `800 20px ${FONT}`; c.fillStyle = 'rgba(255,255,255,.75)'; c.fillText(n === 25 ? 'C' : String(n), x, cy + 12); c.font = `900 32px ${FONT}`; c.fillStyle = mk >= 3 ? '#5be37d' : '#fff'; c.fillText(['·', '/', '✕', 'Ⓧ'][Math.min(3, mk)], x, cy + 40); }); }
+      else { c.font = `700 24px ${FONT}`; c.fillStyle = act ? '#fff' : '#c8d0dc'; c.fillText((p.lastT || []).map((v) => (v ? v : '✕')).join('  ·  ') || ' ', cx - w / 2 + 22, cy + 24); }
+      if (M === 'cricket') { c.textAlign = 'right'; c.font = `900 36px ${FONT}`; c.fillStyle = '#fff'; c.fillText(p.pts + ' pts', cx + w / 2 - 22, cy - 22); return; }
+      const big = M === 'x501' || M === 'x301' ? p.rem : M === 'clock' ? (p.clk >= 22 ? '🏁' : p.clk === 21 ? '◎' : p.clk) : p.pts;
+      c.textAlign = 'right'; c.font = `900 54px ${FONT}`; c.fillStyle = '#fff'; c.fillText(String(big), cx + w / 2 - 22, cy + 2); });
     c.textAlign = 'center';
+
   },
 });
 
