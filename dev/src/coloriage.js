@@ -18,7 +18,7 @@ const CL = { key: '', img: null, n: 0, sel: 0, z: 1, ox: 0, oy: 0, P: new Map(),
 /* ---------- préparation d'une image : traits, zones, couleurs, centres ---------- */
 const CO_THEMES = [
   { id: 'animaux', n: 'Animaux', e: '🐱' }, { id: 'nature', n: 'Nature', e: '🌻' }, { id: 'mer', n: 'Mer', e: '🐠' },
-  { id: 'vehicules', n: 'Véhicules', e: '🚗' }, { id: 'objets', n: 'Objets', e: '🎻' }, { id: 'fetes', n: 'Fêtes', e: '🎄' }, { id: 'estampes', n: 'Estampes', e: '🗻', adult: 1 },
+  { id: 'vehicules', n: 'Véhicules', e: '🚗' }, { id: 'objets', n: 'Objets', e: '🎻' }, { id: 'fetes', n: 'Fêtes', e: '🎄' }, { id: 'estampes2', n: 'Estampes', e: '🗻', adult: 1 },
   { id: 'perso', n: 'Mes images', e: '📷' },
 ];
 function coUrl(gid, th, i) { return 'colo/' + gid + '/' + CO_THEMES[th].id + '/' + i + '.png'; }
