@@ -18,7 +18,7 @@ const CL = { key: '', img: null, n: 0, sel: 0, z: 1, ox: 0, oy: 0, P: new Map(),
 /* ---------- préparation d'une image : traits, zones, couleurs, centres ---------- */
 const CO_THEMES = [
   { id: 'animaux', n: 'Animaux', e: '🐱' }, { id: 'nature', n: 'Nature', e: '🌻' }, { id: 'mer', n: 'Mer', e: '🐠' },
-  { id: 'vehicules', n: 'Véhicules', e: '🚗' }, { id: 'objets', n: 'Objets', e: '🎻' }, { id: 'fetes', n: 'Fêtes', e: '🎄' },
+  { id: 'vehicules', n: 'Véhicules', e: '🚗' }, { id: 'objets', n: 'Objets', e: '🎻' }, { id: 'fetes', n: 'Fêtes', e: '🎄' }, { id: 'estampes', n: 'Estampes', e: '🗻', adult: 1 },
   { id: 'perso', n: 'Mes images', e: '📷' },
 ];
 function coUrl(gid, th, i) { return 'colo/' + gid + '/' + CO_THEMES[th].id + '/' + i + '.png'; }
@@ -50,6 +50,11 @@ function coPrepPix(S, ix, rgb, adult) {
       if (p >= S && lab[p - S] < 0 && !dark[p - S]) { lab[p - S] = nr; stack[sp++] = p - S; } if (p < N - S && lab[p + S] < 0 && !dark[p + S]) { lab[p + S] = nr; stack[sp++] = p + S; } }
     R.col.push(ix[s0]); R.auto.push(area < (adult ? 22 : 110) ? 1 : 0); nr++;
   }
+  /* chaque pixel de trait appartient à la zone la plus proche : il prend sa couleur quand elle est remplie (zen) */
+  const own = new Int32Array(N).fill(-1), q = new Int32Array(N); let qh = 0, qt = 0; for (let i = 0; i < N; i++) if (lab[i] >= 0) q[qt++] = i;
+  while (qh < qt) { const p = q[qh++], l = own[p] >= 0 ? own[p] : lab[p], x = p % S; for (const n of [x > 0 ? p - 1 : -1, x < S - 1 ? p + 1 : -1, p - S, p + S]) { if (n < 0 || n >= N || lab[n] >= 0 || own[n] >= 0) continue; own[n] = l; q[qt++] = n; } }
+  const eCnt = new Int32Array(nr + 1); for (let i = 0; i < N; i++) if (own[i] >= 0) eCnt[own[i] + 1]++; for (let l = 0; l < nr; l++) eCnt[l + 1] += eCnt[l];
+  const ePix = new Int32Array(eCnt[nr]), eF = eCnt.slice(0, nr); for (let i = 0; i < N; i++) if (own[i] >= 0) ePix[eF[own[i]]++] = i;
   const D = new Float32Array(N); for (let i = 0; i < N; i++) D[i] = lab[i] < 0 ? 0 : 1e6;
   for (let y = 1; y < S - 1; y++) for (let x = 1; x < S - 1; x++) { const i = y * S + x; if (!D[i]) continue; D[i] = Math.min(D[i], D[i - 1] + 1, D[i - S] + 1, D[i - S - 1] + 1.41, D[i - S + 1] + 1.41); }
   for (let y = S - 2; y > 0; y--) for (let x = S - 2; x > 0; x--) { const i = y * S + x; if (!D[i]) continue; D[i] = Math.min(D[i], D[i + 1] + 1, D[i + S] + 1, D[i + S + 1] + 1.41, D[i + S - 1] + 1.41); }
@@ -61,8 +66,8 @@ function coPrepPix(S, ix, rgb, adult) {
   const cv = document.createElement('canvas'); cv.width = cv.height = S; const cx2 = cv.getContext('2d'), ID = cx2.createImageData(S, S), d8 = ID.data;
   for (let i = 0; i < N; i++) { const v = dark[i] ? 60 : 255; d8[i * 4] = v; d8[i * 4 + 1] = v; d8[i * 4 + 2] = dark[i] ? 74 : 255; d8[i * 4 + 3] = 255; }
   const hex = (q) => '#' + q.map((v) => v.toString(16).padStart(2, '0')).join('');
-  const O = { S, adult, pal: rgb.map(hex), rgb, lab, dark, nr, col: R.col, auto: R.auto, cx, cy, rad, st: cntR, pix, tot, byCol, cv, cx2, ID, filled: new Uint8Array(nr), done: rgb.map(() => 0), dirty: 1 };
-  for (let l = 0; l < nr; l++) if (R.auto[l]) coPaint(O, l, rgb[R.col[l]]);
+  const O = { S, adult, pal: rgb.map(hex), rgb, lab, dark, nr, col: R.col, auto: R.auto, cx, cy, rad, st: cntR, pix, eSt: eCnt, ePix, tot, byCol, cv, cx2, ID, filled: new Uint8Array(nr), done: rgb.map(() => 0), dirty: 1 };
+  for (let l = 0; l < nr; l++) if (R.auto[l]) coPaint(O, l, rgb[R.col[l]], adult);
   return O;
 }
 /* conversion d'une photo en coloriage (k-moyennes sur le téléphone) → image à palette (dataURL) */
@@ -87,7 +92,7 @@ async function coConvert(file, adult) {
   const out = c.createImageData(S, S); for (let i = 0; i < N; i++) { const q = C[ix[i]]; out.data[i * 4] = q[0]; out.data[i * 4 + 1] = q[1]; out.data[i * 4 + 2] = q[2]; out.data[i * 4 + 3] = 255; }
   c.putImageData(out, 0, 0); return cv.toDataURL('image/png');
 }
-function coPaint(O, l, rgb) { const d = O.ID.data, dk = O.dark; for (let k = O.st[l]; k < O.st[l + 1]; k++) { const i = O.pix[k], a = dk[i] / 255, b = 1 - a; d[i * 4] = rgb[0] * b + 50 * a; d[i * 4 + 1] = rgb[1] * b + 50 * a; d[i * 4 + 2] = rgb[2] * b + 64 * a; } O.dirty = 1; }
+function coPaint(O, l, rgb, edge) { const d = O.ID.data, dk = O.dark; if (edge && O.ePix) for (let k = O.eSt[l]; k < O.eSt[l + 1]; k++) { const i = O.ePix[k] * 4; d[i] = rgb[0]; d[i + 1] = rgb[1]; d[i + 2] = rgb[2]; } for (let k = O.st[l]; k < O.st[l + 1]; k++) { const i = O.pix[k], a = dk[i] / 255, b = 1 - a; d[i * 4] = rgb[0] * b + 50 * a; d[i * 4 + 1] = rgb[1] * b + 50 * a; d[i * 4 + 2] = rgb[2] * b + 64 * a; } O.dirty = 1; }
 const CO_HI = [205, 214, 236];
 function coHilite(O, sel, on) { for (let l = 0; l < O.nr; l++) if (!O.auto[l] && !O.filled[l] && O.col[l] === sel) coPaint(O, l, on ? CO_HI : [255, 255, 255]); }
 /* ---------- état local (vue, sélection) synchronisé avec l'état partagé ---------- */
@@ -102,7 +107,7 @@ function coSync(st, g) {
     return null; }
   const O = CL.img, fp = st.fp || [];
   if (fp.length < CL.n * 3) { CL.img = null; return null; }
-  for (; CL.n * 3 < fp.length; CL.n++) { const x = fp[CL.n * 3], y = fp[CL.n * 3 + 1], l = O.lab[y * O.S + x]; if (l < 0 || O.filled[l]) continue; O.filled[l] = 1; O.done[O.col[l]]++; coPaint(O, l, O.rgb[O.col[l]]); }
+  for (; CL.n * 3 < fp.length; CL.n++) { const x = fp[CL.n * 3], y = fp[CL.n * 3 + 1], l = O.lab[y * O.S + x]; if (l < 0 || O.filled[l]) continue; O.filled[l] = 1; O.done[O.col[l]]++; coPaint(O, l, O.rgb[O.col[l]], O.adult); }
   if (O.col && O.done[CL.sel] >= O.byCol[CL.sel] && O.byCol[CL.sel]) { const nx = coFirstSel(O); if (nx !== CL.sel && nx >= 0) { CL.sel = nx; coHilite(O, nx, 1); } }
   return O;
 }
@@ -116,14 +121,14 @@ const CO_BTN = { hint: { x: 935, y: 268, e: '🔍' }, zin: { x: 935, y: 358, e: 
 /* ---------- gestes (traités sur l'appareil qui touche) ---------- */
 function coLocal(g, ty, id, x, y) {
   const st = E.st; if (!st || st.phase !== 'play') return false;
-  if (ty === 'd') { CL.P.set(id, { x, y, x0: x, y0: y, t0: performance.now() }); if (CL.P.size === 2) { const [a, b] = [...CL.P.values()]; CL.mode = 'pinch'; CL.pz = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, z: CL.z, ox: CL.ox, oy: CL.oy }; } else if (CL.P.size === 1) CL.mode = 'tap'; return true; }
+  if (ty === 'd') { CL.vy = 0; CL.P.set(id, { x, y, x0: x, y0: y, t0: performance.now() }); if (CL.P.size === 2) { const [a, b] = [...CL.P.values()]; CL.mode = 'pinch'; CL.pz = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, z: CL.z, ox: CL.ox, oy: CL.oy }; } else if (CL.P.size === 1) CL.mode = 'tap'; return true; }
   const q = CL.P.get(id); if (!q) return true;
   if (ty === 'm') {
     const dx = x - q.x, dy = y - q.y; q.x = x; q.y = y;
     if (CL.mode === 'pinch' && CL.P.size >= 2 && CL.img) { const [a, b] = [...CL.P.values()], d = Math.hypot(a.x - b.x, a.y - b.y), cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2, Z = CL.pz, O = CL.img; const nz = clamp(Z.z * d / Z.d, 1, O.adult ? 14 : 5), s0 = (1000 / O.S) * Z.z, s1 = (1000 / O.S) * nz; CL.z = nz; CL.ox = cx - ((Z.cx - Z.ox) / s0) * s1; CL.oy = cy - ((Z.cy - Z.oy) / s0) * s1; coClamp(); }
     else if (CL.mode === 'tap' && Math.hypot(x - q.x0, y - q.y0) > 16 && st.ph === 'paint' && q.y0 > COV.Y0 && q.y0 < COV.Y1) CL.mode = 'pan';
-    else if (CL.mode === 'tap' && Math.hypot(x - q.x0, y - q.y0) > 16 && st.ph === 'pick') CL.mode = 'scroll';
-    if (CL.mode === 'scroll') { CL.sy = clamp((CL.sy || 0) - dy, 0, CL.syMax || 0); return true; }
+    else if (CL.mode === 'tap' && Math.hypot(x - q.x0, y - q.y0) > 16 && st.ph === 'pick') { CL.mode = 'scroll'; CL.vy = 0; CL.st0 = 0; }
+    if (CL.mode === 'scroll') { CL.sy = clamp((CL.sy || 0) - dy, 0, CL.syMax || 0); const now = performance.now(), dt = Math.max(1, now - (CL.st0 || now - 16)); CL.st0 = now; CL.vy = CL.vy * 0.5 + (-dy / dt) * 1000 * 0.5; return true; }
     if (CL.mode === 'pan') { CL.ox += dx; CL.oy += dy; coClamp(); }
     return true;
   }
@@ -152,14 +157,15 @@ function coTap(g, st, x, y) {
   if (l < 0) { let best = -1, bd = 1e9; for (let dy = -6; dy <= 6; dy++) for (let dx = -6; dx <= 6; dx++) { const X = ix + dx, Y = iy + dy; if (X < 0 || Y < 0 || X >= O.S || Y >= O.S) continue; const q = O.lab[Y * O.S + X]; if (q >= 0 && dx * dx + dy * dy < bd && !O.filled[q] && O.col[q] === CL.sel) { bd = dx * dx + dy * dy; best = q; } } l = best; } /* doigt sur un trait : zone voisine */
   if (l < 0 || O.filled[l] || O.auto[l]) return;
   if (O.col[l] !== CL.sel) { CL.wrong = { x: O.cx[l], y: O.cy[l], t: 0.6, c: O.col[l] }; fx('bad'); return; }
-  O.filled[l] = 1; O.done[CL.sel]++; coPaint(O, l, O.rgb[CL.sel]); /* tout de suite à l'écran ; l'hôte confirme */
+  O.filled[l] = 1; O.done[CL.sel]++; coPaint(O, l, O.rgb[CL.sel], O.adult); /* tout de suite à l'écran ; l'hôte confirme */
   coSend('f', O.cx[l], O.cy[l] + 4096 * CL.sel); fx('pop'); CL.flash = 1;
 }
 function coHint() { const O = CL.img; if (!O) return; let best = -1, br = 0; for (let l = 0; l < O.nr; l++) if (!O.auto[l] && !O.filled[l] && O.col[l] === CL.sel && O.rad[l] > br * 0.6 + Math.random() * 3) { best = l; br = O.rad[l]; } if (best < 0) return; const nz = clamp(40 / (O.rad[best] * (1000 / O.S)), CL.z, O.adult ? 14 : 5); CL.z = nz; const s = (1000 / O.S) * nz; CL.ox = 500 - O.cx[best] * s; CL.oy = (COV.Y0 + COV.Y1) / 2 - O.cy[best] * s; coClamp(); CL.ping = { l: best, t: 1.2 }; }
 /* grilles de choix */
-function coThemeXY(i) { return i === 6 ? [500, 1330] : [260 + (i % 2) * 480, 420 + Math.floor(i / 2) * 300]; }
-function coThemeAt(x, y) { for (let i = 0; i < 7; i++) { if (i === 6 && E.mode !== 'local') continue; const [X, Y] = coThemeXY(i); if (Math.abs(x - X) < 220 && Math.abs(y - Y) < 130) return i; } return -1; }
-const CO_PK = { x0: 25, y0: 250, w: 240, cols: 4 };
+function coThemeOk(i) { const t = CO_THEMES[i], G = E.g; if (t.id === 'perso' && E.mode !== 'local') return false; if (t.adult && !(G && G.adult)) return false; return true; }
+function coThemeXY(i) { const ad = E.g && E.g.adult; if (!ad && i === 7) return [500, 1330]; return [260 + (i % 2) * 480, 420 + Math.floor(i / 2) * 300]; }
+function coThemeAt(x, y) { for (let i = 0; i < CO_THEMES.length; i++) { if (!coThemeOk(i)) continue; const [X, Y] = coThemeXY(i); if (Math.abs(x - X) < 220 && Math.abs(y - Y) < 130) return i; } return -1; }
+const CO_PK = { x0: 20, y0: 250, w: 480, cols: 2 };
 function coPickAt(x, y) { if (y < 220) return -1; const c = Math.floor((x - CO_PK.x0) / CO_PK.w), r = Math.floor((y + (CL.sy || 0) - CO_PK.y0) / CO_PK.w); if (c < 0 || c >= CO_PK.cols || r < 0) return -1; return r * CO_PK.cols + c; }
 function coCount(st) { return CO_THEMES[st.th] && CO_THEMES[st.th].id === 'perso' ? coMine().length : 50; }
 function coImKey(st) { if (CO_THEMES[st.th].id !== 'perso') return st.im; const m = coMine()[st.im]; return m ? m.id : 'x'; }
@@ -180,7 +186,7 @@ function coDef(o) {
     update(st, dt, pr, held, taps, sticks, flicks, touch, raw) {
       for (const ev of raw || []) {
         const s = ev.seat >= 0 ? ev.seat : 0;
-        if (ev.ty === 'th' && st.ph === 'theme') { st.th = clamp(Math.round(ev.x), 0, 6); st.ph = 'pick'; CL.sy = 0; }
+        if (ev.ty === 'th' && st.ph === 'theme') { st.th = clamp(Math.round(ev.x), 0, CO_THEMES.length - 1); st.ph = 'pick'; CL.sy = 0; }
         else if (ev.ty === 'tm' && st.ph === 'pick') st.ph = 'theme';
         else if (ev.ty === 'im' && st.th >= 0 && (st.ph === 'pick' || st.ph === 'done')) { const n = coCount(st), k = Math.round(ev.x); if (k >= 0 && k < n) this.start(st, k); else st.ph = 'pick'; }
         else if (ev.ty === 'bk') { st.ph = 'pick'; st.im = -1; st.fp = []; }
@@ -221,17 +227,17 @@ function coDraw(c, st, g) {
   if (sea && sea.garland) seaGarland(c, fitX0(), fitX0() + fitW(), fitY0() + 14, T, sea.garland, 14);
   if (st.ph === 'theme') {
     c.fillStyle = ink; c.font = `900 60px ${FONT}`; c.fillText(g.adult ? 'Choisis un thème' : 'Que veux-tu colorier ?', 500, 190);
-    for (let i = 0; i < 7; i++) { if (i === 6 && E.mode !== 'local') continue; const [X, Y] = coThemeXY(i), t = CO_THEMES[i], D = st.solo && i < 6 ? coThSave(g, i) : null, nd = D ? Object.keys(D.d).length : 0;
+    for (let i = 0; i < CO_THEMES.length; i++) { if (!coThemeOk(i)) continue; const [X, Y] = coThemeXY(i), t = CO_THEMES[i], D = st.solo && t.id !== 'perso' ? coThSave(g, i) : null, nd = D ? Object.keys(D.d).length : 0;
       c.fillStyle = g.adult ? 'rgba(255,255,255,.08)' : '#ffffff'; rr(c, X - 215, Y - 125, 430, 250, 40); c.fill(); c.strokeStyle = g.adult ? 'rgba(255,255,255,.3)' : '#ffb3d6'; c.lineWidth = 5; c.stroke();
       emoji(c, t.e, X, Y - 30, 100, Math.sin(T * 1.5 + i) * 0.08); c.fillStyle = ink; c.font = `900 44px ${FONT}`; c.fillText(t.n, X, Y + 60); if (D) { c.font = `700 26px ${FONT}`; c.globalAlpha = 0.7; c.fillText(nd + ' / 50', X, Y + 100); c.globalAlpha = 1; } }
     return;
   }
   if (st.ph === 'pick') {
     const t = CO_THEMES[st.th], D = st.solo ? coThSave(g, st.th) : { d: {}, p: {} }, perso = t.id === 'perso', mine = perso ? coMine() : null, n = perso ? mine.length + 1 : 50, rows = Math.ceil(n / CO_PK.cols);
-    CL.syMax = Math.max(0, CO_PK.y0 + rows * CO_PK.w - 1580); CL.sy = clamp(CL.sy || 0, 0, CL.syMax);
+    CL.syMax = Math.max(0, CO_PK.y0 + rows * CO_PK.w - 1580); if (CL.mode !== 'scroll' && Math.abs(CL.vy || 0) > 5) { CL.sy = (CL.sy || 0) + CL.vy / 60; CL.vy *= 0.94; if (CL.sy < 0 || CL.sy > CL.syMax) CL.vy = 0; } CL.sy = clamp(CL.sy || 0, 0, CL.syMax);
     c.save(); c.beginPath(); c.rect(fitX0(), 215, fitW(), fitH(1600)); c.clip(); CL.th = CL.th || {};
     for (let i = 0; i < n; i++) { const col = i % CO_PK.cols, row = Math.floor(i / CO_PK.cols), X = CO_PK.x0 + col * CO_PK.w + CO_PK.w / 2, Y = CO_PK.y0 + row * CO_PK.w + CO_PK.w / 2 - CL.sy, sz = CO_PK.w - 22;
-      if (Y < 100 || Y > 1750) continue;
+      if (Y < -300 || Y > 1950) continue;
       c.fillStyle = g.adult ? 'rgba(255,255,255,.1)' : '#ffffff'; rr(c, X - sz / 2 - 4, Y - sz / 2 - 4, sz + 8, sz + 8, 22); c.fill();
       if (perso && i === 0) { emoji(c, CL.busy ? '⏳' : '➕', X, Y - 20, 80, 0); c.fillStyle = ink; c.font = `800 26px ${FONT}`; c.fillText(CL.busy ? 'Conversion…' : 'Importer', X, Y + 60); continue; }
       const k = perso ? i - 1 : i, key = perso ? mine[k].id : k, url = perso ? mine[k].u : coUrl(g.id, st.th, k), dn = D.d[key], pr = D.p[key];
@@ -239,7 +245,7 @@ function coDraw(c, st, g) {
       if (im.complete && im.naturalWidth) { c.save(); rr(c, X - sz / 2, Y - sz / 2, sz, sz, 18); c.clip(); if (!dn) c.filter = 'grayscale(1) contrast(.55) brightness(1.35)'; c.drawImage(im, X - sz / 2, Y - sz / 2, sz, sz); c.filter = 'none'; c.restore(); }
       else { c.fillStyle = 'rgba(128,128,128,.2)'; rr(c, X - sz / 2, Y - sz / 2, sz, sz, 18); c.fill(); }
       c.strokeStyle = dn ? '#3ddc84' : pr ? '#ffb43a' : g.adult ? 'rgba(255,255,255,.25)' : '#ffc6e0'; c.lineWidth = 5; rr(c, X - sz / 2 - 4, Y - sz / 2 - 4, sz + 8, sz + 8, 22); c.stroke();
-      if (dn || pr) emoji(c, dn ? '✅' : '✏️', X + sz / 2 - 24, Y - sz / 2 + 24, 36, 0); }
+      if (dn || pr) emoji(c, dn ? '✅' : '✏️', X + sz / 2 - 34, Y - sz / 2 + 34, 54, 0); }
     c.restore();
     c.fillStyle = g.adult ? '#2b2440' : '#fff1f8'; c.fillRect(fitX0(), fitY0(), fitW(), 215 - fitY0()); c.fillStyle = ink; c.font = `900 54px ${FONT}`; c.fillText(t.e + ' ' + t.n, 500, 130); emoji(c, '🔙', 900, 128, 60, 0);
     if (CL.syMax > 0) { const h = 1300 * 1300 / (1300 + CL.syMax); c.fillStyle = 'rgba(128,128,128,.5)'; rr(c, 985, 230 + (1300 - h) * (CL.sy / CL.syMax), 8, h, 4); c.fill(); }
