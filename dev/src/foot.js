@@ -294,18 +294,26 @@ function ftDraw(c, st, g) {
   if (st.stad === 'sunset') { const sg0 = c.createLinearGradient(0, 0, 0, BH); sg0.addColorStop(0, '#ff9a5a'); sg0.addColorStop(1, '#5a2a4a'); c.fillStyle = sg0; } else c.fillStyle = SC[2]; c.fillRect(-20, -20, BW + 40, BH + 40);
   const sc0 = Math.min(BW / FW, BH / FH); c.save(); c.translate((BW - FW * sc0) / 2, (BH - FH * sc0) / 2); c.scale(sc0, sc0); /* invité avec un autre écran : on ajuste */
   if (FTC.shk) c.translate(Math.sin(T * 70) * FTC.shk * 18, Math.cos(T * 63) * FTC.shk * 12);
-  if (st.cel > 0 && FTC.cz) { const k = Math.min(1, (2.6 - st.cel) * 2) * Math.min(1, st.cel * 2), z = 1 + 0.35 * k, cx = lerp(FW / 2, FTC.cz.x, k * 0.8), cy = lerp(FH / 2, FTC.cz.y, k * 0.8); c.translate(FW / 2, FH / 2); c.scale(z, z); c.translate(-cx, -cy); } /* zoom sur le but */
   if (st.pen) { ftPenDraw(c, st, T, FW, FH, sea); c.restore(); ftPads_draw(c, st, BW, BH); return; }
-  if (!FTC.crowd) { FTC.crowd = []; for (let i = 0; i < 520; i++) FTC.crowd.push([Math.random(), Math.random(), ['#ff4d4d', '#2f7bff', '#ffd84a', '#ffffff', '#3ddc84', '#ff8fc7'][i % 6], Math.random() * 6]); }
-  const jump = FTC.goal > 0 ? 1 : 0.2;
-  for (const [u, v, col, ph] of FTC.crowd) { const top = v < 0.5, x = X0 + u * VW, y = top ? 8 + (v * 2) * (FT.Y0 - 34) : FT.Y1 + 20 + (v - 0.5) * 2 * Math.max(0, FH - FT.Y1 - 22); c.fillStyle = col; c.beginPath(); c.arc(x, y - Math.abs(Math.sin(T * 6 + ph)) * 6 * jump, 6, 0, TAU); c.fill(); }
+  /* caméra : suit le ballon (zoom), pour qu'il reste au centre loin des doigts */
+  const nh = (E.mode === 'local' ? ftLocalHumans(st) : [E.mySeat]).length, Zc = st.P ? (nh <= 1 ? 1.5 : nh === 2 ? 1.3 : 1.15) : 1;
+  { const B0 = st.B || { x: FW / 2, y: FH / 2, vx: 0, vy: 0, z: 0 }; let tx = B0.x + (B0.vx || 0) * 0.12, ty = B0.y - (B0.z || 0) * 60 + (B0.vy || 0) * 0.12;
+    if (!st.P) { tx = FW / 2; ty = FH / 2; }
+    let zx = Zc; if (st.cel > 0 && FTC.cz) { const k = Math.min(1, (2.6 - st.cel) * 2) * Math.min(1, st.cel * 2); zx = Zc * (1 + 0.3 * k); tx = lerp(tx, FTC.cz.x, k * 0.8); ty = lerp(ty, FTC.cz.y, k * 0.8); }
+    const cm = FTC.cam || (FTC.cam = { x: tx, y: ty, z: zx }), now = performance.now(), dtc = Math.min(0.1, (now - (cm.t || now)) / 1000); cm.t = now;
+    const kk = 1 - Math.exp(-dtc * 4.5); cm.x += (tx - cm.x) * kk; cm.y += (ty - cm.y) * kk; cm.z += (zx - cm.z) * (1 - Math.exp(-dtc * 3));
+    cm.x = clamp(cm.x, FT.X0 - 40, FT.X1 + 40); cm.y = clamp(cm.y, FT.Y0 - 30, FT.Y1 + 30);
+    c.save(); c.translate(FW / 2, FH / 2); c.scale(cm.z, cm.z); c.translate(-cm.x, -cm.y); }
+  ftStadium(c, st, FW, FH, T, SC, snowP);
   /* projecteurs */
-  for (const [x, y] of [[0, 0], [FW, 0], [0, FH], [FW, FH]]) { const lg = c.createRadialGradient(x, y, 10, x, y, st.stad === 'nuit' ? 620 : 420); lg.addColorStop(0, st.stad === 'nuit' ? 'rgba(255,250,220,.55)' : 'rgba(255,250,220,.35)'); lg.addColorStop(1, 'rgba(255,250,220,0)'); c.fillStyle = lg; c.fillRect(x - 420, y - 420, 840, 840); }
+  for (const [x, y] of [[FT.X0 - 330, FT.Y0 - 330], [FT.X1 + 330, FT.Y0 - 330], [FT.X0 - 330, FT.Y1 + 330], [FT.X1 + 330, FT.Y1 + 330]]) { const lg = c.createRadialGradient(x, y, 10, x, y, st.stad === 'nuit' ? 620 : 420); lg.addColorStop(0, st.stad === 'nuit' ? 'rgba(255,250,220,.55)' : 'rgba(255,250,220,.35)'); lg.addColorStop(1, 'rgba(255,250,220,0)'); c.fillStyle = lg; c.fillRect(x - 420, y - 420, 840, 840); }
   /* panneaux publicitaires */
-  { const ads = ['LA RÉCRÉ', '⚽ FOOT', 'GERMYZZR', 'BUT !', 'OLÉ'], cols = ['#ff4d4d', '#2f7bff', '#ffd84a', '#3ddc84', '#a66cff']; const n = 8, w = (FW - 40) / n; c.font = `900 20px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; for (let k = 0; k < n; k++) for (const y of [FT.Y0 - 46, FT.Y1 + 8]) { c.fillStyle = cols[(k + (y > 400 ? 2 : 0)) % 5]; c.fillRect(20 + k * w + 3, y, w - 6, 22); c.fillStyle = '#fff'; c.fillText(ads[(k + Math.floor(T / 4)) % 5], 20 + k * w + w / 2, y + 11); } }
+  { const ads = ['LA RÉCRÉ', '⚽ FOOT', 'GERMYZZR', 'BUT !', 'OLÉ'], cols = ['#ff4d4d', '#2f7bff', '#ffd84a', '#3ddc84', '#a66cff'], M = 78, x0 = FT.X0 - M - 40, x1 = FT.X1 + M + 40, y0 = FT.Y0 - M, y1 = FT.Y1 + M; c.font = `900 20px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    const n = Math.round((x1 - x0) / 190), w = (x1 - x0) / n; for (let k = 0; k < n; k++) for (const y of [y0 - 24, y1 + 2]) { c.fillStyle = cols[(k + (y > FT.CY ? 2 : 0)) % 5]; c.fillRect(x0 + k * w + 3, y, w - 6, 22); c.fillStyle = '#fff'; c.fillText(ads[(k + Math.floor(T / 4)) % 5], x0 + k * w + w / 2, y + 11); }
+    const m2 = Math.round((y1 - y0) / 190), h2 = (y1 - y0) / m2; for (let k = 0; k < m2; k++) for (const x of [x0 - 24, x1 + 2]) { const yy = y0 + k * h2; if (Math.abs(yy + h2 / 2 - FT.CY) < FT.GH / 2 + 40) continue; c.fillStyle = cols[(k + 1) % 5]; c.fillRect(x, yy + 3, 22, h2 - 6); c.save(); c.translate(x + 11, yy + h2 / 2); c.rotate(x < FT.CX ? -Math.PI / 2 : Math.PI / 2); c.fillStyle = '#fff'; c.fillText(ads[(k + 2 + Math.floor(T / 4)) % 5], 0, 0); c.restore(); } }
   /* pelouse */
   const PW = FT.X1 - FT.X0, PH = FT.Y1 - FT.Y0, gm = 40;
-  c.fillStyle = snowP ? '#e8f1f6' : SC[0]; rr(c, FT.X0 - gm, FT.Y0 - 18, PW + gm * 2, PH + 36, 18); c.fill();
+  c.fillStyle = snowP ? '#e8f1f6' : SC[0]; rr(c, FT.X0 - 118, FT.Y0 - 78, PW + 236, PH + 156, 10); c.fill(); c.fillStyle = 'rgba(0,0,0,.08)'; rr(c, FT.X0 - 118, FT.Y0 - 78, PW + 236, PH + 156, 10); c.fill();
   for (let k = 0; k < 14; k++) { c.fillStyle = snowP ? (k % 2 ? 'rgba(200,220,235,.5)' : 'rgba(255,255,255,.4)') : k % 2 ? SC[1] : SC[0]; c.fillRect(FT.X0 + (k * PW) / 14, FT.Y0, PW / 14 + 1, PH); } c.fillStyle = 'rgba(255,255,255,.04)'; for (let k = 0; k < 6; k++) if (k % 2) c.fillRect(FT.X0, FT.Y0 + (k * PH) / 6, PW, PH / 6);
   { const vg = c.createRadialGradient(FT.CX, FT.CY, PH * 0.3, FT.CX, FT.CY, PW * 0.65); vg.addColorStop(0, 'rgba(255,255,230,.06)'); vg.addColorStop(1, 'rgba(0,0,0,.22)'); c.fillStyle = vg; c.fillRect(FT.X0, FT.Y0, PW, PH); }
   c.strokeStyle = snowP ? '#7fa8c8' : 'rgba(255,255,255,.9)'; c.lineWidth = 5; c.strokeRect(FT.X0, FT.Y0, PW, PH); c.beginPath(); c.moveTo(FT.CX, FT.Y0); c.lineTo(FT.CX, FT.Y1); c.stroke();
@@ -345,8 +353,12 @@ function ftDraw(c, st, g) {
   if (sea && sea.k === 'halloween') emoji(c, '🎃', B.x, B.y - bz, 28, B.spin);
   else { c.save(); c.translate(B.x, B.y - bz); c.rotate(B.spin); const zs = 1 + bz * 0.006; c.scale(zs, zs); ftBall(c, st.ball || 'classic', T); c.restore(); }
   if (FTC.conf && st.cel > 0) for (const q of FTC.conf) { q.vy += 900 / 60; q.x += q.vx / 60; q.y += q.vy / 60; q.vx *= 0.99; q.r += 0.2; c.save(); c.translate(q.x, q.y); c.rotate(q.r); c.fillStyle = q.c; c.fillRect(-5, -3, 10, 6); c.restore(); }
+  c.restore(); /* fin caméra */
+  { const cm = FTC.cam, hs2 = E.mode === 'local' ? ftLocalHumans(st) : [E.mySeat]; if (cm) for (const sx of hs2) { const i = st.P.findIndex((p, j) => st.ctl[j] === sx); if (i < 0) continue; const p = st.P[i], X = FW / 2 + (p.x - cm.x) * cm.z, Y = FH / 2 + (p.y - cm.y) * cm.z;
+      if (X > 30 && X < FW - 30 && Y > 120 && Y < FH - 30) continue; const ex = clamp(X, 46, FW - 46), ey = clamp(Y, 140, FH - 46), a = Math.atan2(Y - ey, X - ex);
+      c.fillStyle = SEATS[sx].c; c.beginPath(); c.arc(ex, ey, 26, 0, TAU); c.fill(); c.beginPath(); c.moveTo(ex + Math.cos(a) * 40, ey + Math.sin(a) * 40); c.lineTo(ex + Math.cos(a + 0.6) * 24, ey + Math.sin(a + 0.6) * 24); c.lineTo(ex + Math.cos(a - 0.6) * 24, ey + Math.sin(a - 0.6) * 24); c.fill(); emoji(c, st.players[sx].emo, ex, ey, 26, 0); } }
   /* tableau d'affichage */
-  const CX = FT.CX; c.fillStyle = 'rgba(10,15,30,.85)'; rr(c, CX - 240, 10, 480, 86, 22); c.fill();
+  const CX = FW / 2; c.fillStyle = 'rgba(10,15,30,.85)'; rr(c, CX - 240, 10, 480, 86, 22); c.fill();
   c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `900 50px ${FONT}`; c.fillStyle = ftKit(st, 0).c; c.fillText(st.sc[0], CX - 150, 54); c.fillStyle = ftKit(st, 1).c; c.fillText(st.sc[1], CX + 150, 54);
   const tm = Math.max(0, Math.ceil(st.clk)); c.fillStyle = st.gold ? '#ffd84a' : '#fff'; c.font = `900 36px ${FONT}`; c.fillText(st.gold ? 'BUT EN OR' : Math.floor(tm / 60) + ':' + String(tm % 60).padStart(2, '0'), CX, 44); c.font = `700 20px ${FONT}`; c.fillStyle = '#bbb'; c.fillText(st.solo ? FT_CUPS[Math.min(ftCareer().cup, 5)].n + ' · ' + (ftKit(st, 1).n || '') : 'Bleus  ·  Rouges', CX, 78);
   for (const t of [0, 1]) { const m = (st.sm || [0, 0])[t] / 100, x0 = t ? CX + 250 : CX - 250 - 200, full = m >= 1; c.fillStyle = 'rgba(10,15,30,.85)'; rr(c, x0 - 6, 30, 212, 34, 17); c.fill(); c.fillStyle = 'rgba(255,255,255,.15)'; rr(c, x0, 38, 200, 18, 9); c.fill(); const gr = c.createLinearGradient(x0, 0, x0 + 200, 0); gr.addColorStop(0, ftKit(st, t).c); gr.addColorStop(1, full ? (Math.floor(T * 8) % 2 ? '#ffd84a' : '#ffffff') : '#a66cff'); c.fillStyle = gr; rr(c, t ? x0 : x0 + 200 * (1 - m), 38, 200 * m, 18, 9); c.fill(); c.font = `900 16px ${FONT}`; c.fillStyle = '#fff'; c.fillText(full ? '⚡ SUPER PRÊT !' : '⚡ SUPER', x0 + 100, 48); } /* jauges de super-tir */
@@ -358,6 +370,45 @@ function ftDraw(c, st, g) {
   if (FTC.goal > 0) { const k = Math.min(1, (2.2 - FTC.goal) * 4), wob = 1 + Math.sin(T * 12) * 0.04; c.save(); c.translate(BW / 2, BH / 2 - 40); c.scale(k * wob, k * wob); c.font = `900 150px ${FONT}`; c.lineWidth = 16; c.strokeStyle = '#1a1a24'; const t1 = FTC.gown ? 'CSC !' : FTC.gsup ? 'SUPER BUT !' : 'BUT !'; c.strokeText(t1, 0, 0); c.fillStyle = ftKit(st, FTC.gt).c; c.fillText(t1, 0, 0); if (FTC.gw >= 0 && st.players[FTC.gw]) { c.font = `900 44px ${FONT}`; c.lineWidth = 8; const t2 = st.players[FTC.gw].emo + ' ' + st.players[FTC.gw].name; c.strokeText(t2, 0, 100); c.fillStyle = '#fff'; c.fillText(t2, 0, 100); } c.restore(); }
   if (FTC.sup > 0) { c.save(); c.globalAlpha = Math.min(1, FTC.sup); const g2 = c.createLinearGradient(0, 0, BW, 0); g2.addColorStop(0, 'rgba(166,108,255,0)'); g2.addColorStop(0.5, 'rgba(166,108,255,.55)'); g2.addColorStop(1, 'rgba(166,108,255,0)'); c.fillStyle = g2; c.fillRect(0, BH / 2 - 70, BW, 140); c.font = `900 90px ${FONT}`; c.textAlign = 'center'; c.lineWidth = 12; c.strokeStyle = '#1a1a24'; c.strokeText('⚡ SUPER TIR ⚡', BW / 2 + (1.4 - FTC.sup) * 60, BH / 2); c.fillStyle = '#ffd84a'; c.fillText('⚡ SUPER TIR ⚡', BW / 2 + (1.4 - FTC.sup) * 60, BH / 2); c.restore(); }
   if (FTC.smf && FTC.smf[1] > 0) { FTC.smf[1] -= 1 / 60; c.font = `900 40px ${FONT}`; c.textAlign = 'center'; c.lineWidth = 8; c.strokeStyle = '#1a1a24'; c.strokeText('⚡ Super-tir prêt : ' + ftKit(st, FTC.smf[0]).n + ' !', BW / 2, 150); c.fillStyle = ftKit(st, FTC.smf[0]).c; c.fillText('⚡ Super-tir prêt : ' + ftKit(st, FTC.smf[0]).n + ' !', BW / 2, 150); }
+}
+/* tribunes tout autour du terrain (pré-dessinées une fois), le public saute sur les buts */
+function ftStadium(c, st, FW, FH, T, SC, snowP) {
+  const M = 900, key = [FW, FH, st.stad, snowP ? 1 : 0, st.kits ? st.kits.join() : ''].join(), sc = 0.5;
+  if (!FTC.std || FTC.std.key !== key) {
+    const W = FW + M * 2, H = FH + M * 2, cv = document.createElement('canvas'); cv.width = Math.ceil(W * sc); cv.height = Math.ceil(H * sc); const g = cv.getContext('2d'); g.scale(sc, sc); g.translate(M, M);
+    const night = st.stad === 'nuit', base = night ? '#141a2c' : st.stad === 'sunset' ? '#3a2438' : '#2a3140';
+    g.fillStyle = base; g.fillRect(-M, -M, W, H);
+    const px0 = FT.X0 - 130, py0 = FT.Y0 - 92, px1 = FT.X1 + 130, py1 = FT.Y1 + 92; /* bord intérieur des tribunes */
+    const k0 = ftKit(st, 0), k1 = ftKit(st, 1), crowdC = ['#ff4d4d', '#2f7bff', '#ffd84a', '#ffffff', '#3ddc84', '#ff8fc7', '#ff9a3a', '#a66cff', '#f4d0b0', '#6a4a3a'];
+    const band = (d0, d1, fill) => { g.fillStyle = fill; g.beginPath(); g.rect(px0 - d1, py0 - d1, px1 - px0 + d1 * 2, py1 - py0 + d1 * 2); g.rect(px0 - d0, py0 - d0, px1 - px0 + d0 * 2, py1 - py0 + d0 * 2); g.fill('evenodd'); };
+    band(0, 26, night ? '#3a4256' : '#8a8f98'); /* allée */
+    let rnd2 = 12345; const R = () => ((rnd2 = (rnd2 * 16807) % 2147483647) / 2147483647);
+    const tiers = [[26, 330], [380, 640]];
+    for (const [a, b] of tiers) {
+      for (let d = a, row = 0; d < b; d += 30, row++) {
+        band(d, d + 30, row % 2 ? (night ? '#2a3044' : '#5a6070') : (night ? '#323a50' : '#6a7080'));
+        /* sièges + spectateurs sur les 4 côtés */
+        const L = [[px0 - d - 15, py0 - d - 15, px1 + d + 15, py0 - d - 15], [px0 - d - 15, py1 + d + 15, px1 + d + 15, py1 + d + 15], [px0 - d - 15, py0 - d - 15, px0 - d - 15, py1 + d + 15], [px1 + d + 15, py0 - d - 15, px1 + d + 15, py1 + d + 15]];
+        for (const [x0, y0, x1, y1] of L) { const len = Math.hypot(x1 - x0, y1 - y0), n = Math.floor(len / 22);
+          for (let k = 0; k < n; k++) { const t = (k + 0.5) / n, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t; if (k % 14 === 0) continue; /* escaliers */
+            const home = x < FT.CX; g.fillStyle = home ? k0.d : k1.d; g.fillRect(x - 9, y - 9, 18, 18);
+            if (R() < 0.82) { const col = R() < 0.45 ? (home ? k0.c : k1.c) : crowdC[Math.floor(R() * crowdC.length)]; g.fillStyle = col; g.beginPath(); g.arc(x, y + 2, 8, 0, TAU); g.fill(); g.fillStyle = ['#f4d0b0', '#c88a5a', '#8a5a3a', '#f0c090'][Math.floor(R() * 4)]; g.beginPath(); g.arc(x, y - 4, 5, 0, TAU); g.fill(); if (R() < 0.08) { g.fillStyle = home ? k0.c : k1.c; g.fillRect(x - 3, y - 26, 4, 22); g.fillRect(x + 1, y - 26, 16, 10); } } } }
+      }
+      /* escaliers clairs */
+      g.fillStyle = night ? 'rgba(255,255,255,.08)' : 'rgba(255,255,255,.18)';
+      for (let k = 0; k * 308 < px1 - px0 + 2 * b; k++) { const x = px0 - b + k * 308 + 3; g.fillRect(x, py0 - b, 16, b - a); g.fillRect(x, py1 + a, 16, b - a); }
+    }
+    band(330, 380, night ? '#1a1f2e' : '#3a3f4c'); /* coursive + loges vitrées */
+    g.fillStyle = night ? '#ffe9a8' : '#9fd0ef'; for (const [y0, y1] of [[py0 - 372, py0 - 340], [py1 + 340, py1 + 372]]) for (let x = px0 - 360; x < px1 + 360; x += 60) g.fillRect(x, y0 + 6, 46, 20);
+    band(640, 720, night ? '#0e121e' : '#1e2230'); /* toit */
+    g.strokeStyle = snowP ? '#e8f1f6' : night ? '#2a3044' : '#4a5060'; g.lineWidth = 6; for (let x = px0 - 720; x < px1 + 720; x += 80) { g.beginPath(); g.moveTo(x, py0 - 720); g.lineTo(x + 40, py0 - 640); g.lineTo(x + 80, py0 - 720); g.moveTo(x, py1 + 720); g.lineTo(x + 40, py1 + 640); g.lineTo(x + 80, py1 + 720); g.stroke(); }
+    if (snowP) { g.fillStyle = 'rgba(255,255,255,.75)'; band(690, 720, 'rgba(255,255,255,.7)'); }
+    /* pylônes d'éclairage aux coins */
+    for (const [x, y] of [[px0 - 330, py0 - 330], [px1 + 330, py0 - 330], [px0 - 330, py1 + 330], [px1 + 330, py1 + 330]]) { g.fillStyle = '#1a1a24'; g.fillRect(x - 60, y - 40, 120, 80); g.fillStyle = '#fffbe0'; for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) g.fillRect(x - 52 + i * 28, y - 32 + j * 34, 22, 28); }
+    FTC.std = { key, cv, M, sc };
+  }
+  const D = FTC.std, jump = FTC.goal > 0 ? Math.abs(Math.sin(T * 14)) * 5 : 0;
+  c.drawImage(D.cv, -D.M, -D.M - jump, D.cv.width / D.sc, D.cv.height / D.sc);
 }
 function ftPads_draw(c, st, BW, BH) {
   const B = st.B, T = performance.now() / 1000;
