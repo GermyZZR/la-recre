@@ -36,6 +36,18 @@ const FT_SHOP = {
 };
 const FT_DAILY = [['volley', 'Marque sur une reprise de volée'], ['lob', 'Marque sur un lob'], ['super', 'Marque un super-but'], ['clean', 'Gagne sans encaisser de but'], ['tackle5', 'Réussis 5 tacles dans un match'], ['three', 'Marque 3 buts dans un match'], ['pass8', 'Réussis 8 passes dans un match']];
 function ftCareer() { const D = (DB.footC = DB.footC || { cup: 0, m: 0, coins: 0, own: { kit: [0], ball: [0], stad: [0] }, eq: { kit: 0, ball: 0, stad: 0 }, tro: [] }); if (!D.sea) D.sea = 1; if (D.cup >= FT_CUPS.length) { D.wc = (D.wc || 0) + 1; D.sea++; D.cup = 0; D.m = 0; D.tro = []; D.newSea = 1; saveDB(); } /* tout gagné : nouvelle saison, adversaires plus forts */ const day = new Date().toISOString().slice(0, 10); if (!D.daily || D.daily.d !== day) { let h = 0; for (const ch of day) h = (h * 31 + ch.charCodeAt(0)) % 997; D.daily = { d: day, ch: h % FT_DAILY.length, done: 0 }; } return D; }
+function ftLab(h) { const v = [1, 3, 5].map((i) => { const x = parseInt(h.slice(i, i + 2), 16) / 255; return x > 0.04045 ? ((x + 0.055) / 1.055) ** 2.4 : x / 12.92; });
+  const X = (v[0] * 0.4124 + v[1] * 0.3576 + v[2] * 0.1805) / 0.9505, Y = v[0] * 0.2126 + v[1] * 0.7152 + v[2] * 0.0722, Z = (v[0] * 0.0193 + v[1] * 0.1192 + v[2] * 0.9505) / 1.089, f = (t) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  return [116 * f(Y) - 16, 500 * (f(X) - f(Y)), 200 * (f(Y) - f(Z))]; }
+function ftDE(a, b) { const A = ftLab(a), B = ftLab(b); return Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2]); }
+/* maillots toujours bien distincts : l'adversaire passe en tenue extérieure si besoin, gardiens d'une 3e couleur */
+const FT_AWAY = [['#ffffff', '#3a3f4c'], ['#1a1a24', '#ffd84a'], ['#ffd84a', '#7a5a10'], ['#e8323c', '#ffffff'], ['#2ec4b6', '#0f4f4a'], ['#ff9a3d', '#5a2a08'], ['#a66cff', '#2a1060'], ['#2f7bff', '#ffffff']];
+function ftFixKits(st) {
+  const k0 = ftKit(st, 0), k1 = ftKit(st, 1), score = (c) => Math.min(ftDE(c, k0.c), ftDE(c, k0.d) * 1.3);
+  if (score(k1.c) < 45) { let best = null, bs = -1; for (const [c, d] of [[k1.d, k1.c], ...FT_AWAY]) { const sc = score(c) + (c === k1.d ? 12 : 0); if (sc > bs) { bs = sc; best = [c, d]; } } st.kits = [k0, { c: best[0], d: best[1], n: k1.n }]; }
+  const K = [ftKit(st, 0), ftKit(st, 1)], gkC = ['#ffd84a', '#3ddc84', '#ff8fc7', '#1a1a24', '#46b4e6', '#ff9a3d', '#ffffff', '#a66cff'];
+  st.gkc = []; for (const t of [0, 1]) { let best = gkC[0], bs = -1; for (const c of gkC) { const sc = Math.min(ftDE(c, K[0].c), ftDE(c, K[1].c), ftDE(c, '#3f8a3a') * 0.8, st.gkc[0] ? ftDE(c, st.gkc[0]) : 99); if (sc > bs) { bs = sc; best = c; } } st.gkc.push(best); }
+}
 function ftKit(st, t) { return (st.kits && st.kits[t]) || FT_KIT[t]; }
 function ftLocalHumans(st) { return st.players.filter((p) => !p.bot).map((p) => p.seat); }
 defGame({
@@ -47,7 +59,7 @@ defGame({
     st.stats = { g: 0, pass: 0, tk: 0, sv: 0, vol: 0, lob: 0, sup: 0 }; st.kits = null; st.ball = 'classic'; st.stad = ['jour', 'nuit', 'sunset'][Math.floor(Math.random() * 3)];
     if (st.solo) { const D = ftCareer(), cup = FT_CUPS[Math.min(D.cup, FT_CUPS.length - 1)], oi = cup.o[Math.min(D.m, cup.o.length - 1)], O = FT_TEAMS[oi], K = FT_SHOP.kit[D.eq.kit] || FT_SHOP.kit[0];
       st.opp = oi; st.lv = Math.min(13, O[4] + (D.sea - 1) * 1.5); st.sty = O[3]; st.kits = [{ c: K[1], d: K[2], n: 'Ton équipe' }, { c: O[1], d: O[2], n: O[0] }]; st.ball = FT_SHOP.ball[D.eq.ball][1]; st.stad = FT_SHOP.stad[D.eq.stad][1];
-      if (st.kits[0].c === st.kits[1].c) st.kits[1] = { c: O[2], d: O[1], n: O[0] }; if (!st.menuDone) st.ph = 'menu'; st.menuDone = 0; } else st.lv = 15;
+      if (!st.menuDone) st.ph = 'menu'; st.menuDone = 0; } else st.lv = 15; ftFixKits(st);
     st.fw = Math.round(E.BW || 1600); st.fh = Math.round(E.BH || 900); ftGeom(st);
     st.sc = [0, 0]; st.clk = st.solo ? 100 : 120; st.gold = 0; st.inp = {}; st.ctl = {}; st.sm = [0, 0]; st.pen = null; st.cel = 0; st.slow = 0; st.penW = undefined; st.penS = '';
     st.P = [];
@@ -345,7 +357,7 @@ function ftDraw(c, st, g) {
     c.fillStyle = 'rgba(0,0,0,.28)'; c.beginPath(); c.ellipse(p.x + 4, p.y + 14, FT.PR, 8, 0, 0, TAU); c.fill();
     if (hs !== undefined) { c.strokeStyle = SEATS[hs].c; c.lineWidth = 5; c.beginPath(); c.arc(p.x, p.y + 6, FT.PR + 10, 0, TAU); c.stroke(); c.fillStyle = SEATS[hs].c; c.beginPath(); const a = Math.atan2(p.fy, p.fx); c.moveTo(p.x + Math.cos(a) * (FT.PR + 22), p.y + 6 + Math.sin(a) * (FT.PR + 22)); c.lineTo(p.x + Math.cos(a + 0.35) * (FT.PR + 11), p.y + 6 + Math.sin(a + 0.35) * (FT.PR + 11)); c.lineTo(p.x + Math.cos(a - 0.35) * (FT.PR + 11), p.y + 6 + Math.sin(a - 0.35) * (FT.PR + 11)); c.fill(); }
     c.save(); c.translate(p.x, p.y); if (p.slide > 0) { c.rotate(Math.atan2(p.fy, p.fx) * 0.3); c.fillStyle = 'rgba(230,240,220,.5)'; for (let d = 1; d < 5; d++) { c.beginPath(); c.arc(-p.fx * d * 12, -p.fy * d * 12 + 10, 9 - d, 0, TAU); c.fill(); } } if (p.down > 0) { c.rotate(1.35 * (p.t ? -1 : 1)); c.scale(1, 0.8); } else if (p.stun > 0) c.rotate(Math.sin(T * 30) * 0.2);
-    const gk = p.r === 0, shirt = gk ? (p.t ? '#3ddc84' : '#ffd84a') : k.c, dark = gk ? '#1a1a24' : k.d;
+    const gk = p.r === 0, shirt = gk ? ((st.gkc && st.gkc[p.t]) || (p.t ? '#3ddc84' : '#ffd84a')) : k.c, dark = gk ? (ftDE(shirt, '#1a1a24') < 30 ? '#ffd84a' : '#1a1a24') : k.d;
     c.fillStyle = '#ffd8b0'; c.fillRect(-9 + run * 4, 10, 6, 11); c.fillRect(3 - run * 4, 10, 6, 11); c.fillStyle = '#f4f4f4'; c.fillRect(-9 + run * 4, 16, 6, 5); c.fillRect(3 - run * 4, 16, 6, 5); c.fillStyle = '#1a1a24'; c.fillRect(-10 + run * 4, 20, 8, 5); c.fillRect(2 - run * 4, 20, 8, 5); /* jambes, chaussettes, crampons */
     c.fillStyle = dark; rr(c, -12, 2, 24, 10, 4); c.fill(); /* short */
     c.strokeStyle = '#ffd8b0'; c.lineWidth = 5; c.lineCap = 'round'; c.beginPath(); c.moveTo(-15, -4); c.lineTo(-19 - run * 3, 6); c.moveTo(15, -4); c.lineTo(19 + run * 3, 6); c.stroke(); /* bras qui balancent */
@@ -503,7 +515,7 @@ function ftMenuDraw(c, st) {
     const O = FT_TEAMS[st.opp], K = FT_SHOP.kit[D.eq.kit], y0 = H / 2 + 60, sty = FT_STY[O[3]];
     ftMiniKit(c, W / 2 - 330, y0, 1.6, { c: K[1], d: K[2] }); c.fillStyle = '#fff'; c.font = `900 34px ${FONT}`; c.fillText('Ton équipe', W / 2 - 330, y0 + 100);
     c.font = `900 80px ${FONT}`; c.fillStyle = '#ffd84a'; c.fillText('VS', W / 2, y0);
-    ftMiniKit(c, W / 2 + 330, y0, 1.6, { c: O[1], d: O[2] }); c.fillStyle = '#fff'; c.font = `900 34px ${FONT}`; c.fillText(O[0], W / 2 + 330, y0 + 100); c.font = `700 26px ${FONT}`; c.fillStyle = '#c8d4ea'; c.fillText(sty[1] + ' ' + sty[0] + ' · ' + (() => { const n = Math.min(5, Math.ceil((st.lv || O[4]) / 2)); return '★'.repeat(n) + '☆'.repeat(5 - n) + ((st.lv || 0) > 10 ? ' +' : ''); })(), W / 2 + 330, y0 + 140);
+    ftMiniKit(c, W / 2 + 330, y0, 1.6, st.kits && st.kits[1] ? st.kits[1] : { c: O[1], d: O[2] }); c.fillStyle = '#fff'; c.font = `900 34px ${FONT}`; c.fillText(O[0], W / 2 + 330, y0 + 100); c.font = `700 26px ${FONT}`; c.fillStyle = '#c8d4ea'; c.fillText(sty[1] + ' ' + sty[0] + ' · ' + (() => { const n = Math.min(5, Math.ceil((st.lv || O[4]) / 2)); return '★'.repeat(n) + '☆'.repeat(5 - n) + ((st.lv || 0) > 10 ? ' +' : ''); })(), W / 2 + 330, y0 + 140);
   }
   /* dernier match */
   if (st.last) { const R = st.last; c.fillStyle = 'rgba(0,0,0,.35)'; rr(c, 30, H / 2 - 120, 330, 300, 24); c.fill(); c.textAlign = 'left'; c.fillStyle = R.won ? '#3ddc84' : '#ff7a7a'; c.font = `900 30px ${FONT}`; c.fillText((R.won ? 'Victoire ' : 'Défaite ') + R.sc[0] + '-' + R.sc[1], 50, H / 2 - 85); c.font = `700 22px ${FONT}`; c.fillStyle = '#fff';
