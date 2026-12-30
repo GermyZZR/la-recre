@@ -5,9 +5,10 @@
    ===================================================================== */
 
 /* ---------- écran partagé générique (même principe que le Tri des couleurs) ---------- */
-function spSolo(st, s, VH) { const H = st.H || 1000, R = { rx: 0, ry: 150, rw: 1000, rh: H - 160, rot: 0, VH: VH[0], s, i: 0 }; R.k = Math.min(R.rw / 1000, R.rh / R.VH); R.x = R.rx + (R.rw - 1000 * R.k) / 2; R.y = R.ry + (R.rh - R.VH * R.k) / 2; R.mode = 0; return R; }
+function spH(st) { return (E.mode !== 'local' && E.LH) || st.H || 1000; } /* en ligne : chaque appareil a sa propre hauteur d'écran */
+function spSolo(st, s, VH, H0) { const H = H0 || spH(st), R = { rx: 0, ry: 150, rw: 1000, rh: H - 160, rot: 0, VH: VH[0], s, i: 0 }; R.k = Math.min(R.rw / 1000, R.rh / R.VH); R.x = R.rx + (R.rw - 1000 * R.k) / 2; R.y = R.ry + (R.rh - R.VH * R.k) / 2; R.mode = 0; return R; }
 function spViews(st, VH) {
-  VH = VH || [1400, 900, 1800]; const H = st.H || 1000, multi = E.mode === 'local' && humansLocal(st) > 1;
+  VH = VH || [1400, 900, 1800]; const H = spH(st), multi = E.mode === 'local' && humansLocal(st) > 1;
   const seats = multi ? st.players.filter((p) => !p.bot).map((p) => p.seat) : [pzViewSeat(st)].filter((s) => s >= 0), n = seats.length;
   return seats.map((s, i) => { if (n <= 1) return spSolo(st, s, VH); let R; const hh = (H - 20) / 2;
     if (n === 2) R = { rx: 0, ry: i === 0 ? 10 + hh : 10, rw: 1000, rh: hh, rot: i === 0 ? 0 : 1, VH: VH[1], mode: 1 };
@@ -20,13 +21,13 @@ function spBegin(c, v) { c.save(); c.beginPath(); c.rect(v.rx, v.ry, v.rw, v.rh)
 /* répartit les touchers entre les joueurs : fn(p, x, y, ev, v) en coordonnées locales */
 function spRaw(st, raw, V, VH, fn) {
   for (const ev of raw || []) { let v = null;
-    if (ev.seat >= 0) v = V.find((q) => q.s === ev.seat) || spSolo(st, ev.seat, VH); else v = V.length > 1 ? V.find((q) => spIn(q, ev.x, ev.y)) : V[0];
+    if (ev.seat >= 0) v = (E.mode === 'host' && ev.vh && ev.seat !== E.mySeat ? null : V.find((q) => q.s === ev.seat)) || spSolo(st, ev.seat, VH, E.mode === 'host' && ev.vh ? ev.vh : 0); else v = V.length > 1 ? V.find((q) => spIn(q, ev.x, ev.y)) : V[0];
     if (!v) continue; const p = st.players[v.s]; if (!p || p.bot) continue; const [x, y] = spLocal(v, ev.x, ev.y); fn(p, x, y, ev, v); }
 }
 /* bandeau des scores entre les moitiés, ou pastilles en haut quand on joue seul */
 function spScores(c, st, V, txt) {
   if (V.length < 2) { hudPills(c, st, txt, 110); return; }
-  const H = st.H || 1000, y = 10 + (H - 20) / 2, n = st.players.length, w = 66 * n + 30;
+  const H = spH(st), y = 10 + (H - 20) / 2, n = st.players.length, w = 66 * n + 30;
   c.save(); c.fillStyle = 'rgba(0,0,0,.6)'; rr(c, 500 - w / 2, y - 26, w, 52, 26); c.fill(); c.font = `900 26px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle';
   st.players.forEach((p, i) => { c.fillStyle = SEATS[p.seat].c; c.fillText(String(txt(p)).slice(0, 5), 500 + (i - (n - 1) / 2) * 66, y + 1); }); c.restore();
 }

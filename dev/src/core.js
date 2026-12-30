@@ -115,7 +115,7 @@ function startEngine(g, st, mode, opts) {
   if (mode === 'local') {
     E.V = { rot: 0, mirror: st ? st.players.some((p) => (p.seat === 1 || p.seat === 2) && !p.bot) : false };
   } else {
-    E.V = { rot: g.fixedView ? 0 : g.seatRot ? g.seatRot(E.mySeat) : CORNER_ROT[E.mySeat], mirror: false };
+    E.V = { rot: g.fixedView || g.orient === 'landscape' ? 0 : g.seatRot ? g.seatRot(E.mySeat) : CORNER_ROT[E.mySeat], mirror: false };
   }
   document.body.classList.add('playing');
   lockOrient(g);
@@ -234,6 +234,7 @@ function resize() {
   let [BW, BH] = (g && g.board) || [1000, 1000];
   E.SY = 1;
   if (E.st && E.st.H) BH = E.st.H; // plateau réellement plus haut (choisi par l'hôte au début de la partie)
+  if (g && g.views && E.mode !== 'local' && E.st && E.st.H) BH = E.LH = stretchH(16, 2.0); /* jeux de grilles en ligne : chacun joue sur sa propre grille, à la taille de son écran */
   if (g && g.stretch && !(E.st && E.st.H) && H > W * 1.08) { E.SY = clamp((H - 210) / (W - 12), 1, 1.9); BH = Math.round(1000 * E.SY); }
   if (g && g.fit) { const asp = W / H; BW = g.board[0]; BH = g.board[1]; if (asp > BW / BH) BW = Math.round(Math.min(BH * asp, BW * 1.5)); else BH = Math.round(Math.min(BW / asp, BH * 1.5)); } /* tout l'écran, quel que soit le format */
   E.BW = BW; E.BH = BH;
