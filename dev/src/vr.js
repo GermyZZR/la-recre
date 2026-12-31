@@ -98,7 +98,7 @@ function vrInitGL(gl) {
   /* panneau d'aide */
   const hc = document.createElement('canvas'); hc.width = 1024; hc.height = 200; const h = hc.getContext('2d');
   h.fillStyle = 'rgba(14,16,36,.88)'; h.beginPath(); h.roundRect ? h.roundRect(0, 0, 1024, 200, 40) : h.rect(0, 0, 1024, 200); h.fill(); h.fillStyle = '#fff'; h.textAlign = 'center'; h.textBaseline = 'middle';
-  h.font = `800 34px ${FONT}`; h.fillText('🕹️ Stick gauche : bouger   🔫 Gâchette / A : action   B : action 2', 512, 58);
+  h.font = `800 32px ${FONT}`; h.fillText(E.g && E.g.vr3d ? '✊ Serre le bouton latéral pour attraper, puis bouge la main' : '🕹️ Stick gauche : bouger   🔫 Gâchette / A : action   B : action 2', 512, 58);
   h.font = `700 28px ${FONT}`; h.fillStyle = '#c8d0ff'; h.fillText('Vise l’écran + gâchette = toucher   ·   Y : changer de vue   ·   ⏸ dans le jeu : quitter la VR', 512, 136);
   R.help = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, R.help); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, hc); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   /* décor : cubes colorés qui flottent */
@@ -153,15 +153,18 @@ function vr3dMap() { /* zone « table » du jeu → table réelle, à taille ré
 function vrB2S(u, v) { const L = E.L, k = L.k, r = E.V.rot, c = Math.cos(r), s = Math.sin(r), dx = (u + (E.FX || 0) - E.BW / 2) * k, dy = (v + (E.FY || 0) + (E.OY || 0) - E.BH / 2) * k; return [L.bx + L.bw / 2 + dx * c - dy * s, L.by + L.bh / 2 + dx * s + dy * c]; }
 function vrS2W(m, px, py) { return [(px - m.cx) * m.S, m.top, m.zc + (py - m.cy) * m.S]; }
 /* main au-dessus de la table : elle devient le doigt du joueur (maillet, raquette…) */
-function vr3dHand(frame, s) {
-  const g = E.g, D = g.vr3d, m = vr3dMap(); if (g.input !== 'touch') return; const hs = KB.humans(); if (!hs.length) return;
-  const srcs = [...s.inputSources].filter((x) => x.gripSpace || x.targetRaySpace).sort((a, b) => (a.handedness === 'right' ? -1 : 1));
-  srcs.forEach((src, i) => { const seat = gpSeat(i); if (seat < 0) return; const pose = frame.getPose(src.gripSpace || src.targetRaySpace, VR.ref); if (!pose) return;
-    const mm = pose.transform.matrix, t = { x: mm[12] - mm[8] * 0.05, y: mm[13] - mm[9] * 0.05, z: mm[14] - mm[10] * 0.05 }; /* un peu devant la poignée */
-    const px = m.cx + t.x / m.S, py = m.cy + (t.z - m.zc) / m.S, near = t.y - m.top < 0.6 && Math.abs(t.x) < m.w / 2 + 0.6 && Math.abs(t.z - m.zc) < m.d / 2 + 0.6;
-    if (!E.touch[seat]) return;
-    if (near) { let [bx, by] = toBoard(px, py); const G = D.grip ? D.grip(E.st, seat) : g.grip ? g.grip(E.st, seat) : null; if (G) { bx -= G[0]; by -= G[1]; } E.touch[seat] = { x: bx, y: by, on: 1 }; sendTouch(seat); VR.handOn = VR.handOn || {}; VR.handOn[seat] = 1; VR.hand3 = VR.hand3 || {}; VR.hand3[seat] = t; }
-    else if (VR.handOn && VR.handOn[seat]) { VR.handOn[seat] = 0; E.touch[seat].on = 0; sendTouch(seat, 1); } });
+function vr3dHand(frame, s) { /* bouton de préhension (grab) : on « attrape » son maillet / sa raquette, puis il suit les mouvements de la main par rapport à ce point de départ */
+  const g = E.g, m = vr3dMap(); if (g.input !== 'touch' || !g.ctrlPos) return; const hs = KB.humans(); if (!hs.length) return;
+  VR.grab = VR.grab || {}; const one = hs.length === 1 || E.mode !== 'local';
+  const srcs = [...s.inputSources].filter((x) => x.gamepad && (x.gripSpace || x.targetRaySpace)).sort((a, b) => (a.handedness === 'right' ? -1 : 1));
+  srcs.forEach((src, i) => { const hand = src.handedness || 'h' + i, seat = one ? hs[0] : gpSeat(i); if (seat < 0 || !E.touch[seat]) return;
+    const sq = !!(src.gamepad.buttons[1] && (src.gamepad.buttons[1].pressed || src.gamepad.buttons[1].value > 0.5)), G = VR.grab[hand];
+    if (!sq) { if (G) { delete VR.grab[hand]; if (!Object.values(VR.grab).some((q) => q.seat === seat)) { E.touch[seat].on = 0; sendTouch(seat, 1); } } return; }
+    const pose = frame.getPose(src.gripSpace || src.targetRaySpace, VR.ref); if (!pose) return; const mm = pose.transform.matrix, t = [mm[12], mm[13], mm[14]];
+    if (!G) { if (Object.values(VR.grab).some((q) => q.seat === seat)) return; /* l'autre main tient déjà ce joueur */
+      const f0 = g.ctrlPos(E.st, seat); VR.grab[hand] = { seat, h0: t, f0: [f0[0], f0[1]] }; try { src.gamepad.hapticActuators && src.gamepad.hapticActuators[0] && src.gamepad.hapticActuators[0].pulse(0.5, 40); } catch (e) {} return; }
+    const K = 1.25, dpx = (t[0] - G.h0[0]) * K / m.S, dpy = (t[2] - G.h0[2]) * K / m.S, a = toBoard(m.cx, m.cy), b = toBoard(m.cx + dpx, m.cy + dpy);
+    E.touch[seat] = { x: G.f0[0] + b[0] - a[0], y: G.f0[1] + b[1] - a[1], on: 1 }; sendTouch(seat); });
 }
 function vrRayHit(pose, P) {
   const m = pose.transform.matrix, o = [m[12], m[13], m[14]], d = [-m[8], -m[9], -m[10]];
