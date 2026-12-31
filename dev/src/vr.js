@@ -90,8 +90,8 @@ function vrInitGL(gl) {
   R.cube = vrBuf(gl, cube);
   R.floorB = vrBuf(gl, [-4.5, 0, -4.5, 4.5, 0, -4.5, 4.5, 0, 4.5, -4.5, 0, -4.5, 4.5, 0, 4.5, -4.5, 0, 4.5]);
   R.line = gl.createBuffer(); R.M = vrMesh(gl);
-  R.lit = vrProg(gl, 'attribute vec3 aP;attribute vec3 aN;uniform mat4 uM;uniform mat4 uW;varying vec3 vN;void main(){vN=(uW*vec4(aN,0.)).xyz;gl_Position=uM*vec4(aP,1.);}',
-    'precision mediump float;varying vec3 vN;uniform vec4 uC;void main(){vec3 n=normalize(vN);float l=max(dot(n,normalize(vec3(.3,1.,.45))),0.);float r=pow(max(dot(n,normalize(vec3(-.2,.9,.6))),0.),24.);gl_FragColor=vec4(uC.rgb*(.38+.72*l)+vec3(r*.35),uC.a);}');
+  R.lit = vrProg(gl, 'attribute vec3 aP;attribute vec3 aN;uniform mat4 uM;uniform mat4 uW;varying vec3 vN;varying vec3 vP;void main(){vN=(uW*vec4(aN,0.)).xyz;vP=(uW*vec4(aP,1.)).xyz;gl_Position=uM*vec4(aP,1.);}',
+    'precision mediump float;varying vec3 vN;varying vec3 vP;uniform vec4 uC;uniform float uG;void main(){vec3 n=normalize(vN);float l=max(dot(n,normalize(vec3(.3,1.,.45))),0.);float r=pow(max(dot(n,normalize(vec3(-.2,.9,.6))),0.),24.);float g=.5+.5*sin(vP.x*70.+sin(vP.z*9.+vP.y*7.)*5.+sin(vP.x*13.)*2.);float k=mix(1.,.82+.2*g*g,uG);gl_FragColor=vec4(uC.rgb*k*(.38+.72*l)+vec3(r*(.35+uG*.1)),uC.a);}');
   R.lit.nrm = gl.getAttribLocation(R.lit.p, 'aN');
   R.tb = gl.createTexture(); R.tf = gl.createTexture(); for (const tx of [R.tb, R.tf]) { gl.bindTexture(gl.TEXTURE_2D, tx); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); }
   R.surf = gl.createBuffer();
@@ -267,7 +267,7 @@ function vrRender(frame, P, rays, t) {
       draw(R.col, R.cube, M4.mul(B, M4.mul(M4.tr(0, 1.66, 0.25), M4.sc(0.64, 0.12, 0.12))), 3, (pr) => gl.uniform4fv(pr.u.uC, [...vrHex(neon[i % 4]), 1]));
       draw(R.col, R.cube, M4.mul(B, M4.mul(M4.tr(0, 0.98, 0.36), M4.sc(0.6, 0.06, 0.25))), 3, (pr) => gl.uniform4fv(pr.u.uC, [0.2, 0.2, 0.3, 1])); });
     const quad = (tx, M, al) => { gl.bindTexture(gl.TEXTURE_2D, tx); draw(R.tex, R.quad, M, 5, (pr) => { gl.uniform1i(pr.u.uS, 0); gl.uniform1f(pr.u.uA, al); }); };
-    const lit = (mesh, M, col) => { const pr = R.lit; gl.useProgram(pr.p); gl.uniformMatrix4fv(pr.u.uM, false, M4.mul(VPm, M)); gl.uniformMatrix4fv(pr.u.uW, false, M); gl.uniform4fv(pr.u.uC, col); gl.bindBuffer(gl.ARRAY_BUFFER, mesh.b); gl.enableVertexAttribArray(pr.pos); gl.vertexAttribPointer(pr.pos, 3, gl.FLOAT, false, 24, 0); gl.enableVertexAttribArray(pr.nrm); gl.vertexAttribPointer(pr.nrm, 3, gl.FLOAT, false, 24, 12); gl.drawArrays(gl.TRIANGLES, 0, mesh.n / 6); gl.disableVertexAttribArray(pr.nrm); };
+    const lit = (mesh, M, col, wood) => { const pr = R.lit; gl.useProgram(pr.p); gl.uniform1f(pr.u.uG, wood ? 1 : 0); gl.uniformMatrix4fv(pr.u.uM, false, M4.mul(VPm, M)); gl.uniformMatrix4fv(pr.u.uW, false, M); gl.uniform4fv(pr.u.uC, col); gl.bindBuffer(gl.ARRAY_BUFFER, mesh.b); gl.enableVertexAttribArray(pr.pos); gl.vertexAttribPointer(pr.pos, 3, gl.FLOAT, false, 24, 0); gl.enableVertexAttribArray(pr.nrm); gl.vertexAttribPointer(pr.nrm, 3, gl.FLOAT, false, 24, 12); gl.drawArrays(gl.TRIANGLES, 0, mesh.n / 6); gl.disableVertexAttribArray(pr.nrm); };
     const shadow = (x, y, z, w, d, al) => { gl.depthMask(false); lit(R.M.cyl, M4.mul(M4.tr(x, y, z), M4.sc(w, 0.001, d)), [0, 0, 0, al]); gl.depthMask(true); };
     gl.activeTexture(gl.TEXTURE0);
     if (VR.mode === '3d' && E.g && E.g.vr3d) {
@@ -275,10 +275,10 @@ function vrRender(frame, P, rays, t) {
       /* ombre douce au sol */
       shadow(0, VR.fy + 0.002, m.zc, m.w * 0.75, m.d * 0.75, 0.45);
       /* meuble : caisson, bandeau lumineux, rebords, pieds */
-      lit(R.M.box, M4.mul(M4.tr(0, top - 0.09, m.zc), M4.sc(m.w + 0.1, 0.16, m.d + 0.1)), [...frameC, 1]);
-      draw(R.col, R.cube, M4.mul(M4.tr(0, top - 0.17, m.zc), M4.sc(m.w + 0.06, 0.012, m.d + 0.06)), 3, (pr) => gl.uniform4fv(pr.u.uC, [...vrHex(D.led || '#4dd2ff'), 1]));
-      if (D.rails !== false) for (const [x, z, w, d] of [[-(m.w / 2 + 0.025), m.zc, 0.05, m.d + 0.1], [m.w / 2 + 0.025, m.zc, 0.05, m.d + 0.1], [0, m.zc - m.d / 2 - 0.025, m.w + 0.1, 0.05], [0, m.zc + m.d / 2 + 0.025, m.w + 0.1, 0.05]]) { lit(R.M.box, M4.mul(M4.tr(x, top + 0.018, z), M4.sc(w, 0.036, d)), [...rimC, 1]); }
-      for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) lit(R.M.box, M4.mul(M4.tr(x * (m.w / 2 - 0.06), (VR.fy + top - 0.17) / 2, m.zc + z * (m.d / 2 - 0.06)), M4.sc(0.08, top - 0.17 - VR.fy, 0.08)), [...frameC.map((v) => v * 0.7), 1]);
+      if (!D.noCabinet) lit(R.M.box, M4.mul(M4.tr(0, top - 0.09, m.zc), M4.sc(m.w + 0.1, 0.16, m.d + 0.1)), [...frameC, 1]);
+      if (!D.noCabinet) draw(R.col, R.cube, M4.mul(M4.tr(0, top - 0.17, m.zc), M4.sc(m.w + 0.06, 0.012, m.d + 0.06)), 3, (pr) => gl.uniform4fv(pr.u.uC, [...vrHex(D.led || '#4dd2ff'), 1]));
+      if (!D.noCabinet) if (D.rails !== false) for (const [x, z, w, d] of [[-(m.w / 2 + 0.025), m.zc, 0.05, m.d + 0.1], [m.w / 2 + 0.025, m.zc, 0.05, m.d + 0.1], [0, m.zc - m.d / 2 - 0.025, m.w + 0.1, 0.05], [0, m.zc + m.d / 2 + 0.025, m.w + 0.1, 0.05]]) { lit(R.M.box, M4.mul(M4.tr(x, top + 0.018, z), M4.sc(w, 0.036, d)), [...rimC, 1]); }
+      if (!D.noCabinet) for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) lit(R.M.box, M4.mul(M4.tr(x * (m.w / 2 - 0.06), (VR.fy + top - 0.17) / 2, m.zc + z * (m.d / 2 - 0.06)), M4.sc(0.08, top - 0.17 - VR.fy, 0.08)), [...frameC.map((v) => v * 0.7), 1]);
       if (D.net && D.realNet) { const nh = D.net * k, nw = m.w + 0.3; /* vrai filet : maille transparente, bande blanche, poteaux et pinces */
         for (const sx of [-1, 1]) { lit(R.M.cyl, M4.mul(M4.tr(sx * nw / 2, top, m.zc), M4.sc(0.008, nh + 0.004, 0.008)), [0.15, 0.18, 0.22, 1]); lit(R.M.box, M4.mul(M4.tr(sx * (m.w / 2 + 0.06), top - 0.015, m.zc), M4.sc(0.13, 0.03, 0.04)), [0.15, 0.18, 0.22, 1]); }
         lit(R.M.box, M4.mul(M4.tr(0, top + nh - 0.006, m.zc), M4.sc(nw, 0.012, 0.004)), [0.98, 0.98, 1, 1]);
@@ -299,10 +299,10 @@ function vrRender(frame, P, rays, t) {
           if (q.t === 'sph') { const sy = q.sy || 1; lit(R.M.sph, M4.mul(M, M4.sc(r, r * sy, r)), col); } else lit(R.M.box, M4.mul(M, M4.sc(W, q.h, Dd)), col); continue; }
         let M = M4.tr(w3[0], y0, w3[2]); if (q.ry) M = M4.mul(M, M4.ry(q.ry)); if (q.rx) M = M4.mul(M, M4.rx(q.rx));
         if (q.grab !== undefined && VR.rodG && Object.values(VR.rodG).some((g2) => g2.rod === q.grab)) col.splice(0, 3, 1, 0.85, 0.3);
-        if (q.t === 'cyl') lit(R.M.cyl, M4.mul(M, M4.sc(r, h, r)), col);
+        if (q.t === 'cyl') lit(R.M.cyl, M4.mul(M, M4.sc(r, h, r)), col, q.wd);
         else if (q.t === 'sph') { const sy = q.sy || 1; lit(R.M.sph, M4.mul(M, M4.mul(M4.tr(0, r * sy, 0), M4.sc(r, r * sy, r))), col); }
-        else lit(R.M.box, M4.mul(M, M4.mul(M4.tr(0, h / 2, 0), M4.sc(W, h, Dd))), col); }
-      if (D.wallH) { const wh = D.wallH, gw = (D.goalW || 0) * k, wc = [...vrHex(D.frame || '#5a3a1e'), 1]; /* bords hauts (baby-foot) avec ouverture des buts */
+        else lit(R.M.box, M4.mul(M, M4.mul(M4.tr(0, h / 2, 0), M4.sc(W, h, Dd))), col, q.wd); }
+      if (D.wallH && !D.noCabinet) { const wh = D.wallH, gw = (D.goalW || 0) * k, wc = [...vrHex(D.frame || '#5a3a1e'), 1]; /* bords hauts (baby-foot) avec ouverture des buts */
         for (const sz of [-1, 1]) lit(R.M.box, M4.mul(M4.tr(0, top + wh / 2, m.zc + sz * (m.d / 2 + 0.02)), M4.sc(m.w + 0.08, wh, 0.04)), wc);
         for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const len = (m.d - gw * 2) / 2; lit(R.M.box, M4.mul(M4.tr(sx * (m.w / 2 + 0.02), top + wh / 2, m.zc + sz * (gw + len / 2)), M4.sc(0.04, wh, len)), wc); }
         for (const sx of [-1, 1]) lit(R.M.box, M4.mul(M4.tr(sx * (m.w / 2 + 0.06), top + 0.05, m.zc), M4.sc(0.08, 0.1, gw * 2)), [0.05, 0.05, 0.06, 1]); }

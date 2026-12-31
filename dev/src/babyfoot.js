@@ -3,7 +3,7 @@
    balle de 3,4 cm. Sur téléphone : on glisse pour bouger ses barres, on tape pour frapper.
    À la manette : stick = glisser, A = frapper, B = lever les joueurs.
    En VR : on attrape la poignée d'une barre (grip), le bras la fait coulisser, le poignet la fait tourner. */
-const BF = { X0: 200, X1: 1400, Y0: 110, Y1: 790, BR: 18, GH: 105, FOOT: 52 }; /* 1 unité ≈ 1 mm : terrain 1200 × 680 */
+const BF = { X0: 200, X1: 1400, Y0: 110, Y1: 790, BR: 18, GH: 105, FOOT: 52, CORN: 42 }; /* 1 unité ≈ 1 mm : terrain 1200 × 680 */
 BF.L = BF.X1 - BF.X0; BF.W = BF.Y1 - BF.Y0; BF.CY = (BF.Y0 + BF.Y1) / 2;
 /* barres de gauche à droite : [équipe, joueurs, écart] ; l'équipe 0 défend le but de gauche */
 const BF_RODS = [[0, 1, 0], [0, 2, 240], [1, 3, 185], [0, 5, 120], [1, 5, 120], [0, 3, 185], [1, 2, 240], [1, 1, 0]];
@@ -38,7 +38,7 @@ defGame({
   tag: 'Le vrai baby-foot, à 1, 2 ou 4 (et en VR !)',
   how: 'Glisse le doigt vers le haut ou le bas pour faire coulisser tes barres, tape pour frapper (un glissé rapide vers le but adverse = tir puissant). À 2 dans une équipe : l’un tient la défense, l’autre l’attaque (moitié haute ou basse de ton côté). Manette : stick pour glisser, A pour frapper, B pour lever tes joueurs. En VR : serre le bouton latéral près d’une poignée pour attraper la barre, bouge le bras pour la faire coulisser et tourne le poignet pour frapper. Seul : chaque victoire débloque un adversaire plus fort.',
   vr3d: {
-    width: 1.2, top: 0.86, rails: false, frame: '#5a3a1e', led: '#ffd84a', wallH: 0.12, goalW: BF.GH,
+    width: 1.2, top: 0.86, rails: false, noCabinet: true, /* meuble « bistrot » en hêtre massif, fourni par bfPieces */
     area() { return [BF.X0, BF.Y0, BF.X1, BF.Y1]; },
     pieces(st) { return bfPieces(st); },
     handles(st, seat) { const C = bfCtl(st)[seat] || []; return C.map((r) => ({ rod: r, u: BF_RX[r], v: bfTeam(seat) === 0 ? BF.Y1 + 95 : BF.Y0 - 95, off: st.rods[r].off, a: st.rods[r].a })); },
@@ -115,6 +115,8 @@ defGame({
     for (let it = 0; it < N; it++) {
       b.x += b.vx * h; b.y += b.vy * h; const f = Math.exp(-0.3 * h); b.vx *= f; b.vy *= f;
       if (b.y < BF.Y0 + R) { b.y = BF.Y0 + R; b.vy = Math.abs(b.vy) * 0.78; } if (b.y > BF.Y1 - R) { b.y = BF.Y1 - R; b.vy = -Math.abs(b.vy) * 0.78; }
+      for (const [cx, cy, sx, sy] of [[BF.X0, BF.Y0, 1, 1], [BF.X1, BF.Y0, -1, 1], [BF.X0, BF.Y1, 1, -1], [BF.X1, BF.Y1, -1, -1]]) { /* coins biseautés */
+        const u = (b.x - cx) * sx, v = (b.y - cy) * sy, lim = BF.CORN + R * 1.414; if (u + v < lim && u >= 0 && v >= 0) { const nx = sx / 1.414, ny = sy / 1.414, d = (lim - u - v) / 1.414; b.x += nx * d; b.y += ny * d; const vn = b.vx * nx + b.vy * ny; if (vn < 0) { b.vx -= 1.8 * vn * nx; b.vy -= 1.8 * vn * ny; } } }
       const mouth = Math.abs(b.y - BF.CY) < BF.GH - R * 0.4;
       if (b.x < BF.X0 + R && !mouth) { b.x = BF.X0 + R; b.vx = Math.abs(b.vx) * 0.75; fx('bounce'); } if (b.x > BF.X1 - R && !mouth) { b.x = BF.X1 - R; b.vx = -Math.abs(b.vx) * 0.75; fx('bounce'); }
       if (mouth && (b.x < BF.X0 - R * 0.6 || b.x > BF.X1 + R * 0.6)) { this.goal(st, b.x < BF.X0 ? 1 : 0); return; }
@@ -146,14 +148,21 @@ defGame({
     const TH = bfTheme(), T = performance.now() / 1000;
     bgGrad(c, '#2a2238', '#120e1c');
     /* meuble en bois */
-    const g = c.createLinearGradient(0, 0, 0, 900); g.addColorStop(0, TH.wood[0]); g.addColorStop(1, TH.wood[1]); c.fillStyle = g; rr(c, BF.X0 - 60, BF.Y0 - 34, BF.L + 120, BF.W + 68, 22); c.fill();
-    c.strokeStyle = 'rgba(255,255,255,.12)'; c.lineWidth = 3; for (let i = 0; i < 5; i++) { c.beginPath(); c.moveTo(BF.X0 - 55, BF.Y0 - 30 + i * 6); c.lineTo(BF.X1 + 55, BF.Y0 - 30 + i * 6 + 2); c.stroke(); }
+    /* meuble en hêtre massif façon bistrot : rebords arrondis, veinage, coins biseautés */
+    c.fillStyle = 'rgba(0,0,0,.35)'; rr(c, BF.X0 - 58, BF.Y0 - 30, BF.L + 128, BF.W + 72, 30); c.fill();
+    const g = c.createLinearGradient(0, BF.Y0 - 40, 0, BF.Y1 + 40); g.addColorStop(0, '#e0aa6c'); g.addColorStop(0.5, '#c88f55'); g.addColorStop(1, '#a8723e'); c.fillStyle = g; rr(c, BF.X0 - 64, BF.Y0 - 38, BF.L + 128, BF.W + 76, 30); c.fill();
+    c.save(); rr(c, BF.X0 - 64, BF.Y0 - 38, BF.L + 128, BF.W + 76, 30); c.clip(); c.strokeStyle = 'rgba(110,60,20,.22)'; c.lineWidth = 2; for (let i = 0; i < 40; i++) { const y = BF.Y0 - 40 + i * ((BF.W + 80) / 40); c.beginPath(); c.moveTo(BF.X0 - 70, y); for (let x = BF.X0 - 70; x < BF.X1 + 80; x += 60) c.lineTo(x, y + Math.sin(x / 90 + i) * 4); c.stroke(); } c.restore();
+    c.strokeStyle = 'rgba(255,235,200,.55)'; c.lineWidth = 3; rr(c, BF.X0 - 60, BF.Y0 - 34, BF.L + 120, BF.W + 68, 27); c.stroke();
+    c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(BF.X0 - 6, BF.Y0 - 6, BF.L + 12, BF.W + 12);
     /* buts */
     for (const s of [0, 1]) { const x = s === 0 ? BF.X0 - 44 : BF.X1; c.fillStyle = '#111'; c.fillRect(x, BF.CY - BF.GH, 44, BF.GH * 2); c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 2; for (let y = BF.CY - BF.GH; y <= BF.CY + BF.GH; y += 14) { c.beginPath(); c.moveTo(x, y); c.lineTo(x + 44, y); c.stroke(); } if (st.flash && st.flash.t > 0 && st.flash.team !== s) { c.fillStyle = `rgba(255,216,74,${st.flash.t / 2})`; c.fillRect(x, BF.CY - BF.GH, 44, BF.GH * 2); } }
     /* tapis */
     const fg = c.createLinearGradient(0, BF.Y0, 0, BF.Y1); fg.addColorStop(0, TH.felt[0]); fg.addColorStop(1, TH.felt[1]); c.fillStyle = fg; c.fillRect(BF.X0, BF.Y0, BF.L, BF.W);
     c.fillStyle = 'rgba(255,255,255,.04)'; for (let i = 0; i < 12; i++) if (i % 2) c.fillRect(BF.X0 + i * BF.L / 12, BF.Y0, BF.L / 12, BF.W);
     c.strokeStyle = 'rgba(255,255,255,.75)'; c.lineWidth = 5; c.strokeRect(BF.X0 + 4, BF.Y0 + 4, BF.L - 8, BF.W - 8);
+    for (const [cx, cy, sx, sy] of [[BF.X0, BF.Y0, 1, 1], [BF.X1, BF.Y0, -1, 1], [BF.X0, BF.Y1, 1, -1], [BF.X1, BF.Y1, -1, -1]]) { c.fillStyle = '#b8803f'; c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx + sx * BF.CORN * 1.4, cy); c.lineTo(cx, cy + sy * BF.CORN * 1.4); c.closePath(); c.fill(); c.strokeStyle = 'rgba(255,235,200,.5)'; c.lineWidth = 2; c.beginPath(); c.moveTo(cx + sx * BF.CORN * 1.4, cy); c.lineTo(cx, cy + sy * BF.CORN * 1.4); c.stroke(); }
+    /* bouliers de score sur les bords d'extrémité */
+    for (const t of [0, 1]) { const x = t === 0 ? BF.X0 - 34 : BF.X1 + 34; c.strokeStyle = '#e8edf2'; c.lineWidth = 4; c.beginPath(); c.moveTo(x, BF.Y0 + 20); c.lineTo(x, BF.Y0 + 230); c.stroke(); for (let k = 0; k < 10; k++) { const on = k < (st.sc ? st.sc[t] : 0), y = on ? BF.Y0 + 30 + k * 17 : BF.Y0 + 230 - (9 - k) * 17 - 10; c.fillStyle = on ? TH.t[t][0] : '#f1e6d2'; c.beginPath(); c.arc(x, y, 8, 0, TAU); c.fill(); } }
     c.beginPath(); c.moveTo(BF.X0 + BF.L / 2, BF.Y0); c.lineTo(BF.X0 + BF.L / 2, BF.Y1); c.stroke(); c.beginPath(); c.arc(BF.X0 + BF.L / 2, BF.CY, 90, 0, TAU); c.stroke();
     for (const s of [0, 1]) { const x = s === 0 ? BF.X0 : BF.X1, d = s === 0 ? 1 : -1; c.strokeRect(Math.min(x, x + d * 110), BF.CY - 170, 110, 340); c.strokeRect(Math.min(x, x + d * 45), BF.CY - 120, 45, 240); }
     /* trous de remise en jeu */
@@ -167,15 +176,16 @@ defGame({
       /* barres, poignées et joueurs */
       st.rods.forEach((rod, i) => { const [team, n] = BF_RODS[i], x = BF_RX[i], col = TH.t[team], a = rod.a, sa = Math.sin(a), ca = Math.cos(a);
         const rg = c.createLinearGradient(x - 7, 0, x + 7, 0); rg.addColorStop(0, '#8a939e'); rg.addColorStop(0.5, '#f4f7fb'); rg.addColorStop(1, '#6a737e'); c.fillStyle = rg; const tv = bfTravel(i); c.fillRect(x - 6, BF.Y0 - 60 + (rod.off - tv) * 0.2, 12, BF.W + 120 + tv * 0.4);
-        const hy = team === 0 ? BF.Y1 + 18 + (rod.off + tv) * 0.2 : BF.Y0 - 18 - 64 + (rod.off - tv) * 0.2; /* la poignée reste dehors, son déplacement montre la position de la barre */ c.fillStyle = '#1c1c22'; rr(c, x - 13, hy, 26, 64, 10); c.fill(); c.fillStyle = 'rgba(255,255,255,.18)'; c.fillRect(x - 9, hy + 6, 4, 52);
+        const hy = team === 0 ? BF.Y1 + 18 + (rod.off + tv) * 0.2 : BF.Y0 - 18 - 64 + (rod.off - tv) * 0.2; /* la poignée reste dehors, son déplacement montre la position de la barre */ const hg = c.createLinearGradient(x - 13, 0, x + 13, 0); hg.addColorStop(0, '#9a6a38'); hg.addColorStop(0.45, '#f0c48a'); hg.addColorStop(1, '#8a5a2c'); c.fillStyle = hg; rr(c, x - 14, hy, 28, 64, 13); c.fill(); c.fillStyle = '#222'; c.fillRect(x - 9, team === 0 ? hy - 6 : hy + 64, 18, 6);
         for (let k = 0; k < n; k++) { const y = bfMenY(i, k) + rod.off;
           if (Math.abs(a) < 1.6) { c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.ellipse(x + sa * BF.FOOT * 0.9 + 5, y + 5, 14, 16, 0, 0, TAU); c.fill(); }
-          c.fillStyle = '#111'; rr(c, Math.min(x, x + sa * BF.FOOT * 1.1) - 9, y - 13, Math.abs(sa * BF.FOOT * 1.1) + 18, 26, 9); c.fill(); /* chaussures */
-          c.fillStyle = col[1]; rr(c, Math.min(x, x + sa * BF.FOOT) - 10, y - 15, Math.abs(sa * BF.FOOT) + 20, 30, 10); c.fill(); /* jambes */
-          c.fillStyle = col[0]; rr(c, x - 17 + sa * 7, y - 25, 34, 50, 11); c.fill(); /* buste */
-          c.fillStyle = 'rgba(255,255,255,.28)'; c.fillRect(x - 12 + sa * 7, y - 20, 7, 40); c.fillStyle = 'rgba(0,0,0,.18)'; c.fillRect(x + 6 + sa * 7, y - 20, 6, 40);
-          c.fillStyle = '#f2c79a'; c.beginPath(); c.arc(x - sa * 8, y, 13 * (0.7 + 0.3 * Math.abs(ca)), 0, TAU); c.fill(); /* tête */
-          c.fillStyle = '#3a2418'; c.beginPath(); c.arc(x - sa * 8 - 2, y, 9 * (0.7 + 0.3 * Math.abs(ca)), -1.2, 1.2); c.fill(); } });
+          const fx2 = x + sa * BF.FOOT * 1.05; c.fillStyle = '#16161a'; rr(c, Math.min(x, fx2) - 8, y - 12, Math.abs(fx2 - x) + 16, 24, 9); c.fill(); /* chaussures */
+          c.fillStyle = '#f4f0e8'; rr(c, Math.min(x, x + sa * BF.FOOT * 0.7) - 11, y - 15, Math.abs(sa * BF.FOOT * 0.7) + 22, 30, 10); c.fill(); /* short */
+          c.fillStyle = col[0]; c.beginPath(); c.ellipse(x + sa * 6, y, 18, 27, 0, 0, TAU); c.fill(); /* maillot (buste arrondi) */
+          c.fillStyle = col[1]; c.fillRect(x - 3 + sa * 6, y - 26, 6, 52); /* bande du maillot */
+          c.fillStyle = 'rgba(255,255,255,.3)'; c.beginPath(); c.ellipse(x - 7 + sa * 6, y - 4, 5, 16, 0, 0, TAU); c.fill();
+          const hk = 0.7 + 0.3 * Math.abs(ca); c.fillStyle = '#f1c597'; c.beginPath(); c.arc(x - sa * 9, y, 13 * hk, 0, TAU); c.fill(); /* tête ronde peinte */
+          c.fillStyle = '#2a1a10'; c.beginPath(); c.arc(x - sa * 9 - 3, y, 10 * hk, Math.PI * 0.55, Math.PI * 1.45); c.fill(); } });
     }
     /* score */
     c.font = `900 44px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle';
@@ -187,18 +197,44 @@ defGame({
 });
 /* pièces 3D (VR) : barres chromées, poignées, joueurs qui pivotent autour de la barre, balle */
 function bfPieces(st) {
-  const out = [], TH = bfTheme(); if (!st.rods) return out; const b = st.b;
-  out.push({ t: 'sph', u: b.x, v: b.y, r: 0.017, mt: 1, c: '#f4f6f8' });
+  const out = [], TH = bfTheme(); if (!st.rods) return out; const b = st.b, BE = '#c99157', BL = '#dcaa6e', BD = '#a06a38', CH = '#e4e9ef', top = 0.86;
+  const box = (u, v, w, d, z, h, c, o) => out.push(Object.assign({ t: 'box', u, v, w, d, z, h, c, sh: false, wd: c === BE || c === BL || c === BD }, o || {})); /* tailles en unités du plateau (1 mm) sauf h, z en mètres */
+  const L = BF.X1 - BF.X0, Wd = BF.Y1 - BF.Y0, mx = (BF.X0 + BF.X1) / 2;
+  /* caisse en hêtre sous le terrain, côtés hauts arrondis, extrémités avec buts et bacs de retour */
+  box(mx, BF.CY, L + 200, Wd + 120, -0.25, 0.25, BD);
+  for (const sy of [-1, 1]) { const v = sy < 0 ? BF.Y0 - 30 : BF.Y1 + 30; box(mx, v, L + 200, 60, -0.02, 0.16, BE); box(mx, v, L + 210, 68, 0.14, 0.018, BL); box(mx, v + sy * 31, L + 200, 6, -0.25, 0.4, BD); }
+  for (const sx of [-1, 1]) { const u = sx < 0 ? BF.X0 - 50 : BF.X1 + 50, gl = BF.GH;
+    for (const sy of [-1, 1]) { const v0 = sy < 0 ? BF.Y0 - 60 : BF.CY + gl, v1 = sy < 0 ? BF.CY - gl : BF.Y1 + 60; box(u, (v0 + v1) / 2, 100, v1 - v0, -0.02, 0.16, BE); }
+    box(u, BF.CY, 100, gl * 2, 0.075, 0.065, BE); box(u, BF.CY, 110, Wd + 130, 0.14, 0.018, BL); /* linteau du but + chapeau */
+    box(u + sx * 10, BF.CY, 80, gl * 2 - 6, -0.06, 0.07, '#141414'); /* fond du but */
+    box(u + sx * 95, BF.CY, 90, 200, -0.17, 0.06, BD); box(u + sx * 95, BF.CY, 70, 180, -0.125, 0.012, '#2a1a10'); /* bac de retour de balle */
+    /* boulier de score */
+    const sc = st.sc ? st.sc[sx < 0 ? 0 : 1] : 0; out.push({ t: 'cyl', u, v: BF.Y0 + 10, r: 0.004, mt: 1, hb: 300, z: 0.175, rx: Math.PI / 2, c: CH, sh: false });
+    for (let k = 0; k < 10; k++) { const on = k < sc, v = on ? BF.Y0 + 20 + k * 26 : BF.Y0 + 300 - (9 - k) * 26 - 12; out.push({ t: 'sph', u, v, r: 0.012, sy: 0.8, mt: 1, z: 0.165, c: on ? TH.t[sx < 0 ? 0 : 1][0] : '#f3e8d4', sh: false }); } }
+  /* pieds massifs, traverses, patins */
+  const legZ = -top, legH = top - 0.25;
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) { const u = mx + sx * (L / 2 + 40), v = BF.CY + sy * (Wd / 2 + 10); box(u, v, 95, 95, legZ + 0.03, legH - 0.03, BD); out.push({ t: 'cyl', u, v, r: 0.035, mt: 1, h: 0.03, z: legZ, c: '#111', sh: false }); }
+  for (const sy of [-1, 1]) box(mx, BF.CY + sy * (Wd / 2 + 10), L + 60, 40, -0.72, 0.05, BD);
+  box(mx, BF.CY, 40, Wd + 20, -0.72, 0.05, BD);
+  /* suspension au-dessus de la table */
+  out.push({ t: 'cyl', u: mx, v: BF.CY, r: 0.004, mt: 1, h: 0.6, z: 1.15, c: '#222', sh: false }, { t: 'cyl', u: mx, v: BF.CY, r: 0.24, mt: 1, h: 0.13, z: 1.02, c: '#1e5a3a', sh: false }, { t: 'cyl', u: mx, v: BF.CY, r: 0.2, mt: 1, h: 0.01, z: 1.015, c: '#fff6d8', sh: false });
+  /* balle en liège */
+  out.push({ t: 'sph', u: b.x, v: b.y, r: 0.017, mt: 1, c: '#f2ece0' });
   st.rods.forEach((rod, i) => { const [team, n] = BF_RODS[i], x = BF_RX[i], col = TH.t[team], a = rod.a, py = 0.075;
-    const far = BF.Y0 - 140 + rod.off; out.push({ t: 'cyl', u: x, v: far, r: 0.0075, mt: 1, hb: BF.W + 280, z: py, rx: Math.PI / 2, c: '#dfe5ec', sh: false });
-    const hv = team === 0 ? BF.Y1 + 120 + rod.off : BF.Y0 - 120 - 120 + rod.off; out.push({ t: 'cyl', u: x, v: hv, r: 0.016, mt: 1, h: 0.11, z: py, rx: Math.PI / 2, c: '#18181e', sh: false, grab: i });
-    for (const yb of [BF.Y0 + 6 + rod.off, BF.Y1 - 6 + rod.off]) out.push({ t: 'cyl', u: x, v: yb - 8, r: 0.013, mt: 1, h: 0.012, z: py, rx: Math.PI / 2, c: '#222', sh: false });
+    out.push({ t: 'cyl', u: x, v: BF.Y0 - 190 + rod.off, r: 0.0078, mt: 1, hb: BF.Y1 - BF.Y0 + 380, z: py, rx: Math.PI / 2, c: CH, sh: false });
+    for (const yb of [BF.Y0 + 4 + rod.off, BF.Y1 - 16 + rod.off]) out.push({ t: 'cyl', u: x, v: yb, r: 0.014, mt: 1, h: 0.012, z: py, rx: Math.PI / 2, c: '#1a1a1a', sh: false }); /* butées */
+    const hv = team === 0 ? BF.Y1 + 105 + rod.off : BF.Y0 - 105 - 120 + rod.off; /* poignée en bois tourné */
+    out.push({ t: 'cyl', u: x, v: hv, r: 0.017, mt: 1, h: 0.12, z: py, rx: Math.PI / 2, c: '#e8bb80', sh: false, grab: i, wd: 1 }, { t: 'sph', u: x, v: team === 0 ? hv + 120 : hv, r: 0.019, mt: 1, z: py - 0.019, c: '#d9a567', sh: false }, { t: 'cyl', u: x, v: team === 0 ? hv - 8 : hv + 120, r: 0.011, mt: 1, h: 0.008, z: py, rx: Math.PI / 2, c: '#111', sh: false });
     for (let k = 0; k < n; k++) { const y = bfMenY(i, k) + rod.off, P = { u: x, v: y, py, rz: a, mt: 1, sh: false };
-      out.push(Object.assign({ t: 'box', w: 0.026, d: 0.02, h: 0.05, oy: -0.032, c: col[0] }, P)); /* buste (traversé par la barre) */
-      out.push(Object.assign({ t: 'box', w: 0.018, d: 0.03, h: 0.042, oy: -0.075, c: col[1] }, P)); /* jambes */
-      out.push(Object.assign({ t: 'box', w: 0.03, d: 0.03, h: 0.012, oy: -0.078, ox: 0.007, c: '#111' }, P)); /* pieds */
-      out.push(Object.assign({ t: 'sph', r: 0.012, oy: 0.012, c: '#f2c79a' }, P)); /* tête */
-      out.push(Object.assign({ t: 'sph', r: 0.0125, sy: 0.55, oy: 0.019, c: '#3a2418' }, P)); /* cheveux */
+      out.push(Object.assign({ t: 'sph', r: 0.016, sy: 1.7, oy: -0.03, c: col[0] }, P)); /* maillot : buste arrondi */
+      out.push(Object.assign({ t: 'box', w: 0.006, d: 0.022, h: 0.05, oy: -0.03, ox: 0.013, c: col[1] }, P)); /* bande */
+      out.push(Object.assign({ t: 'sph', r: 0.0085, oy: -0.012, ox: 0, c: col[0] }, P, { v: y - 16 }), Object.assign({ t: 'sph', r: 0.0085, oy: -0.012, c: col[0] }, P, { v: y + 16 })); /* épaules */
+      out.push(Object.assign({ t: 'box', w: 0.024, d: 0.03, h: 0.016, oy: -0.058, c: '#f3efe6' }, P)); /* short */
+      out.push(Object.assign({ t: 'box', w: 0.016, d: 0.026, h: 0.02, oy: -0.075, c: '#f1c597' }, P)); /* jambes */
+      out.push(Object.assign({ t: 'box', w: 0.017, d: 0.027, h: 0.006, oy: -0.084, c: col[1] }, P)); /* chaussettes */
+      out.push(Object.assign({ t: 'box', w: 0.032, d: 0.03, h: 0.012, oy: -0.093, ox: 0.006, c: '#141414' }, P)); /* chaussures */
+      out.push(Object.assign({ t: 'sph', r: 0.0125, oy: 0.012, c: '#f1c597' }, P)); /* tête ronde */
+      out.push(Object.assign({ t: 'sph', r: 0.013, sy: 0.6, oy: 0.019, ox: -0.002, c: '#2a1a10' }, P)); /* cheveux peints */
       out.push({ t: 'shadow', u: x + Math.sin(a) * 30, v: y, r: 16 }); }
   });
   return out;
