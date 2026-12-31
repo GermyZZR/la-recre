@@ -172,7 +172,7 @@ async function vrStart() {
   vrInitGL(gl);
   const land = E.g && E.g.orient === 'landscape';
   E.xr = land ? { w: 1600, h: 900 } : { w: 1000, h: 1500 };
-  if (E.g && E.g.vr3d && E.g.vr3d.vrH && E.st && E.st.duo && E.mode !== 'guest') { E.st.H = E.g.vr3d.vrH; } /* table plus longue en VR */
+  if (E.g && E.g.vr3d && E.g.vr3d.vrH && E.st && E.st.duo && E.mode !== 'guest') { E.st.H = E.g.vr3d.vrH; if (E.g.home) E.g.home(E.st); if (E.g.serve && E.st.px !== undefined) { E.st._pi = 0; E.g.serve(E.st, -1); for (const k of E.st.xp || []) { E.st._pi = 1; ahSwap(E.st, k); E.g.serve(E.st, -1); ahSwap(E.st, k); } E.st._pi = 0; } } /* table plus longue en VR : maillets remis contre le bord, palets au centre */
   VR.t0 = 0; VR.mode = E.g && E.g.vr3d ? '3d' : land ? 'screen' : 'table'; VR.ptr = {}; VR.btnY = 0; vrWrapBg();
   resize();
   s.addEventListener('end', vrEnd);
@@ -267,7 +267,7 @@ function vrFrame(t, frame) {
   if (ctl.Y && !VR.btnY) { VR.yT = t; VR.yDone = 0; } /* Y court : changer de vue · Y long (0,6 s) : salle de jeux ⇄ vraie pièce */
   if (ctl.Y && !VR.yDone && VR.isAR && t - VR.yT > 600) { VR.yDone = 1; vrPtToggle(); }
   if (!ctl.Y && VR.btnY && !VR.yDone) { const L = g.vr3d ? ['3d', 'table', 'screen'] : ['table', 'screen']; VR.mode = L[(L.indexOf(VR.mode) + 1) % L.length]; } VR.btnY = ctl.Y;
-  if (VR.mode === '3d' && g.vr3d) vr3dHand(frame, s);
+  if (VR.mode === '3d' && g.vr3d) { if (g.vr3d.onFrame && g.vr3d.onFrame(frame, s, t)) {} else vr3dHand(frame, s); } /* un jeu peut gérer lui-même les manettes (ping-pong en vraie 3D) */
   if (g.padIn) gpApply(0, { lx: ctl.lx, ly: ctl.ly, a: ctl.A || ctl.rg, b: ctl.rt || ctl.B });
   else gpApply(0, { lx: ctl.lx, ly: ctl.ly, a: (ctl.rt && (g.input === 'stick' || g.input === 'button' || g.rawKeys)) || ctl.A, b: ctl.B || ctl.rg, x: ctl.X, y: ctl.lg });
   if (ctl.rx !== undefined) gpApply(1, { lx: ctl.rx, ly: ctl.ry });
@@ -285,7 +285,7 @@ function vrScoreCanvas() { const st = E.st; if (!st) return null; const cv = VR.
   c.clearRect(0, 0, 1024, 256); c.fillStyle = 'rgba(14,16,36,.9)'; c.beginPath(); c.roundRect ? c.roundRect(0, 0, 1024, 256, 40) : c.rect(0, 0, 1024, 256); c.fill();
   const ps = E.g.vrScore ? E.g.vrScore(st) : st.players.filter((p) => p.alive !== 0).map((p) => ({ col: SEATS[p.seat].c, emo: p.bot ? '🤖' : p.emo, score: p.score ?? 0, name: p.bot ? 'Robot' : p.name || '' })), n = ps.length || 1, w = 1024 / n; c.textAlign = 'center'; c.textBaseline = 'middle';
   ps.forEach((p, i) => { const x = w * (i + 0.5); c.fillStyle = p.col; c.beginPath(); c.arc(x - 90, 90, 44, 0, TAU); c.fill(); c.font = `60px ${FONT}`; c.fillText(p.emo, x - 90, 94); c.fillStyle = '#fff'; c.font = `900 92px ${FONT}`; c.fillText(String(p.score), x + 50, 96); c.font = `700 30px ${FONT}`; c.fillStyle = 'rgba(255,255,255,.75)'; c.fillText(String(p.name).slice(0, 14), x, 176); });
-  const msg = st.phase === 'count' ? String(Math.max(1, 3 - Math.floor(st.pt / 0.7))) : (st.phase === 'end' || st.phase === 'over') && st.banner ? st.banner : ''; if (msg) { c.fillStyle = '#ffd84a'; c.font = `900 36px ${FONT}`; c.fillText(msg.slice(0, 40), 512, 228); }
+  const msg = st.phase === 'count' ? String(Math.max(1, 3 - Math.floor(st.pt / 0.7))) : (st.phase === 'end' || st.phase === 'over') && st.banner ? st.banner : st.vmsg || ''; if (msg) { c.fillStyle = '#ffd84a'; c.font = `900 36px ${FONT}`; c.fillText(msg.slice(0, 40), 512, 228); }
   return cv; }
 function XLc() { return E.xl || vrLayers(); }
 function vrRender(frame, P, rays, t) {
@@ -359,6 +359,7 @@ function vrRender(frame, P, rays, t) {
         for (const sz of [-1, 1]) lit(R.M.box, M4.mul(M4.tr(0, top + wh / 2, m.zc + sz * (m.d / 2 + 0.02)), M4.sc(m.w + 0.08, wh, 0.04)), wc);
         for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const len = (m.d - gw * 2) / 2; lit(R.M.box, M4.mul(M4.tr(sx * (m.w / 2 + 0.02), top + wh / 2, m.zc + sz * (gw + len / 2)), M4.sc(0.04, wh, len)), wc); }
         for (const sx of [-1, 1]) lit(R.M.box, M4.mul(M4.tr(sx * (m.w / 2 + 0.06), top + 0.05, m.zc), M4.sc(0.08, 0.1, gw * 2)), [0.05, 0.05, 0.06, 1]); }
+      if (D.world) D.world({ lit, shadow, mesh: (key, pts, th) => { R.cache = R.cache || {}; return R.cache[key] || (R.cache[key] = vrPrism(gl, pts, th)); }, M: R.M, top, m, casters, quad });
       if (D.castShadows && casters.length) { /* ombres portées : silhouettes projetées depuis la suspension sur le tapis, sans double assombrissement, bords adoucis */
         const pr = R.col; gl.useProgram(pr.p); gl.enable(gl.STENCIL_TEST); gl.depthMask(false); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2);
         const Lc = D.light || [0, top + 1.0, m.zc], hP = top + 0.0012;
@@ -401,7 +402,7 @@ function vrRender(frame, P, rays, t) {
       lit(R.M.cyl, M4.mul(B, M4.mul(M4.rx(Math.PI / 2), M4.sc(0.075, 0.025, 0.075))), hv ? [1, 0.85, 0.3, 1] : VR.pt ? [0.15, 0.6, 0.55, 1] : [0.2, 0.2, 0.35, 1]);
       lit(R.M.sph, M4.mul(B, M4.mul(M4.tr(0, 0, 0.026), M4.sc(0.05, 0.028, 0.012))), [1, 1, 1, 1]); lit(R.M.sph, M4.mul(B, M4.mul(M4.tr(0, 0, 0.034), M4.sc(0.017, 0.017, 0.008))), [0.08, 0.1, 0.2, 1]); }
     /* rayons des manettes + curseur */
-    for (const H of rays) {
+    for (const H of rays) { if (VR.hideRay && VR.hideRay === H.hand) continue;
       const e = V3.add(H.o, H.d, H.t), col = H.on ? (H.down ? [1, 0.85, 0.3, 1] : [0.6, 0.9, 1, 0.9]) : [1, 1, 1, 0.35];
       gl.useProgram(R.col.p); gl.uniformMatrix4fv(R.col.u.uM, false, VPm); gl.uniform4fv(R.col.u.uC, col); gl.bindBuffer(gl.ARRAY_BUFFER, R.line); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([...H.o, ...e]), gl.DYNAMIC_DRAW); gl.enableVertexAttribArray(R.col.pos); gl.vertexAttribPointer(R.col.pos, 3, gl.FLOAT, false, 0, 0); gl.drawArrays(gl.LINES, 0, 2);
       if (H.on) draw(R.col, R.cube, M4.mul(M4.tr(e[0], e[1], e[2]), M4.sc(0.025, 0.025, 0.025)), 3, (pr) => gl.uniform4fv(pr.u.uC, col));

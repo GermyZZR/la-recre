@@ -147,14 +147,15 @@ defGame({
   round(st) {
     for (const p of st.players) {
       p.lives = 3; p.alive = 1; p.mvx = 0; p.mvy = 0;
-      /* départ : maillet posé contre son but (repère simple pour attraper le maillet et caler la main) */
-      if (st.duo) { p.mx = 500; p.my = p.seat === 0 ? (st.H || 1000) - AH_MR - 2 : AH_MR + 2; }
-      else { const a = AH_A[p.seat] + Math.PI / 4; p.mx = BC[p.seat][0] + Math.cos(a) * (AH_GR + 10); p.my = BC[p.seat][1] + Math.sin(a) * (AH_GR + 10); }
-      p.glx = 0; p.gly = 0;
     }
+    this.home(st);
     st._pi = 0; this.serve(st, -1); st.xp = [];
     for (let i = 1; i < (this.npk || 1); i++) { const k = {}; st._pi = i; ahSwap(st, k); this.serve(st, -1); ahSwap(st, k); st.xp.push(k); } st._pi = 0;
   },
+  /* départ : maillet posé contre le bord de la table côté joueur, centré devant son but (repère simple pour l'attraper et caler la main) */
+  home(st) { for (const p of st.players) { p.glx = 0; p.gly = 0; p.hvx = 0; p.hvy = 0; p._tx = undefined;
+    if (st.duo) { p.mx = 500; p.my = p.seat === 0 ? (st.H || 1000) - AH_MR - 2 : AH_MR + 2; }
+    else { const a = AH_A[p.seat] + Math.PI / 4; p.mx = BC[p.seat][0] + Math.cos(a) * (AH_GR + 10); p.my = BC[p.seat][1] + Math.sin(a) * (AH_GR + 10); } } },
   serve(st, toward) {
     st.px = 500 + ((this.npk || 1) > 1 ? (st._pi ? 110 : -110) : 0); st.py = (st.H || 1000) / 2; st.wait = 0.9;
     let a;
