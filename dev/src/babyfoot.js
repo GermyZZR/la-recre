@@ -227,21 +227,33 @@ function bfPieces(st) {
   out.push({ t: 'cyl', u: mx, v: BF.CY, r: 0.004, mt: 1, h: 0.6, z: 1.15, c: '#222', sh: false }, { t: 'cyl', u: mx, v: BF.CY, r: 0.24, mt: 1, h: 0.13, z: 1.02, c: '#1e5a3a', sh: false }, { t: 'cyl', u: mx, v: BF.CY, r: 0.2, mt: 1, h: 0.01, z: 1.015, c: '#fff6d8', sh: false });
   /* balle en liège */
   out.push({ t: 'sph', u: b.x, v: b.y, r: 0.017, mt: 1, c: '#f2ece0' });
-  st.rods.forEach((rod, i) => { const [team, n] = BF_RODS[i], x = BF_RX[i], col = TH.t[team], a = rod.a, py = 0.075;
+  st.rods.forEach((rod, i) => { const [team, n] = BF_RODS[i], x = BF_RX[i], col = TH.t[team], a = rod.a, py = 0.075, T = bfTravel(i), dir = team === 0 ? 1 : -1;
     out.push({ t: 'cyl', u: x, v: BF.Y0 - 190 + rod.off, r: 0.0078, mt: 1, hb: BF.Y1 - BF.Y0 + 380, z: py, rx: Math.PI / 2, c: CH, sh: false });
-    for (const yb of [BF.Y0 + 4 + rod.off, BF.Y1 - 16 + rod.off]) out.push({ t: 'cyl', u: x, v: yb, r: 0.014, mt: 1, h: 0.012, z: py, rx: Math.PI / 2, c: '#1a1a1a', sh: false }); /* butées */
+    /* trous dans les flancs, un peu plus grands que la barre, avec bague laiton */
+    for (const pv of [BF.Y0 - 38, BF.Y0 - 7, BF.Y1 + 4, BF.Y1 + 35]) { out.push({ t: 'cyl', u: x, v: pv - 1, r: 0.017, mt: 1, h: 0.004, z: py, rx: Math.PI / 2, c: '#b89a52', sh: false }, { t: 'cyl', u: x, v: pv - 1.5, r: 0.0125, mt: 1, h: 0.005, z: py, rx: Math.PI / 2, c: '#0a0a0a', sh: false }); }
+    /* butées caoutchouc et ressorts de fin de course (ils s'écrasent contre le flanc en bout de course) */
+    const b0 = BF.Y0 + 14 + (rod.off + T), b1 = BF.Y1 - 14 - (T - rod.off);
+    for (const [bv, side] of [[b0, -1], [b1, 1]]) { out.push({ t: 'cyl', u: x, v: bv - 6, r: 0.0135, mt: 1, h: 0.012, z: py, rx: Math.PI / 2, c: '#1a1a1a', sh: false });
+      const wall = side < 0 ? BF.Y0 : BF.Y1, gap = Math.abs(bv - wall) - 6, len = Math.max(6, Math.min(26, gap)), nT = 7;
+      for (let q = 0; q < nT; q++) { const vv = side < 0 ? bv - 6 - (q + 0.5) * len / nT : bv + 6 + (q + 0.5) * len / nT; out.push({ t: 'cyl', u: x, v: vv - 1, r: 0.0105, mt: 1, h: 0.0016, z: py, rx: Math.PI / 2, c: '#cfd5dc', sh: false }); } }
     const hv = team === 0 ? BF.Y1 + 80 + rod.off : BF.Y0 - 80 - 110 + rod.off; /* poignée en bois foncé, écrou chromé */
     out.push({ t: 'cyl', u: x, v: hv, r: 0.016, mt: 1, h: 0.11, z: py, rx: Math.PI / 2, c: '#3a2216', sh: false, grab: i, wd: 1 }, { t: 'sph', u: x, v: team === 0 ? hv + 110 : hv, r: 0.017, mt: 1, z: py - 0.017, c: '#2a160e', sh: false }, { t: 'cyl', u: x, v: team === 0 ? hv - 16 : hv + 110, r: 0.014, mt: 1, h: 0.016, z: py, rx: Math.PI / 2, c: '#dfe4ea', sh: false });
-    for (let k = 0; k < n; k++) { const y = bfMenY(i, k) + rod.off, P = { u: x, v: y, py, rz: a, mt: 1, sh: false };
-      out.push(Object.assign({ t: 'sph', r: 0.016, sy: 1.7, oy: -0.03, c: col[0] }, P)); /* maillot : buste arrondi */
-      out.push(Object.assign({ t: 'box', w: 0.006, d: 0.022, h: 0.05, oy: -0.03, ox: 0.013, c: col[1] }, P)); /* bande */
-      out.push(Object.assign({ t: 'sph', r: 0.0085, oy: -0.012, ox: 0, c: col[0] }, P, { v: y - 16 }), Object.assign({ t: 'sph', r: 0.0085, oy: -0.012, c: col[0] }, P, { v: y + 16 })); /* épaules */
-      out.push(Object.assign({ t: 'box', w: 0.024, d: 0.03, h: 0.016, oy: -0.058, c: col[2] || '#f3efe6' }, P)); /* short */
-      out.push(Object.assign({ t: 'box', w: 0.016, d: 0.026, h: 0.02, oy: -0.075, c: '#f1c597' }, P)); /* jambes */
-      out.push(Object.assign({ t: 'box', w: 0.017, d: 0.027, h: 0.006, oy: -0.084, c: col[1] }, P)); /* chaussettes */
-      out.push(Object.assign({ t: 'box', w: 0.032, d: 0.03, h: 0.012, oy: -0.093, ox: 0.006, c: '#141414' }, P)); /* chaussures */
-      out.push(Object.assign({ t: 'sph', r: 0.0125, oy: 0.012, c: '#f1c597' }, P)); /* tête ronde */
-      out.push(Object.assign({ t: 'sph', r: 0.013, sy: 0.6, oy: 0.019, ox: -0.002, c: '#2a1a10' }, P)); /* cheveux peints */
+    for (let k = 0; k < n; k++) { const y = bfMenY(i, k) + rod.off, P = { u: x, v: y, py, rz: a, mt: 1, sh: false }, S = (o) => out.push(Object.assign({}, P, o)), SK = '#efc095', HAIR = ['#2a1a10', '#6a3a1a', '#d8b060', '#141414'][(i * 3 + k) % 4], SH = col[2] || '#f3efe6', ZS = 0.001; /* mm → m sur l'axe de la barre */
+      /* figurine sculptée : tête, visage, cheveux, cou, buste galbé, bras, short, cuisses, chaussettes, crampons */
+      S({ t: 'sph', r: 0.0105, oy: 0.022, c: SK }); /* tête */
+      S({ t: 'sph', r: 0.0112, sy: 0.62, sx: 1.02, oy: 0.0262, ox: -dir * 0.0012, c: HAIR }); /* cheveux */
+      for (const ez of [-4, 4]) S({ t: 'sph', r: 0.0016, oy: 0.0235, ox: dir * 0.0096, v: y + ez, c: '#1a1a22' }); /* yeux */
+      S({ t: 'sph', r: 0.0022, oy: 0.0205, ox: dir * 0.0102, c: '#e3a87c' }); /* nez */
+      for (const ez of [-10.5, 10.5]) S({ t: 'sph', r: 0.0024, oy: 0.021, v: y + ez, c: SK }); /* oreilles */
+      S({ t: 'cyl', vert: 1, r: 0.0048, h: 0.007, oy: 0.008, c: SK }); /* cou */
+      S({ t: 'sph', r: 0.012, sx: 1.0, sy: 1.75, sz: 1.32, oy: -0.006, c: col[0] }); /* buste galbé */
+      S({ t: 'sph', r: 0.0062, sy: 0.6, sx: 1.1, oy: 0.012, c: col[1] }); /* col */
+      S({ t: 'box', w: 0.003, h: 0.03, d: 0.006, oy: -0.006, ox: dir * 0.0118, c: col[1] }); /* bande du maillot */
+      for (const ez of [-15.5, 15.5]) { S({ t: 'sph', r: 0.0068, oy: 0.008, v: y + ez, c: col[0] }); S({ t: 'sph', r: 0.0052, sy: 2.1, oy: -0.006, v: y + ez * 1.18, c: col[0] }); S({ t: 'sph', r: 0.0044, sy: 1.6, oy: -0.022, v: y + ez * 1.2, c: SK }); } /* épaules, bras, avant-bras */
+      S({ t: 'sph', r: 0.0128, sx: 0.95, sy: 0.85, sz: 1.3, oy: -0.031, c: SH }); /* short */
+      for (const ez of [-6.5, 6.5]) { S({ t: 'sph', r: 0.006, sy: 1.75, oy: -0.045, v: y + ez, c: SK }); /* cuisse + genou */
+        S({ t: 'cyl', vert: 1, r: 0.0056, h: 0.016, oy: -0.071, v: y + ez, c: col[1] }); S({ t: 'cyl', vert: 1, r: 0.0059, h: 0.003, oy: -0.058, v: y + ez, c: col[0] }); /* chaussettes rayées */
+        S({ t: 'sph', r: 0.0064, sx: 1.75, sy: 0.75, oy: -0.0735, ox: dir * 0.0045, v: y + ez, c: '#121214' }); } /* crampons */
       out.push({ t: 'shadow', u: x + Math.sin(a) * 30, v: y, r: 16 }); }
   });
   return out;

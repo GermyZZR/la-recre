@@ -96,7 +96,8 @@ function vrInitGL(gl) {
     'if(uG>.5){vec3 a=abs(n);vec2 uv;vec3 T;vec3 B;if(a.y>a.x&&a.y>a.z){uv=vP.xz;T=vec3(1,0,0);B=vec3(0,0,1);}else if(a.z>a.x){uv=vP.xy;T=vec3(1,0,0);B=vec3(0,1,0);}else{uv=vP.zy;T=vec3(0,0,1);B=vec3(0,1,0);}'+
     'uv=uv*vec2(.5,.9);float e=1./512.;float h=texture2D(uWT,uv).r;float hx=texture2D(uWT,uv+vec2(e,0.)).r;float hy=texture2D(uWT,uv+vec2(0.,e)).r;float t=texture2D(uWT,uv).g;'+
     'n=normalize(n-(T*(hx-h)+B*(hy-h))*3.5);col=uC.rgb*mix(.72,1.08,h)*(.95+t*.1);gl2=48.;sp=.22+.2*h;}'+
-    'float l=max(dot(n,normalize(vec3(.3,1.,.45))),0.);float r=pow(max(dot(n,normalize(vec3(-.2,.9,.6))),0.),gl2);gl_FragColor=vec4(col*(.38+.72*l)+vec3(r*sp),uC.a);}');
+    'float l=max(dot(n,normalize(vec3(.3,1.,.45))),0.);float f=max(dot(n,normalize(vec3(-.35,.3,1.))),0.);float b=max(dot(n,normalize(vec3(.6,.2,-.8))),0.);float hemi=.5+.5*n.y;float r=pow(max(dot(n,normalize(vec3(-.2,.9,.6))),0.),gl2)+.5*pow(max(dot(n,normalize(vec3(-.3,.4,1.))),0.),gl2);'+
+    'gl_FragColor=vec4(col*(.26+.16*hemi+.62*l+.36*f+.14*b)+vec3(r*sp),uC.a);}' /* lumière principale + appoint de face + contre-jour léger */);
   R.lit.nrm = gl.getAttribLocation(R.lit.p, 'aN');
   R.woodT = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, R.woodT); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, woodCanvas()); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
   R.tb = gl.createTexture(); R.tf = gl.createTexture(); for (const tx of [R.tb, R.tf]) { gl.bindTexture(gl.TEXTURE_2D, tx); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); }
@@ -333,7 +334,7 @@ function vrRender(frame, P, rays, t) {
         if (q.t === 'prism') { const key = q.key; R.cache = R.cache || {}; if (!R.cache[key]) R.cache[key] = vrPrism(gl, q.pts, q.th); lit(R.cache[key], M4.tr(w3[0], top + (q.z || 0), w3[2]), col, q.wd); continue; }
         if (q.py !== undefined) { /* pièce qui pivote autour d'un axe (joueurs de baby-foot autour de leur barre) */
           const M = M4.mul(M4.mul(M4.tr(w3[0], top + q.py, w3[2]), M4.rz(q.rz || 0)), M4.tr(q.ox || 0, q.oy || 0, 0));
-          if (q.t === 'sph') { const sy = q.sy || 1; lit(R.M.sph, M4.mul(M, M4.sc(r, r * sy, r)), col); } else if (q.t === 'cyl') lit(R.M.cyl, M4.mul(M, M4.mul(M4.rx(Math.PI / 2), M4.sc(r, q.h, r))), col, q.wd); else lit(R.M.box, M4.mul(M, M4.sc(W, q.h, Dd)), col, q.wd); continue; }
+          if (q.t === 'sph') { const sy = q.sy || 1; lit(R.M.sph, M4.mul(M, M4.sc(r * (q.sx || 1), r * sy, r * (q.sz || 1))), col); } else if (q.t === 'cyl') lit(R.M.cyl, M4.mul(M, q.vert ? M4.sc(r, q.h, r) : M4.mul(M4.rx(Math.PI / 2), M4.sc(r, q.h, r))), col, q.wd); else lit(R.M.box, M4.mul(M, M4.sc(W, q.h, Dd)), col, q.wd); continue; }
         let M = M4.tr(w3[0], y0, w3[2]); if (q.ry) M = M4.mul(M, M4.ry(q.ry)); if (q.rx) M = M4.mul(M, M4.rx(q.rx));
         if (q.grab !== undefined && VR.rodG && Object.values(VR.rodG).some((g2) => g2.rod === q.grab)) col.splice(0, 3, 1, 0.85, 0.3);
         if (q.t === 'cyl') lit(R.M.cyl, M4.mul(M, M4.sc(r, h, r)), col, q.wd);
