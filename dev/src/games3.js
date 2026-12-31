@@ -138,7 +138,7 @@ defGame({
         const C = SEATS[p.seat].c, D = SEATS[p.seat].d; /* vrai maillet : semelle, jonc chromé, dôme, col, manche, pommeau */
         out.push({ t: 'cyl', u: x, v: y, r: AH_MR, h: 0.014, c: D }, { t: 'cyl', u: x, v: y, r: AH_MR * 1.01, z: 0.012, h: 0.006, c: '#dfe6f0', sh: false }, { t: 'sph', u: x, v: y, r: AH_MR * 0.93, sy: 0.2, z: 0.012, c: C, sh: false },
           { t: 'cyl', u: x, v: y, r: AH_MR * 0.42, z: 0.028, h: 0.012, c: D, sh: false }, { t: 'cyl', u: x, v: y, r: AH_MR * 0.27, z: 0.034, h: 0.06, c: C, sh: false }, { t: 'cyl', u: x, v: y, r: AH_MR * 0.33, z: 0.088, h: 0.008, c: '#dfe6f0', sh: false }, { t: 'sph', u: x, v: y, r: AH_MR * 0.44, sy: 0.8, z: 0.092, c: C, sh: false }); }
-      if (st.px !== undefined) { const gx = st._gx !== undefined ? clamp(st._gx, AH_PR, 1000 - AH_PR) : st.px, gy = st._gy !== undefined ? st._gy : st.py; out.push({ t: 'cyl', u: gx, v: gy, r: AH_PR, h: 0.012, c: '#1b1b2a' }, { t: 'cyl', u: gx, v: gy, r: AH_PR * 0.98, z: 0.011, h: 0.003, c: '#ffcf3a', sh: false }, { t: 'cyl', u: gx, v: gy, r: AH_PR * 0.62, z: 0.012, h: 0.003, c: '#ff4d4d', sh: false }); }
+      ahEach(st, () => { if (st.px !== undefined) { const gx = st._gx !== undefined ? clamp(st._gx, AH_PR, 1000 - AH_PR) : st.px, gy = st._gy !== undefined ? st._gy : st.py; out.push({ t: 'cyl', u: gx, v: gy, r: AH_PR, h: 0.012, c: '#1b1b2a' }, { t: 'cyl', u: gx, v: gy, r: AH_PR * 0.98, z: 0.011, h: 0.003, c: '#ffcf3a', sh: false }, { t: 'cyl', u: gx, v: gy, r: AH_PR * 0.62, z: 0.012, h: 0.003, c: '#ff4d4d', sh: false }); } });
       return out; },
   },
   tag: 'Le vrai, à 2, 3 ou 4',
@@ -147,13 +147,16 @@ defGame({
   round(st) {
     for (const p of st.players) {
       p.lives = 3; p.alive = 1; p.mvx = 0; p.mvy = 0;
-      if (st.duo) { p.mx = 500; p.my = p.seat === 0 ? (st.H || 1000) - 140 : 140; }
-      else { const a = AH_A[p.seat] + Math.PI / 4; p.mx = BC[p.seat][0] + Math.cos(a) * 320; p.my = BC[p.seat][1] + Math.sin(a) * 320; }
+      /* départ : maillet posé contre son but (repère simple pour attraper le maillet et caler la main) */
+      if (st.duo) { p.mx = 500; p.my = p.seat === 0 ? (st.H || 1000) - AH_MR - 2 : AH_MR + 2; }
+      else { const a = AH_A[p.seat] + Math.PI / 4; p.mx = BC[p.seat][0] + Math.cos(a) * (AH_GR + 10); p.my = BC[p.seat][1] + Math.sin(a) * (AH_GR + 10); }
+      p.glx = 0; p.gly = 0;
     }
-    this.serve(st, -1);
+    st._pi = 0; this.serve(st, -1); st.xp = [];
+    for (let i = 1; i < (this.npk || 1); i++) { const k = {}; st._pi = i; ahSwap(st, k); this.serve(st, -1); ahSwap(st, k); st.xp.push(k); } st._pi = 0;
   },
   serve(st, toward) {
-    st.px = 500; st.py = (st.H || 1000) / 2; st.wait = 0.9;
+    st.px = 500 + ((this.npk || 1) > 1 ? (st._pi ? 110 : -110) : 0); st.py = (st.H || 1000) / 2; st.wait = 0.9;
     let a;
     if (st.duo && toward >= 0) a = (toward === 0 ? Math.PI / 2 : -Math.PI / 2) + rnd(-0.5, 0.5);
     else if (!st.duo && toward >= 0) a = Math.atan2(BC[toward][1] - 500, BC[toward][0] - 500) + rnd(-0.4, 0.4);
@@ -173,7 +176,7 @@ defGame({
       if (!p.alive) continue;
       const ox = p.mx, oy = p.my;
       let vx, vy;
-      if (p.bot) { [vx, vy] = ahBot(st, p, { x: st.px, y: st.py, vx: st.vx, vy: st.vy }, dt); } else if (0) {
+      if (p.bot) { const [gx, gy] = this.goalPt(st, p.seat), L = [{ x: st.px, y: st.py, vx: st.vx, vy: st.vy, w: st.wait }, ...(st.xp || []).map((q) => ({ x: q.px, y: q.py, vx: q.vx, vy: q.vy, w: q.wait }))], A = L.filter((q) => !(q.w > 0)); [vx, vy] = ahBot(st, p, (A.length ? A : L).sort((a, b) => dist(a.x, a.y, gx, gy) - dist(b.x, b.y, gx, gy))[0], dt); } else if (0) {
         const [gx, gy] = this.goalPt(st, p.seat), mineZone = st.duo ? (p.seat === 0 ? st.py > (st.H || 1000) / 2 - 30 : st.py < (st.H || 1000) / 2 + 30) : dist(st.px, st.py, gx, gy) < AH_ZONE + 60;
         let tx, ty;
         if (mineZone) { const d = dist(st.px, st.py, gx, gy) || 1; tx = st.px + (st.px - gx) / d * -18; ty = st.py + (st.py - gy) / d * -18; }
@@ -189,16 +192,27 @@ defGame({
       /* élan du maillet gardé ~0,12 s : en ligne le doigt arrive par à-coups, la frappe garde quand même sa puissance */
       const kf = Math.exp(-dt * 9); if (Math.hypot(p.mvx, p.mvy) >= Math.hypot(p.hvx || 0, p.hvy || 0) * kf) { p.hvx = p.mvx; p.hvy = p.mvy; } else { p.hvx *= kf; p.hvy *= kf; }
     }
-    if (st.wait > 0) { st.wait -= dt; return; }
+    /* chaque palet suit exactement la même physique (air hockey à 1 ou 2 palets) */
+    const PK = [null, ...(st.xp || [])];
+    for (let pi = 0; pi < PK.length; pi++) { const k = PK[pi]; st._pi = pi; if (k) ahSwap(st, k); this.puckRun(st, dt); if (k) ahSwap(st, k); if (st.phase !== 'play') { st._pi = 0; return; } }
+    st._pi = 0;
+    if (st.xp && st.xp.length) { /* les palets se cognent entre eux */
+      const P = [{ o: st, k: 0 }, ...st.xp.map((q) => ({ o: q, k: 1 }))], r = AH_PR;
+      for (let a = 0; a < P.length; a++) for (let b = a + 1; b < P.length; b++) { const A = P[a].o, B = P[b].o; if (A.wait > 0 || B.wait > 0) continue; const d = dist(A.px, A.py, B.px, B.py); if (d < 2 * r && d > 0) { const nx = (A.px - B.px) / d, ny = (A.py - B.py) / d, ov = 2 * r - d; A.px += nx * ov / 2; A.py += ny * ov / 2; B.px -= nx * ov / 2; B.py -= ny * ov / 2; const vn = (A.vx - B.vx) * nx + (A.vy - B.vy) * ny; if (vn < 0) { A.vx -= vn * nx * 0.95; A.vy -= vn * ny * 0.95; B.vx += vn * nx * 0.95; B.vy += vn * ny * 0.95; fx('bounce'); } } }
+    }
+    st.flash = Math.max(0, (st.flash || 0) - dt);
+  },
+  puckRun(st, dt) {
+    if (st.wait > 0) { st.wait -= dt; return false; }
     /* sous-pas : maillets et palet rapides ne se traversent jamais */
     let mv = Math.hypot(st.vx, st.vy) * dt; for (const p of st.players) if (p.alive) mv = Math.max(mv, dist(p._ox, p._oy, p.mx, p.my));
     const N = clamp(Math.ceil(mv / 20), 1, 12), h = dt / N; for (const p of st.players) { p._fx = p.mx; p._fy = p.my; }
     let end = false;
     for (let i = 1; i <= N && !end; i++) { for (const p of st.players) if (p.alive) { p.mx = p._ox + (p._fx - p._ox) * i / N; p.my = p._oy + (p._fy - p._oy) * i / N; } end = this.puckStep(st, h); }
     for (const p of st.players) { p.mx = p._fx; p.my = p._fy; }
-    if (end) return;
+    if (end) return true;
     { const k = { x: st.px, y: st.py, vx: st.vx, vy: st.vy, _jam: st._jam }; ahJam(st, k, dt); st.vx = k.vx; st.vy = k.vy; st._jam = k._jam; }
-    st.flash = Math.max(0, (st.flash || 0) - dt);
+    return false;
   },
   puckStep(st, h) {
     const f = Math.exp(-0.35 * h); st.vx *= f; st.vy *= f;
@@ -278,7 +292,7 @@ defGame({
       }
     }
     if (E.mode === 'guest' && E.lastS) { /* invité : le palet avance entre deux nouvelles de l'hôte, et son maillet suit le doigt tout de suite */
-      const age = Math.min(0.08, (performance.now() - E.lastS) / 1000); if (st.wait <= 0 && st.px !== undefined) { st._gx = st.px + st.vx * age; st._gy = st.py + st.vy * age; } else { st._gx = st.px; st._gy = st.py; }
+      const age = Math.min(0.08, (performance.now() - E.lastS) / 1000); ahEach(st, () => { if (st.wait <= 0 && st.px !== undefined) { st._gx = st.px + st.vx * age; st._gy = st.py + st.vy * age; } else { st._gx = st.px; st._gy = st.py; } });
       const me = st.players[E.mySeat], t = E.touch[E.mySeat]; if (me && me.alive && t && t.on) { const q = { seat: me.seat, mx: t.x + this.grip(st, me.seat)[0], my: t.y + this.grip(st, me.seat)[1] }; this.clampM(st, q); me._dx = q.mx; me._dy = q.my; } else if (me) { me._dx = undefined; }
     }
     if (!E.vr3d) for (const p of st.players) {
@@ -287,12 +301,14 @@ defGame({
       token3d(c, mxx, my, AH_MR, SEATS[p.seat].c, SEATS[p.seat].d); token3d(c, mxx, my - 3, 28, SEATS[p.seat].c, SEATS[p.seat].d, { ridges: false });
       emoji(c, p.bot ? '🤖' : p.emo, mxx, my, 34);
     }
-    if (st.px !== undefined && !E.vr3d) { const gx = st._gx !== undefined ? clamp(st._gx, AH_PR, 1000 - AH_PR) : st.px, py = st._gy !== undefined ? st._gy : st.py; c.fillStyle = '#1b1b2a'; c.shadowColor = '#0006'; c.shadowBlur = 10; c.beginPath(); c.arc(gx, py, AH_PR, 0, TAU); c.fill(); c.shadowBlur = 0; c.strokeStyle = '#ffd84a'; c.lineWidth = 5; c.beginPath(); c.arc(gx, py, AH_PR * 0.6, 0, TAU); c.stroke(); }
+    ahEach(st, () => { if (st.px !== undefined && !E.vr3d) { const gx = st._gx !== undefined ? clamp(st._gx, AH_PR, 1000 - AH_PR) : st.px, py = st._gy !== undefined ? st._gy : st.py; c.fillStyle = '#1b1b2a'; c.shadowColor = '#0006'; c.shadowBlur = 10; c.beginPath(); c.arc(gx, py, AH_PR, 0, TAU); c.fill(); c.shadowBlur = 0; c.strokeStyle = '#ffd84a'; c.lineWidth = 5; c.beginPath(); c.arc(gx, py, AH_PR * 0.6, 0, TAU); c.stroke(); } });
   },
 });
 
 const AH_OFF = 100; // décalage maillet / doigt
 /* Maillet du joueur : suit le doigt / la main ; lâché en mouvement, il glisse sur le coussin d'air et rebondit sur les bandes */
+function ahEach(st, fn) { fn(); for (const k of st.xp || []) { ahSwap(st, k); try { fn(); } finally { ahSwap(st, k); } } }
+function ahSwap(st, k) { for (const f of ['px', 'py', 'vx', 'vy', 'wait', '_jam', '_gx', '_gy']) { const t = st[f]; st[f] = k[f]; k[f] = t; } }
 function ahHuman(st, p, t, dt, mxs) {
   if (t.on) { const [ox, oy] = GMAP.hockey.grip(st, p.seat), gx = t.x + ox, gy = t.y + oy, d = dist(gx, gy, p.mx, p.my), k = d > mxs * dt ? mxs * dt / d : 1; p._hd = 1; p.glx = 0; p.gly = 0; return [(gx - p.mx) * k / dt, (gy - p.my) * k / dt]; }
   if (p._hd) { p._hd = 0; const s = Math.hypot(p.hvx || 0, p.hvy || 0), c = s > 3200 ? 3200 / s : 1; p.glx = (p.hvx || 0) * c; p.gly = (p.hvy || 0) * c; }

@@ -877,85 +877,11 @@ defGame({
 });
 
 /* ---------- HOCKEY 2 PALETS ---------- */
+/* Air hockey à 2 palets : exactement le même jeu (table, maillets, glisse, robot, VR 3D…), avec un second palet */
 defGame({
-  id: 'hockey2', name: 'Hockey à 2 palets', icon: '🏑', cat: 'agilite', min: 2, max: 4, target: 7, input: 'touch',
-  seatRot(s) { return GMAP.hockey.seatRot(s); }, grip(st, s) { return GMAP.hockey.grip(st, s); }, ctrlPos(st, s) { return GMAP.hockey.ctrlPos(st, s); }, touchSeat(st, x, y) { return GMAP.hockey.touchSeat(st, x, y); },
-  grad: ['#ffd26f', '#3677ff'],
+  ...GMAP.hockey, id: 'hockey2', name: 'Hockey à 2 palets', icon: '🏑', grad: ['#ffd26f', '#3677ff'], npk: 2,
   tag: 'Le air hockey, en double chaos',
-  how: 'Comme le air hockey, mais avec DEUX palets en même temps ! Ton maillet suit ton doigt. À 2 : marque dans le but d’en face, le premier à 7 gagne. À 3 ou 4 : chacun défend son coin, 3 buts encaissés et tu es éliminé. Les palets se cognent aussi entre eux.',
-  init(st) { GMAP.hockey.init(st); },
-  round(st) {
-    for (const p of st.players) {
-      p.lives = 3; p.alive = 1; p.mvx = 0; p.mvy = 0;
-      if (st.duo) { p.mx = 500; p.my = p.seat === 0 ? (st.H || 1000) - 140 : 140; }
-      else { const a = AH_A[p.seat] + Math.PI / 4; p.mx = BC[p.seat][0] + Math.cos(a) * 320; p.my = BC[p.seat][1] + Math.sin(a) * 320; }
-    }
-    st.pk = [{}, {}]; this.serve(st, 0, -1); this.serve(st, 1, -1);
-  },
-  serve(st, i, toward) {
-    const k = st.pk[i], H = st.H || 1000; k.x = 500 + (i ? 110 : -110); k.y = H / 2; k.w = 0.9;
-    let a; if (st.duo && toward >= 0) a = (toward === 0 ? Math.PI / 2 : -Math.PI / 2) + rnd(-0.5, 0.5); else if (!st.duo && toward >= 0) a = Math.atan2(BC[toward][1] - 500, BC[toward][0] - k.x) + rnd(-0.4, 0.4); else a = st.duo ? (i ? -1 : 1) * Math.PI / 2 + rnd(-0.6, 0.6) : rnd(0, TAU);
-    k.vx = Math.cos(a) * 300; k.vy = Math.sin(a) * 300;
-  },
-  update(st, dt, pr, held, taps, sticks, flicks, touch) {
-    if (!st.pk) return;
-    const H = st.H || 1000, r = AH_PR, hk = GMAP.hockey;
-    for (const p of st.players) {
-      if (!p.alive) continue; const ox = p.mx, oy = p.my; let vx = 0, vy = 0;
-      if (p.bot) { const [gx, gy] = hk.goalPt(st, p.seat), k = st.pk.filter((q) => q.w <= 0).sort((a, b) => dist(a.x, a.y, gx, gy) - dist(b.x, b.y, gx, gy))[0] || st.pk[0]; [vx, vy] = ahBot(st, p, k, dt); } else if (0) {
-        const [gx, gy] = hk.goalPt(st, p.seat), k = st.pk.filter((q) => q.w <= 0).sort((a, b) => dist(a.x, a.y, gx, gy) - dist(b.x, b.y, gx, gy))[0] || st.pk[0];
-        const mine = st.duo ? (p.seat === 0 ? k.y > H / 2 - 30 : k.y < H / 2 + 30) : dist(k.x, k.y, gx, gy) < AH_ZONE + 60;
-        let tx, ty; const d0 = dist(k.x, k.y, gx, gy) || 1;
-        if (mine) { tx = k.x + (k.x - gx) / d0 * -18; ty = k.y + (k.y - gy) / d0 * -18; } else { const R0 = st.duo ? 150 : AH_GR + 70; tx = gx + (k.x - gx) / d0 * R0; ty = gy + (k.y - gy) / d0 * R0; }
-        p._rt = (p._rt || 0) - dt; if (p._rt <= 0 || p._tx === undefined) { const e = [0, 70, 40, 15][p.bot]; p._rt = [0, 0.3, 0.18, 0.08][p.bot]; p._tx = tx + rnd(-e, e); p._ty = ty + rnd(-e, e); }
-        const sp = [0, 380, 540, 720][p.bot], dd = dist(p._tx, p._ty, p.mx, p.my), kk = Math.min(1, dd / 30); if (dd) { vx = (p._tx - p.mx) / dd * sp * kk; vy = (p._ty - p.my) / dd * sp * kk; }
-      } else [vx, vy] = ahHuman(st, p, touch[p.seat], dt, 4200);
-      p.mx += vx * dt; p.my += vy * dt; hk.clampM(st, p); ahBounce(p, ox, oy, vx, vy, dt); p.mvx = (p.mx - ox) / dt; p.mvy = (p.my - oy) / dt; { const kf = Math.exp(-dt * 9); if (Math.hypot(p.mvx, p.mvy) >= Math.hypot(p.hvx || 0, p.hvy || 0) * kf) { p.hvx = p.mvx; p.hvy = p.mvy; } else { p.hvx *= kf; p.hvy *= kf; } }
-    }
-    for (let i = 0; i < 2; i++) {
-      const k = st.pk[i]; if (k.w > 0) { k.w -= dt; continue; }
-      ahJam(st, k, dt);
-      const f = Math.exp(-0.35 * dt); k.vx *= f; k.vy *= f; { const sp = Math.hypot(k.vx, k.vy) || 1, mn = st.duo ? 90 : 240; if (sp < mn) { k.vx *= mn / sp; k.vy *= mn / sp; } }
-      k.x += k.vx * dt; k.y += k.vy * dt;
-      if (st.duo) {
-        const mouth = Math.abs(k.x - 500) < AH_GW - r * 0.3;
-        if (mouth && (k.y > H + r || k.y < -r)) {
-          const s = k.y > H ? 0 : 1, sc = st.players[1 - s]; sc.score++; fx('goal'); st.flash = 1; st.fs = sc.seat;
-          if (sc.score >= st.target) { win(st, [sc.seat], pname(st, sc.seat) + ' gagne !', 2.2, false); return; }
-          this.serve(st, i, s); continue;
-        }
-        if (k.x < r) { k.x = r; k.vx = Math.abs(k.vx); fx('bounce'); } if (k.x > 1000 - r) { k.x = 1000 - r; k.vx = -Math.abs(k.vx); fx('bounce'); }
-        if (!mouth) { if (k.y < r) { k.y = r; k.vy = Math.abs(k.vy); fx('bounce'); } if (k.y > H - r) { k.y = H - r; k.vy = -Math.abs(k.vy); fx('bounce'); } }
-      } else {
-        if (k.x < r) { k.x = r; k.vx = Math.abs(k.vx); } if (k.x > 1000 - r) { k.x = 1000 - r; k.vx = -Math.abs(k.vx); }
-        if (k.y < r) { k.y = r; k.vy = Math.abs(k.vy); } if (k.y > 1000 - r) { k.y = 1000 - r; k.vy = -Math.abs(k.vy); }
-        let scored = false;
-        for (let s = 0; s < 4; s++) {
-          const [cx, cy] = BC[s], d = dist(k.x, k.y, cx, cy), p = st.players[s];
-          if (d >= AH_GR - r * 0.3) continue;
-          if (p && p.alive) {
-            p.lives--; fx('bad'); if (p.lives <= 0) { p.alive = 0; fx('boom'); }
-            const al = st.players.filter((q) => q.alive); if (al.length <= 1) { win(st, al.length ? [al[0].seat] : [], al.length ? pname(st, al[0].seat) + ' gagne !' : 'Égalité'); return; }
-            this.serve(st, i, -1); scored = true; break;
-          }
-          const nx = (k.x - cx) / d, ny = (k.y - cy) / d, dot = k.vx * nx + k.vy * ny; if (dot < 0) { k.vx -= 2 * dot * nx; k.vy -= 2 * dot * ny; } k.x = cx + nx * (AH_GR - r * 0.3); k.y = cy + ny * (AH_GR - r * 0.3); fx('bounce');
-        }
-        if (scored) continue;
-      }
-      for (const p of st.players) {
-        if (!p.alive) continue; const d = dist(k.x, k.y, p.mx, p.my);
-        if (d < r + AH_MR && d > 0) { const nx = (k.x - p.mx) / d, ny = (k.y - p.my) / d; k.x = p.mx + nx * (r + AH_MR); k.y = p.my + ny * (r + AH_MR); const dot = (k.vx - p.mvx) * nx + (k.vy - p.mvy) * ny; if (dot < 0) { k.vx -= 1.9 * dot * nx; k.vy -= 1.9 * dot * ny; } const sp = Math.hypot(k.vx, k.vy); if (sp > 1300) { k.vx *= 1300 / sp; k.vy *= 1300 / sp; } fx('hit'); }
-      }
-    }
-    const [a, b] = st.pk;
-    if (a.w <= 0 && b.w <= 0) { const d = dist(a.x, a.y, b.x, b.y); if (d < r * 2 && d > 0) { const nx = (a.x - b.x) / d, ny = (a.y - b.y) / d, ov = r * 2 - d; a.x += nx * ov / 2; a.y += ny * ov / 2; b.x -= nx * ov / 2; b.y -= ny * ov / 2; const vn = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny; if (vn < 0) { a.vx -= vn * nx; a.vy -= vn * ny; b.vx += vn * nx; b.vy += vn * ny; fx('hit'); } } }
-    st.flash = Math.max(0, (st.flash || 0) - dt);
-  },
-  draw(c, st) {
-    const save = [st.px, st.py]; st.px = undefined; GMAP.hockey.draw(c, st); st.px = save[0]; st.py = save[1];
-    if (!st.pk) return;
-    for (const k of st.pk) { c.globalAlpha = k.w > 0 ? 0.45 : 1; c.fillStyle = '#1b1b2a'; c.shadowColor = '#0006'; c.shadowBlur = 10; c.beginPath(); c.arc(k.x, k.y, AH_PR, 0, TAU); c.fill(); c.shadowBlur = 0; c.strokeStyle = '#ffd84a'; c.lineWidth = 5; c.beginPath(); c.arc(k.x, k.y, AH_PR * 0.6, 0, TAU); c.stroke(); c.globalAlpha = 1; }
-  },
+  how: 'Exactement le air hockey, mais avec DEUX palets en même temps ! Ton maillet suit ton doigt. À 2 : marque dans le but d’en face, le premier à 7 gagne. À 3 ou 4 : chacun défend son coin, 3 buts encaissés et tu es éliminé. Les palets se cognent aussi entre eux.',
 });
 
 /* ---------- TWISTER DES DOIGTS ---------- */
