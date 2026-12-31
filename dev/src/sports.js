@@ -222,7 +222,7 @@ function makeRacket(cfg) {
 makeRacket({
   id: 'pingpong', kind: 'pingpong', name: 'Ping-pong', icon: '🏓', grad: ['#2e86de', '#0b3d75'],
   vr3d: { /* VR : vraie table de ping-pong (taille réelle), filet, balle qui rebondit en hauteur, raquette dans la main */
-    width: 1.525, top: 0.76, rails: false, frame: '#14304f', led: '#ffffff', net: 34 * 1.5, realNet: true,
+    width: 1.525, top: 0.76, rails: false, frame: '#14304f', led: '#ffffff', net: 52, realNet: true, /* filet officiel : 15,25 cm (1 unité = 1525/520 mm) */
     rackets(st) { const SY = E.SY || 1; return st.players.filter((p) => p.rx !== undefined).map((p) => ({ u: p.rx, v: p.ry * SY, seat: p.seat, f: TEAM(p.seat) === 0 ? 1 : -1, vx: p.vx || 0 })); },
     area(st) { const C = RK.pingpong, SY = E.SY || 1; return [C.court[0], C.court[1] * SY, C.court[2], C.court[3] * SY]; },
     grip(st, s) { return [0, TEAM(s) === 0 ? -RK_OFF : RK_OFF]; },

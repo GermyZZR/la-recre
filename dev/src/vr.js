@@ -366,7 +366,7 @@ function vrRender(frame, P, rays, t) {
       if (!D.noCabinet) draw(R.col, R.cube, M4.mul(M4.tr(0, top - 0.17, m.zc), M4.sc(m.w + 0.06, 0.012, m.d + 0.06)), 3, (pr) => gl.uniform4fv(pr.u.uC, [...vrHex(D.led || '#4dd2ff'), 1]));
       if (!D.noCabinet) if (D.rails !== false) for (const [x, z, w, d] of [[-(m.w / 2 + 0.025), m.zc, 0.05, m.d + 0.1], [m.w / 2 + 0.025, m.zc, 0.05, m.d + 0.1], [0, m.zc - m.d / 2 - 0.025, m.w + 0.1, 0.05], [0, m.zc + m.d / 2 + 0.025, m.w + 0.1, 0.05]]) { lit(R.M.box, M4.mul(M4.tr(x, top + 0.018, z), M4.sc(w, 0.036, d)), [...rimC, 1]); }
       if (!D.noCabinet) for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) lit(R.M.box, M4.mul(M4.tr(x * (m.w / 2 - 0.06), (VR.fy + top - 0.17) / 2, m.zc + z * (m.d / 2 - 0.06)), M4.sc(0.08, top - 0.17 - VR.fy, 0.08)), [...frameC.map((v) => v * 0.7), 1]);
-      if (D.net && D.realNet) { const nh = D.net * k, nw = m.w + 0.3; /* vrai filet : maille transparente, bande blanche, poteaux et pinces */
+      if (D.net && D.realNet) { const nh = D.net * k, nw = m.w + 0.305; /* vrai filet : maille transparente, bande blanche, poteaux et pinces */
         for (const sx of [-1, 1]) { lit(R.M.cyl, M4.mul(M4.tr(sx * nw / 2, top, m.zc), M4.sc(0.008, nh + 0.004, 0.008)), [0.15, 0.18, 0.22, 1]); lit(R.M.box, M4.mul(M4.tr(sx * (m.w / 2 + 0.06), top - 0.015, m.zc), M4.sc(0.13, 0.03, 0.04)), [0.15, 0.18, 0.22, 1]); }
         lit(R.M.box, M4.mul(M4.tr(0, top + nh - 0.006, m.zc), M4.sc(nw, 0.012, 0.004)), [0.98, 0.98, 1, 1]);
         gl.bindTexture(gl.TEXTURE_2D, R.netT); gl.depthMask(false); draw(R.tex, R.quad, M4.mul(M4.tr(0, top + nh / 2, m.zc), M4.sc(nw, nh, 1)), 5, (pr) => { gl.uniform1i(pr.u.uS, 0); gl.uniform1f(pr.u.uA, 1); }); gl.depthMask(true); }

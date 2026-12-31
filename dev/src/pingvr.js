@@ -215,8 +215,20 @@ function ppvDrawPaddle(X, M, red) {
   seg(0.022, 0.05, 0.026, 0.0215, wood); seg(0.0, 0.022, 0.0255, 0.0215, wood); seg(-0.02, 0.0, 0.0258, 0.022, wood); seg(-0.035, -0.02, 0.027, 0.0228, wood); seg(-0.047, -0.035, 0.029, 0.0235, wood); seg(-0.056, -0.047, 0.0315, 0.024, wood); seg(-0.061, -0.056, 0.03, 0.0228, woodD);
   lit(mesh('ppO0.0268_0.0225', ov(0.0268, 0.0225), 1), M4.mul(M, M4.mul(M4.tr(0, 0.03, 0), M4.mul(M4.rx(-Math.PI / 2), M4.sc(1, 1, 0.006)))), [0.85, 0.12, 0.14, 1]); /* bague de marque */
 }
+function ppvTable(X, G) { /* vraie table ITTF : plateau de 25 mm, ceinture métallique, deux moitiés avec pieds en H et roulettes */
+  const { lit } = X, T = G.top, blue = [0.08, 0.2, 0.36, 1], steel = [0.16, 0.17, 0.2, 1], ch = [0.7, 0.72, 0.76, 1];
+  lit(X.M.box, M4.mul(M4.tr(0, T - 0.0125, G.zc), M4.sc(G.w, 0.025, G.d)), blue);
+  for (const sz of [-1, 1]) { const zm = G.zc + sz * G.d / 4;
+    for (const sx of [-1, 1]) lit(X.M.box, M4.mul(M4.tr(sx * (G.w / 2 - 0.06), T - 0.055, zm), M4.sc(0.03, 0.06, G.d / 2 - 0.1)), steel);
+    for (const zz of [zm - sz * (G.d / 4 - 0.06), zm + sz * (G.d / 4 - 0.08)]) lit(X.M.box, M4.mul(M4.tr(0, T - 0.055, zz), M4.sc(G.w - 0.12, 0.06, 0.03)), steel);
+    const zl = G.zc + sz * (G.d / 2 - 0.42), hL = T - 0.085 - G.fy - 0.06;
+    for (const sx of [-1, 1]) { lit(X.M.box, M4.mul(M4.tr(sx * (G.w / 2 - 0.2), G.fy + 0.06 + hL / 2, zl), M4.sc(0.05, hL, 0.05)), steel);
+      lit(X.M.cyl, M4.mul(M4.tr(sx * (G.w / 2 - 0.2), G.fy + 0.0, zl), M4.sc(0.035, 0.06, 0.035)), [0.08, 0.08, 0.1, 1]);
+      lit(X.M.box, M4.mul(M4.tr(sx * (G.w / 2 - 0.2), G.fy + 0.07, zl), M4.sc(0.08, 0.025, 0.08)), ch); }
+    lit(X.M.box, M4.mul(M4.tr(0, G.fy + 0.25, zl), M4.sc(G.w - 0.4, 0.035, 0.035)), steel); }
+}
 function ppvWorld(X) {
-  const st = E.st, V = st && st.v3; if (!V) return; const G = ppvGeo(), { lit, shadow } = X;
+  const st = E.st, V = st && st.v3; if (!V) return; const G = ppvGeo(), { lit, shadow } = X; ppvTable(X, G);
   if (V.P) { ppvDrawPaddle(X, V.P, true); const c = v3add(ppvCol(V.P, 3), ppvCol(V.P, 1), PPV.BL); if (Math.abs(c[0]) < G.w / 2 + 0.1 && c[2] > G.zF && c[2] < G.zN + 0.1 && c[1] > G.top) shadow(c[0], G.top + 0.003, c[2], 0.075, 0.075, 0.28 * Math.max(0.15, 1 - (c[1] - G.top) * 1.6)); }
   for (const tm of [0, 1]) if (tm !== V.me || V.auto) { const B = ppvBotOf(V, tm); if (!B.p) continue; ppvDrawPaddle(X, ppvBotM(V, G, tm), false); }
   const b = V.b.p, show = !(V.state === 'serve' && V.server === V.me && !V.hp);
@@ -227,7 +239,7 @@ function ppvWorld(X) {
 function ppvDraw2D(c, st) {
   const SY = E.SY || 1, A = ppvArea(st); c.fillStyle = '#1d2333'; c.fillRect(-200, -200, 1400, 1000 * SY + 400);
   const g = c.createLinearGradient(A[0], A[1], A[2], A[3]); g.addColorStop(0, '#2a7fc4'); g.addColorStop(1, '#1a5f9e'); c.fillStyle = g; c.fillRect(A[0], A[1], A[2] - A[0], A[3] - A[1]);
-  c.strokeStyle = '#fff'; c.lineWidth = 7; c.strokeRect(A[0] + 3, A[1] + 3, A[2] - A[0] - 6, A[3] - A[1] - 6); c.lineWidth = 3; c.beginPath(); c.moveTo(500, A[1]); c.lineTo(500, A[3]); c.stroke();
+  c.strokeStyle = '#fff'; c.lineWidth = 6.8; c.strokeRect(A[0] + 3.4, A[1] + 3.4, A[2] - A[0] - 6.8, A[3] - A[1] - 6.8); c.lineWidth = 1.1; c.beginPath(); c.moveTo(500, A[1]); c.lineTo(500, A[3]); c.stroke(); /* ligne médiane : 3 mm ; bords : 2 cm */
 }
 function ppvArea(st) { const SY = E.SY || 1, hl = 260 * 2.74 / 1.525; return [240, 500 * SY - hl, 760, 500 * SY + hl]; } /* proportions réelles : 2,74 × 1,525 m */
 
@@ -239,6 +251,6 @@ function ppvArea(st) { const SY = E.SY || 1, hl = 260 * 2.74 / 1.525; return [24
   PP.draw = function (c, st) { if (st.v3 && E.xr) return ppvDraw2D(c, st); return bd.call(this, c, st); };
   PP.round = function (st) { br.call(this, st); if (st.v3) ppvServe(st); };
   D.area = (st) => (st.v3 ? ppvArea(st) : ba(st)); D.rackets = (st) => (st.v3 ? [] : bk(st)); D.pieces = (st) => (st.v3 ? [] : bp(st));
-  D.onFrame = ppvFrame; D.world = ppvWorld;
+  D.onFrame = ppvFrame; D.world = ppvWorld; Object.defineProperty(D, 'noCabinet', { get: () => !!(E.st && E.st.v3), configurable: true }); /* en vraie 3D : la table ITTF dessinée à part */
   D.help = (st) => (st && st.v3 ? ['🏓 Ta raquette est dans ta main', '🎯 Service : gâchette de la main libre pour tenir la balle, relâche en levant la main pour la lancer, puis frappe', '🕹️ Joystick ↕ : incliner la raquette · clic : changer de main'] : null);
 })();
