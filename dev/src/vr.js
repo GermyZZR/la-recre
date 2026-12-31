@@ -157,7 +157,20 @@ function vr3dMap() { /* zone « table » du jeu → table réelle, à taille ré
 function vrB2S(u, v) { const L = E.L, k = L.k, r = E.V.rot, c = Math.cos(r), s = Math.sin(r), dx = (u + (E.FX || 0) - E.BW / 2) * k, dy = (v + (E.FY || 0) + (E.OY || 0) - E.BH / 2) * k; return [L.bx + L.bw / 2 + dx * c - dy * s, L.by + L.bh / 2 + dx * s + dy * c]; }
 function vrS2W(m, px, py) { return [(px - m.cx) * m.S, m.top, m.zc + (py - m.cy) * m.S]; }
 /* main au-dessus de la table : elle devient le doigt du joueur (maillet, raquette…) */
-function vr3dHand(frame, s) { /* bouton de préhension (grab) : on « attrape » son maillet / sa raquette, puis il suit les mouvements de la main par rapport à ce point de départ */
+function vr3dRods(frame, s) { /* baby-foot : on attrape une poignée (grip), le bras fait coulisser la barre, le poignet la fait tourner */
+  const g = E.g, D = g.vr3d, m = vr3dMap(), k = E.L.k * m.S, hs = KB.humans(); if (!hs.length) return; VR.rodG = VR.rodG || {};
+  const srcs = [...s.inputSources].filter((x) => x.gamepad && (x.gripSpace || x.targetRaySpace));
+  srcs.forEach((src, i) => { const hand = src.handedness || 'h' + i, sq = !!(src.gamepad.buttons[1] && (src.gamepad.buttons[1].pressed || src.gamepad.buttons[1].value > 0.5)), G = VR.rodG[hand];
+    if (!sq) { if (G) delete VR.rodG[hand]; return; }
+    const pose = frame.getPose(src.gripSpace || src.targetRaySpace, VR.ref); if (!pose) return; const mm = pose.transform.matrix, t = [mm[12], mm[13], mm[14]];
+    if (!G) { let best = null, bd = 0.22; for (const seat of (E.mode === 'local' ? hs : [E.mySeat])) for (const H of D.handles(E.st, seat) || []) { if (Object.values(VR.rodG).some((q) => q.rod === H.rod)) continue; const [px, py] = vrB2S(H.u, H.v), w3 = vrS2W(m, px, py), d = Math.hypot(t[0] - w3[0], t[1] - (m.top + 0.075), t[2] - w3[2]); if (d < bd) { bd = d; best = H; } }
+      if (!best) return; VR.rodG[hand] = { rod: best.rod, h0: t, off0: best.off, a0: best.a, M0: new Float32Array(mm) }; try { src.gamepad.hapticActuators && src.gamepad.hapticActuators[0] && src.gamepad.hapticActuators[0].pulse(0.6, 40); } catch (e) {} return; }
+    const A = G.M0, B = mm; /* rotation relative autour de l'axe de la barre (z) : R = B · Aᵀ */
+    const r00 = B[0] * A[0] + B[4] * A[4] + B[8] * A[8], r10 = B[1] * A[0] + B[5] * A[4] + B[9] * A[8], th = Math.atan2(r10, r00);
+    const off = G.off0 + (t[2] - G.h0[2]) / k, ang = G.a0 + th;
+    if (Math.abs(off - (G.lo || 1e9)) > 1 || Math.abs(ang - (G.la || 1e9)) > 0.01) { G.lo = off; G.la = ang; rawEv('rod', 'r' + G.rod, Math.round(off), Math.round(ang * 1000), 1); } });
+}
+function vr3dHand(frame, s) { if (E.g.vr3d.handles) return vr3dRods(frame, s); /* bouton de préhension (grab) : on « attrape » son maillet / sa raquette, puis il suit les mouvements de la main par rapport à ce point de départ */
   const g = E.g, m = vr3dMap(); if (g.input !== 'touch' || !g.ctrlPos) return; const hs = KB.humans(); if (!hs.length) return;
   VR.grab = VR.grab || {}; const one = hs.length === 1 || E.mode !== 'local';
   const srcs = [...s.inputSources].filter((x) => x.gamepad && (x.gripSpace || x.targetRaySpace)).sort((a, b) => (a.handedness === 'right' ? -1 : 1));
@@ -222,8 +235,8 @@ function vrPauseHit(pose) { const m = pose.transform.matrix, o = [m[12], m[13], 
 /* tableau des scores (mode 3D) */
 function vrScoreCanvas() { const st = E.st; if (!st) return null; const cv = VR.scv || (VR.scv = document.createElement('canvas')); cv.width = 1024; cv.height = 256; const c = cv.getContext('2d');
   c.clearRect(0, 0, 1024, 256); c.fillStyle = 'rgba(14,16,36,.9)'; c.beginPath(); c.roundRect ? c.roundRect(0, 0, 1024, 256, 40) : c.rect(0, 0, 1024, 256); c.fill();
-  const ps = st.players.filter((p) => p.alive !== 0), n = ps.length || 1, w = 1024 / n; c.textAlign = 'center'; c.textBaseline = 'middle';
-  ps.forEach((p, i) => { const x = w * (i + 0.5); c.fillStyle = SEATS[p.seat].c; c.beginPath(); c.arc(x - 90, 90, 44, 0, TAU); c.fill(); c.font = `60px ${FONT}`; c.fillText(p.bot ? '🤖' : p.emo, x - 90, 94); c.fillStyle = '#fff'; c.font = `900 92px ${FONT}`; c.fillText(String(p.score ?? 0), x + 50, 96); c.font = `700 30px ${FONT}`; c.fillStyle = 'rgba(255,255,255,.75)'; c.fillText((p.bot ? 'Robot' : p.name || '').slice(0, 12), x, 176); });
+  const ps = E.g.vrScore ? E.g.vrScore(st) : st.players.filter((p) => p.alive !== 0).map((p) => ({ col: SEATS[p.seat].c, emo: p.bot ? '🤖' : p.emo, score: p.score ?? 0, name: p.bot ? 'Robot' : p.name || '' })), n = ps.length || 1, w = 1024 / n; c.textAlign = 'center'; c.textBaseline = 'middle';
+  ps.forEach((p, i) => { const x = w * (i + 0.5); c.fillStyle = p.col; c.beginPath(); c.arc(x - 90, 90, 44, 0, TAU); c.fill(); c.font = `60px ${FONT}`; c.fillText(p.emo, x - 90, 94); c.fillStyle = '#fff'; c.font = `900 92px ${FONT}`; c.fillText(String(p.score), x + 50, 96); c.font = `700 30px ${FONT}`; c.fillStyle = 'rgba(255,255,255,.75)'; c.fillText(String(p.name).slice(0, 14), x, 176); });
   const msg = st.phase === 'count' ? String(Math.max(1, 3 - Math.floor(st.pt / 0.7))) : (st.phase === 'end' || st.phase === 'over') && st.banner ? st.banner : ''; if (msg) { c.fillStyle = '#ffd84a'; c.font = `900 36px ${FONT}`; c.fillText(msg.slice(0, 40), 512, 228); }
   return cv; }
 function XLc() { return E.xl || vrLayers(); }
@@ -277,13 +290,22 @@ function vrRender(frame, P, rays, t) {
       gl.bindTexture(gl.TEXTURE_2D, R.tb); draw(R.tex, { b: R.surf, n: 30 }, M4.id(), 5, (pr) => { gl.uniform1i(pr.u.uS, 0); gl.uniform1f(pr.u.uA, 1); });
       gl.bindTexture(gl.TEXTURE_2D, R.t); gl.depthMask(false); draw(R.tex, { b: R.surf, n: 30 }, M4.tr(0, 0.0015, 0), 5, (pr) => { gl.uniform1i(pr.u.uS, 0); gl.uniform1f(pr.u.uA, 1); }); gl.depthMask(true);
       /* pièces en volume, avec leur ombre */
-      for (const q of D.pieces(E.st) || []) { const [px, py] = vrB2S(q.u, q.v), w3 = vrS2W(m, px, py), r = q.r * k, h = q.h || r * 2, y0 = top + (q.z || 0) * (q.zm ? k : 1), col = [...vrHex(q.c || '#000000'), q.a || 1];
-        if (q.sh !== false && y0 - top < 0.6) shadow(w3[0], top + 0.003, w3[2], (q.w ? q.w * k : r * 2) * 0.6, (q.d ? q.d * k : r * 2) * 0.6, 0.35 * Math.max(0.2, 1 - (y0 - top) * 2));
+      for (const q of D.pieces(E.st) || []) { const [px, py] = vrB2S(q.u, q.v), w3 = vrS2W(m, px, py), r = q.mt ? q.r : q.r * k, h = q.hb ? q.hb * k : q.h || r * 2, y0 = top + (q.z || 0) * (q.zm ? k : 1), col = [...vrHex(q.c || '#000000'), q.a || 1];
+        const W = q.w ? (q.mt ? q.w : q.w * k) : r * 2, Dd = q.d ? (q.mt ? q.d : q.d * k) : r * 2;
+        if (q.sh !== false && y0 - top < 0.6) shadow(w3[0], top + 0.003, w3[2], W * 0.6, Dd * 0.6, 0.35 * Math.max(0.2, 1 - (y0 - top) * 2));
         if (q.t === 'shadow') continue;
+        if (q.py !== undefined) { /* pièce qui pivote autour d'un axe (joueurs de baby-foot autour de leur barre) */
+          const M = M4.mul(M4.mul(M4.tr(w3[0], top + q.py, w3[2]), M4.rz(q.rz || 0)), M4.tr(q.ox || 0, q.oy || 0, 0));
+          if (q.t === 'sph') { const sy = q.sy || 1; lit(R.M.sph, M4.mul(M, M4.sc(r, r * sy, r)), col); } else lit(R.M.box, M4.mul(M, M4.sc(W, q.h, Dd)), col); continue; }
         let M = M4.tr(w3[0], y0, w3[2]); if (q.ry) M = M4.mul(M, M4.ry(q.ry)); if (q.rx) M = M4.mul(M, M4.rx(q.rx));
+        if (q.grab !== undefined && VR.rodG && Object.values(VR.rodG).some((g2) => g2.rod === q.grab)) col.splice(0, 3, 1, 0.85, 0.3);
         if (q.t === 'cyl') lit(R.M.cyl, M4.mul(M, M4.sc(r, h, r)), col);
         else if (q.t === 'sph') { const sy = q.sy || 1; lit(R.M.sph, M4.mul(M, M4.mul(M4.tr(0, r * sy, 0), M4.sc(r, r * sy, r))), col); }
-        else lit(R.M.box, M4.mul(M, M4.mul(M4.tr(0, h / 2, 0), M4.sc(q.w ? q.w * k : r * 2, h, q.d ? q.d * k : r * 2))), col); }
+        else lit(R.M.box, M4.mul(M, M4.mul(M4.tr(0, h / 2, 0), M4.sc(W, h, Dd))), col); }
+      if (D.wallH) { const wh = D.wallH, gw = (D.goalW || 0) * k, wc = [...vrHex(D.frame || '#5a3a1e'), 1]; /* bords hauts (baby-foot) avec ouverture des buts */
+        for (const sz of [-1, 1]) lit(R.M.box, M4.mul(M4.tr(0, top + wh / 2, m.zc + sz * (m.d / 2 + 0.02)), M4.sc(m.w + 0.08, wh, 0.04)), wc);
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const len = (m.d - gw * 2) / 2; lit(R.M.box, M4.mul(M4.tr(sx * (m.w / 2 + 0.02), top + wh / 2, m.zc + sz * (gw + len / 2)), M4.sc(0.04, wh, len)), wc); }
+        for (const sx of [-1, 1]) lit(R.M.box, M4.mul(M4.tr(sx * (m.w / 2 + 0.06), top + 0.05, m.zc), M4.sc(0.08, 0.1, gw * 2)), [0.05, 0.05, 0.06, 1]); }
       /* vraies raquettes : tenues par la manette (orientation complète), sinon tournées vers le filet */
       if (D.rackets) for (const q of D.rackets(E.st)) { const [px, py] = vrB2S(q.u, q.v), w3 = vrS2W(m, px, py), G = Object.values(VR.grab || {}).find((x) => x.seat === q.seat && x.mm);
         let Rm, y = top + 0.14;
