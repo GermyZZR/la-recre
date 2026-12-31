@@ -169,13 +169,17 @@ function tnHuman2D(st, G, seat, t, dt) {
   const okB = V.nb === 1 || (V.nb === 0 && !V.sv), hx = P.p[0] + 0.7 * sg, dxz = Math.hypot(b[0] - hx, b[2] - P.p[2]);
   if (!okB || tnSide(V, G, b[2]) !== team || b[1] > G.y0 + 2.7 || dxz > 1.35) return;
   if (sg * (b[2] - P.p[2]) < -0.2 && dxz > 0.5) return; /* on frappe quand la balle arrive au joueur */
-  const W = tnW(st), high = b[1] > G.y0 + 1.9; let T, w, depth, ef;
-  if (high && fwd > 1100) { T = 0.55; w = [0, 0, 0]; depth = rnd(0.55, 0.9); ef = 'smash'; }
-  else if (fwd > 450) { T = clamp(1.25 - (fwd - 450) / 2500, 0.75, 1.25); const s = clamp(80 + fwd / 9, 80, 260); w = [-sg * s, -side / 40, 0]; depth = 0.55 + clamp(fwd, 0, 3200) / 3200 * 0.37; ef = 'top'; } /* profond mais dans le court : max 92 % */
-  else { const back = fwd < 120; T = back ? 1.55 : 1.35; w = [sg * (back ? 120 : 20), -side / 50, 0]; depth = clamp(0.5 + fwd / 1500, 0.45, 0.85); ef = back ? 'back' : ''; }
-  if (Math.abs(side) > 900 && ef !== 'smash') ef = 'side';
-  const wx = Math.abs(side) > 2200 ? 1.02 : 0.82; /* viser large reste possible, mais il faut vraiment le vouloir */
-  const tx = clamp(b[0] * 0.15 + side / 450, -W / 2 * wx, W / 2 * wx), tz = G.zc - sg * depth * TN.L / 2;
+  /* le coup se décide à la vitesse voulue (et non à la durée de vol) : plus le geste est vif, plus la balle part vite, même à la volée */
+  const W = tnW(st), high = b[1] > G.y0 + 1.9, volley = V.nb === 0, pw = clamp(fwd / 2600, 0, 1), hw = W / 2;
+  let vh, w, depth, tx, ef;
+  const aim = (k) => clamp(b[0] * 0.1 + side / 300, -hw * k, hw * k);
+  if (high && fwd > 1100) { vh = 40; w = [0, 0, 0]; depth = rnd(0.55, 0.9); tx = aim(0.9); ef = 'smash'; }
+  else if (Math.abs(side) > Math.max(500, fwd * 0.9) && fwd < 1700) { /* geste surtout de côté : amorti croisé, court et près de la ligne */
+    vh = 15 + pw * 8; w = [-sg * (volley ? 40 : 200), -side / 60, 0]; depth = volley ? rnd(0.25, 0.4) : rnd(0.32, 0.48); tx = Math.sign(side) * hw * 0.86; ef = 'side'; }
+  else if (fwd < 120) { vh = volley ? 11 : 13; w = [sg * 120, -side / 60, 0]; depth = volley ? 0.4 : 0.6; tx = aim(0.85); ef = 'back'; }
+  else { vh = (volley ? 15 : 16) + pw * (volley ? 22 : 24); w = [-sg * (volley ? 25 : 80 + pw * 180), -side / 60, 0]; depth = volley ? 0.55 + pw * 0.37 : 0.6 + pw * 0.32; tx = aim(0.88); ef = pw > 0.55 && !volley ? 'top' : volley ? '' : 'top'; }
+  if (Math.abs(side) > 2400 && ef !== 'side') tx = clamp(tx * 1.25, -hw * 1.05, hw * 1.05); /* viser la ligne : risqué */
+  const tz = G.zc - sg * depth * TN.L / 2, T = clamp(Math.hypot(tx - b[0], tz - b[2]) / vh, 0.32, 2);
   if (tnShoot(st, G, seat, tx, tz, T, w)) { V.ef = ef; V.efT = 1.1; V.efAt = b.slice(); }
 }
 function tnStep(st, G, dt, touch) {
