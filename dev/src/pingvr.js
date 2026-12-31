@@ -281,8 +281,18 @@ function ppvTable(X, G) { /* vraie table ITTF : plateau 25 mm, ceinture métalli
       lit(X.M.box, M4.mul(M4.tr(sx * (G.w / 2 - 0.2), G.fy + 0.07, zl), M4.sc(0.08, 0.025, 0.08)), ch); }
     lit(X.M.box, M4.mul(M4.tr(0, G.fy + 0.25, zl), M4.sc(G.w - 0.4, 0.035, 0.035)), steel); }
 }
+function ppvNet(X, G) { /* filet noir en maille : on voit la table à travers */
+  const { lit } = X, nh = G.net, nw = G.w + 0.305, T = G.top, z = G.zc, gl = VR.gl;
+  for (const sx of [-1, 1]) { lit(X.M.cyl, M4.mul(M4.tr(sx * nw / 2, T, z), M4.sc(0.008, nh + 0.004, 0.008)), [0.12, 0.14, 0.18, 1]); lit(X.M.box, M4.mul(M4.tr(sx * (G.w / 2 + 0.06), T - 0.015, z), M4.sc(0.13, 0.03, 0.04)), [0.12, 0.14, 0.18, 1]); }
+  lit(X.M.box, M4.mul(M4.tr(0, T + nh - 0.006, z), M4.sc(nw, 0.012, 0.004)), [0.98, 0.98, 1, 1]); /* bande blanche */
+  if (gl && X.quad) { /* maille noire transparente (texture) : la table reste visible derrière */
+    if (!VR.R.ppNetT) { const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 128; const c = cv.getContext('2d'); c.fillStyle = 'rgba(0,0,0,0.18)'; c.fillRect(0, 0, 1024, 128); c.strokeStyle = 'rgba(0,0,0,0.95)'; c.lineWidth = 2.2;
+      for (let x = 0; x <= 1024; x += 9) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, 128); c.stroke(); } for (let y = 0; y <= 128; y += 9) { c.beginPath(); c.moveTo(0, y); c.lineTo(1024, y); c.stroke(); }
+      const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); VR.R.ppNetT = t; }
+    gl.depthMask(false); X.quad(VR.R.ppNetT, M4.mul(M4.tr(0, T + (nh - 0.012) / 2, z), M4.sc(nw, nh - 0.012, 1)), 1); gl.depthMask(true); }
+}
 function ppvWorld(X) {
-  const st = E.st, V = st && st.v3; if (!V || !V.vr) return; const G = ppvGeo(), { lit, shadow } = X; ppvTable(X, G);
+  const st = E.st, V = st && st.v3; if (!V || !V.vr) return; const G = ppvGeo(), { lit, shadow } = X; ppvTable(X, G); ppvNet(X, G);
   if (V.P) { ppvDrawPaddle(X, V.P, true); const c = v3add(ppvCol(V.P, 3), ppvCol(V.P, 1), PPV.BL); if (Math.abs(c[0]) < G.w / 2 + 0.1 && c[2] > G.zF && c[2] < G.zN + 0.1 && c[1] > G.top) shadow(c[0], G.top + 0.003, c[2], 0.075, 0.075, 0.28 * Math.max(0.15, 1 - (c[1] - G.top) * 1.6)); }
   for (const p of st.players) if (p.bot || V.auto) { const P = V.pads[p.seat]; if (P && P.p) ppvDrawPaddle(X, ppvPadMOf(V, G, p.seat, TEAM(p.seat)), false); }
   const b = V.b.p, show = !(V.state === 'serve' && V.held && !V.hp);
@@ -299,17 +309,34 @@ function ppvArea(st) { const SY = E.SY || 1, hl = 260 * 2.74 / 1.525; return [24
 /* ---------- branchement sur le ping-pong ---------- */
 (function () {
   const PP = GMAP.pingpong; if (!PP) return; const D = PP.vr3d;
-  const bd = PP.draw, br = PP.round, ba = D.area, bk = D.rackets, bp = D.pieces;
+  const bd = PP.draw, br = PP.round, ba = D.area, bk = D.rackets, bp = D.pieces, bf = PP.finish, bs = PP.scoreText;
   const vr = (st) => !!(st && st.v3 && st.v3.vr);
+  /* match en manches gagnantes : au début, on choisit 1, 2, 3 ou 5 manches gagnantes (11 points par manche) */
+  const SETS = [1, 2, 3, 5];
+  PP.finish = function (st, team) {
+    st.sets = st.sets || [0, 0]; st.sets[team]++; const n = st.nSets || 1;
+    if (st.sets[team] >= n) return bf.call(this, st, team);
+    const ws = st.players.filter((p) => TEAM(p.seat) === team); st.why = 'Manche pour ' + ws.map((p) => p.name).join(' & ') + ' ! (' + st.sets[0] + '-' + st.sets[1] + ')'; fx('win');
+    st.pts = [0, 0]; st.vmsg = st.why; if (st.v3) { st.v3.first = 1 - st.v3.first; st.v3.dt = 2.6; } st.players.forEach((p) => (p.score = st.sets[TEAM(p.seat)]));
+  };
+  PP.scoreText = function (st, p) { const t = bs.call(this, st, p); return (st.nSets || 1) > 1 ? (st.sets ? st.sets[TEAM(p.seat)] : 0) + ' · ' + t : t; };
+  PP.vrScore = (st) => [0, 1].map((t) => { const ms = st.players.filter((p) => TEAM(p.seat) === t); return { col: SEATS[ms.length ? ms[0].seat : t].c, emo: ms.map((p) => (p.bot ? '🤖' : p.emo)).join(''), score: ((st.nSets || 1) > 1 ? (st.sets ? st.sets[t] : 0) + ' · ' : '') + (st.pts ? st.pts[t] : 0), name: ms.map((p) => (p.bot ? 'Robot' : p.name)).join(' & ') }; });
   PP.update = function (st, dt, pr, held, taps, sticks, flicks, touch) {
+    if (st.pick === undefined) { st.sets = [0, 0]; if (ppvVRSim(st) || E.mode === 'guest' || !st.players.some((p) => !p.bot)) { st.pick = 0; st.nSets = DB.ppSets ?? 5; } else { st.pick = 1; st.nSets = DB.ppSets ?? 5; } }
+    if (st.pick) { /* écran de choix du nombre de manches */
+      for (const t of touch || []) { if (t && t.on && !t._pk) { const i = Math.floor((t.y - 300) / 130); if (i >= 0 && i < SETS.length && Math.abs(t.x - 500) < 330) { st.nSets = SETS[i]; DB.ppSets = st.nSets; saveDB(); st.pick = 0; fx('tick'); } } if (t) t._pk = t.on; }
+      if (st.pick) return; }
     const want = ppvVRSim(st); if (!st.v3 || st.v3.vr !== want) ppvInit(st, want);
     if (want) return; /* VR vraie 3D : tout se passe dans la boucle des manettes */
     ppvStep(st, PPV_G2, dt, touch); ppvTo2D(st);
   };
-  PP.draw = function (c, st) { if (vr(st) && E.xr) return ppvDraw2D(c, st); return bd.call(this, c, st); };
+  PP.draw = function (c, st) { if (vr(st) && E.xr) return ppvDraw2D(c, st); bd.call(this, c, st);
+    if (st.pick) { const SY = E.SY || 1; c.save(); c.fillStyle = 'rgba(8,12,24,.84)'; c.fillRect(-500, -500, 2000, 1000 * SY + 1000); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.font = `900 56px ${FONT}`; c.fillText('🏓 Match en combien de manches ?', 500, 210 * SY);
+      SETS.forEach((n, i) => { const y = (300 + i * 130) * SY, on = (st.nSets || 5) === n; c.fillStyle = on ? '#2e9e4f' : '#3a7bd5'; c.beginPath(); c.roundRect ? c.roundRect(180, y + 8, 640, 110 * SY, 28) : c.rect(180, y + 8, 640, 110 * SY); c.fill(); c.fillStyle = '#fff'; c.font = `900 46px ${FONT}`; c.fillText(n === 1 ? '1 manche' : n + ' manches gagnantes', 500, y + 8 + 55 * SY); });
+      c.font = `700 28px ${FONT}`; c.fillStyle = '#c8d0dc'; c.fillText('11 points par manche, 2 points d’écart', 500, 860 * SY); c.restore(); } };
   PP.round = function (st) { br.call(this, st); if (st.v3) { ppvInit(st, st.v3.vr); if (!st.v3.vr) ppvTo2D(st); } };
   D.area = (st) => (vr(st) ? ppvArea(st) : ba(st)); D.rackets = (st) => (vr(st) ? [] : bk(st)); D.pieces = (st) => (vr(st) ? [] : bp(st));
   D.onFrame = ppvFrame; D.world = ppvWorld; Object.defineProperty(D, 'noCabinet', { get: () => vr(E.st), configurable: true });
-  D.help = (st) => (vr(st) ? ['🏓 Ta raquette est dans ta main', '🎯 Service : serre le grip de la main libre pour tenir la balle, lâche-le en levant la main : la balle monte, frappe-la en redescendant', '🕹️ Joystick ↕ : incliner la raquette · clic : changer de main'] : ['👆 Ta raquette suit ton doigt', '🏓 Glisse vers le filet pour frapper : vite = lift, très vite sur balle haute = smash, en reculant = coupé']);
+  D.help = (st) => (vr(st) ? ['🏆 Match en ' + ((st.nSets || 1) > 1 ? st.nSets + ' manches gagnantes (' + (st.sets ? st.sets[0] + '-' + st.sets[1] : '0-0') + ')' : '1 manche'), '🏓 Ta raquette est dans ta main', '🎯 Service : serre le grip de la main libre pour tenir la balle, lâche-le en levant la main : la balle monte, frappe-la en redescendant', '🕹️ Joystick ↕ : incliner la raquette · clic : changer de main'] : ['👆 Ta raquette suit ton doigt', '🏓 Glisse vers le filet pour frapper : vite = lift, très vite sur balle haute = smash, en reculant = coupé']);
   PP.how = 'Ta raquette suit ton doigt et monte toute seule à la hauteur de la balle. La balle obéit à une vraie physique : air, effets, rebonds. Glisse vers le filet au moment où la balle arrive : vite = balle liftée qui plonge et accélère au rebond, très vite sur une balle haute = SMASH, en reculant = coupé qui freine. Glisse de côté pour viser. Service : glisse vers le filet (rebond chez toi puis chez l’autre). 11 points, 2 d’écart.';
 })();

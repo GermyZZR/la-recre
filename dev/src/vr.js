@@ -285,7 +285,7 @@ function vrBladeTilt(seat) { const G = Object.values(VR.grab || {}).find((x) => 
    Chaque jeu fournit ses consignes avec vr3d.help (tableau ou fonction de l'état), sinon des consignes génériques. */
 /* déplacement du joueur dans la scène (stick, placement auto, téléportation) : on décale l'origine de la pièce réelle */
 function vrSetRig(x, z) { VR.rig = [x, z]; try { if (VR.baseRef && VR.baseRef.getOffsetReferenceSpace && typeof XRRigidTransform !== 'undefined') VR.ref = VR.baseRef.getOffsetReferenceSpace(new XRRigidTransform({ x: -x, y: 0, z: -z })); } catch (e) {} }
-function vrConsoleM() { const r = VR.rig || [0, 0]; return M4.mul(M4.tr(-0.8 + r[0], VR.fy + 1.08, -0.24 + r[1]), M4.ry(1.25)); }
+function vrConsoleM() { const r = VR.rig || [0, 0]; return M4.mul(M4.tr(-1.2 + r[0], VR.fy + 1.08, -0.3 + r[1]), M4.ry(1.32)); } /* bien à gauche, loin de la zone de jeu */
 function vrPausePos() { return M4.ap(vrConsoleM(), [VR.isAR || E.vrOver ? -0.09 : 0, -0.115, 0.02]); }
 function vrEyePos() { return M4.ap(vrConsoleM(), [0.09, -0.115, 0.02]); }
 function vrHelpLines() {
@@ -391,7 +391,7 @@ function vrRender(frame, P, rays, t) {
       if (!D.noCabinet) draw(R.col, R.cube, M4.mul(M4.tr(0, top - 0.17, m.zc), M4.sc(m.w + 0.06, 0.012, m.d + 0.06)), 3, (pr) => gl.uniform4fv(pr.u.uC, [...vrHex(D.led || '#4dd2ff'), 1]));
       if (!D.noCabinet) if (D.rails !== false) for (const [x, z, w, d] of [[-(m.w / 2 + 0.025), m.zc, 0.05, m.d + 0.1], [m.w / 2 + 0.025, m.zc, 0.05, m.d + 0.1], [0, m.zc - m.d / 2 - 0.025, m.w + 0.1, 0.05], [0, m.zc + m.d / 2 + 0.025, m.w + 0.1, 0.05]]) { lit(R.M.box, M4.mul(M4.tr(x, top + 0.018, z), M4.sc(w, 0.036, d)), [...rimC, 1]); }
       if (!D.noCabinet) for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) lit(R.M.box, M4.mul(M4.tr(x * (m.w / 2 - 0.06), (VR.fy + top - 0.17) / 2, m.zc + z * (m.d / 2 - 0.06)), M4.sc(0.08, top - 0.17 - VR.fy, 0.08)), [...frameC.map((v) => v * 0.7), 1]);
-      if (D.net && D.realNet) { const nh = D.net * k, nw = m.w + 0.305; /* vrai filet : maille transparente, bande blanche, poteaux et pinces */
+      if (D.net && D.realNet && !D.noCabinet) { /* (la vraie 3D du ping-pong dessine son filet après sa table) */ const nh = D.net * k, nw = m.w + 0.305; /* vrai filet : maille transparente, bande blanche, poteaux et pinces */
         for (const sx of [-1, 1]) { lit(R.M.cyl, M4.mul(M4.tr(sx * nw / 2, top, m.zc), M4.sc(0.008, nh + 0.004, 0.008)), [0.15, 0.18, 0.22, 1]); lit(R.M.box, M4.mul(M4.tr(sx * (m.w / 2 + 0.06), top - 0.015, m.zc), M4.sc(0.13, 0.03, 0.04)), [0.15, 0.18, 0.22, 1]); }
         lit(R.M.box, M4.mul(M4.tr(0, top + nh - 0.006, m.zc), M4.sc(nw, 0.012, 0.004)), [0.98, 0.98, 1, 1]);
         if (D.netDark) { /* filet noir de ping-pong : maille sombre bien visible, lignes de maille */
@@ -399,7 +399,7 @@ function vrRender(frame, P, rays, t) {
           for (let i = 1; i < 6; i++) lit(R.M.box, M4.mul(M4.tr(0, top + i * nh / 6 - 0.004, m.zc), M4.sc(nw, 0.0015, 0.003)), [0.01, 0.01, 0.01, 0.9]);
           for (let x = -nw / 2 + 0.025; x < nw / 2; x += 0.05) lit(R.M.box, M4.mul(M4.tr(x, top + nh / 2 - 0.004, m.zc), M4.sc(0.0015, nh - 0.012, 0.003)), [0.01, 0.01, 0.01, 0.9]); }
         else { gl.bindTexture(gl.TEXTURE_2D, R.netT); gl.depthMask(false); draw(R.tex, R.quad, M4.mul(M4.tr(0, top + nh / 2, m.zc), M4.sc(nw, nh, 1)), 5, (pr) => { gl.uniform1i(pr.u.uS, 0); gl.uniform1f(pr.u.uA, 1); }); gl.depthMask(true); } }
-      else if (D.net) { const nh = D.net * k; lit(R.M.box, M4.mul(M4.tr(0, top + nh / 2, m.zc), M4.sc(m.w + 0.12, nh, 0.012)), [0.95, 0.95, 1, 0.85]); }
+      else if (D.net && !D.realNet) { const nh = D.net * k; lit(R.M.box, M4.mul(M4.tr(0, top + nh / 2, m.zc), M4.sc(m.w + 0.12, nh, 0.012)), [0.95, 0.95, 1, 0.85]); }
       if (!D.noSurface) {
       /* surface : le dessin du jeu (sans les pièces), seulement la zone de la table */
       const cw = XLc().w, ch = XLc().h, cs = m.P.map(([px, py]) => { const w3 = vrS2W(m, px, py); return [w3[0], top + 0.001, w3[2], px / cw, py / ch]; });
