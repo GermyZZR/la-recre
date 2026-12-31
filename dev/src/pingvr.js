@@ -22,7 +22,7 @@ function ppvServerTeam(st) { const V = st.v3, a = st.pts[0], b = st.pts[1], n = 
 function ppvServe(st) {
   const V = st.v3; V.server = ppvServerTeam(st); V.state = 'serve'; V.last = -1; V.nb = 0; V.sv = false; V.st = 0; V.held = V.server === V.me && !V.auto; V.grab = 0; V.toss = -1; V.cd = 0;
   V.b.v = [0, 0, 0]; V.b.w = [0, 0, 0]; V.pred = null; { const B = V.bots[V.server]; if (B && B.p) V.b.p = [B.p[0], B.p[1] + 0.12, B.p[2]]; else if (V.hp) V.b.p = V.hp.slice(); }
-  st.vmsg = V.server === V.me ? 'À toi de servir : lance la balle (gâchette de l’autre main) puis frappe' : '';
+  st.vmsg = V.server === V.me ? 'À toi de servir !' : 'Service du robot';
 }
 function ppvPoint(st, team, why) {
   const V = st.v3; if (V.state === 'dead') return; V.state = 'dead'; V.dt = 1.4; st.vmsg = '';
@@ -240,4 +240,5 @@ function ppvArea(st) { const SY = E.SY || 1, hl = 260 * 2.74 / 1.525; return [24
   PP.round = function (st) { br.call(this, st); if (st.v3) ppvServe(st); };
   D.area = (st) => (st.v3 ? ppvArea(st) : ba(st)); D.rackets = (st) => (st.v3 ? [] : bk(st)); D.pieces = (st) => (st.v3 ? [] : bp(st));
   D.onFrame = ppvFrame; D.world = ppvWorld;
+  D.help = (st) => (st && st.v3 ? ['🏓 Ta raquette est dans ta main', '🎯 Service : gâchette de la main libre pour tenir la balle, relâche en levant la main pour la lancer, puis frappe', '🕹️ Joystick ↕ : incliner la raquette · clic : changer de main'] : null);
 })();

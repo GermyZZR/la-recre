@@ -276,16 +276,53 @@ function vrFrame(t, frame) {
 /* inclinaison de la raquette tenue (VR) : <0 fermée (vers la table), >0 ouverte ; null si pas tenue */
 function vrBladeTilt(seat) { const G = Object.values(VR.grab || {}).find((x) => x.seat === seat && x.mm); if (!G || !E.xr) return null; const m = G.mm; let n = [m[0], m[1], m[2]]; if (n[2] > 0) n = n.map((v) => -v); return n[1]; }
 /* bouton pause en 3D, flottant à gauche à hauteur de taille */
-function vrPausePos() { return [-0.9, VR.fy + 1.05, -0.35]; } /* à gauche, à côté des tables (jamais au-dessus) */
-function vrEyePos() { return [-0.9, VR.fy + 1.05, -0.08]; } /* bouton « vraie pièce », juste à côté de la pause */
+/* ===== Console VR : un seul composant groupé, sur le côté gauche, tourné vers le joueur (jamais au-dessus de la table) :
+   carte d'aide du jeu (titre, consignes, message du moment) + bouton pause + bouton « vraie pièce ».
+   Chaque jeu fournit ses consignes avec vr3d.help (tableau ou fonction de l'état), sinon des consignes génériques. */
+function vrConsoleM() { return M4.mul(M4.tr(-0.8, VR.fy + 1.08, -0.24), M4.ry(1.25)); }
+function vrPausePos() { return M4.ap(vrConsoleM(), [VR.isAR ? -0.09 : 0, -0.115, 0.02]); }
+function vrEyePos() { return M4.ap(vrConsoleM(), [0.09, -0.115, 0.02]); }
+function vrHelpLines() {
+  const g = E.g, st = E.st, D = g && g.vr3d, three = VR.mode === '3d' && D;
+  let L = three && D.help ? (typeof D.help === 'function' ? D.help(st) : D.help) : null;
+  if (!L) L = three ? ['✊ Grip (bouton latéral) : attraper ta pièce', '✋ Bouge la main pour jouer'] : ['🕹️ Stick gauche : bouger', '🔫 Gâchette ou A : action · B : action 2', '👉 Vise l’écran + gâchette : toucher'];
+  return L;
+}
+function vrConsoleCanvas() { /* redessiné seulement quand le contenu change */
+  const g = E.g, st = E.st, L = vrHelpLines(), msg = (st && st.vmsg) || '', key = (g && g.id) + '|' + L.join('|') + '|' + msg + '|' + VR.isAR + '|' + VR.mode;
+  if (VR.cKey === key && VR.ccv) return null; VR.cKey = key;
+  const cv = VR.ccv || (VR.ccv = document.createElement('canvas')); cv.width = 1024; cv.height = 1024; const c = cv.getContext('2d'); c.clearRect(0, 0, 1024, 1024);
+  const rr = (x, y, w, h, r) => { c.beginPath(); c.roundRect ? c.roundRect(x, y, w, h, r) : c.rect(x, y, w, h); };
+  c.fillStyle = 'rgba(14,16,36,.94)'; rr(0, 0, 1024, 1024, 56); c.fill(); c.strokeStyle = 'rgba(255,255,255,.14)'; c.lineWidth = 4; rr(4, 4, 1016, 1016, 54); c.stroke();
+  c.textBaseline = 'middle'; c.textAlign = 'left'; c.fillStyle = '#fff'; c.font = `900 60px ${FONT}`; c.fillText(((g && g.icon) || '') + ' ' + ((g && g.name) || ''), 56, 84);
+  c.fillStyle = 'rgba(255,255,255,.12)'; c.fillRect(56, 140, 912, 3);
+  const wrap = (txt, y, size, col, maxW = 912) => { c.font = `700 ${size}px ${FONT}`; c.fillStyle = col; const words = String(txt).split(' '); let line = ''; for (const w of words) { const t = line ? line + ' ' + w : w; if (c.measureText(t).width > maxW && line) { c.fillText(line, 56, y); y += size * 1.3; line = w; } else line = t; } if (line) { c.fillText(line, 56, y); y += size * 1.3; } return y; };
+  let y = 200; for (const l of L) y = wrap(l, y, 40, '#e6eaff') + 14;
+  if (msg) { const h0 = y + 6, ty = h0 + 46, yEnd = wrap(msg, -999, 40, 'rgba(0,0,0,0)', 880) - (-999) + ty; c.fillStyle = 'rgba(255,216,74,.16)'; rr(40, h0, 944, yEnd - 52 + 46 - h0, 28); c.fill(); wrap(msg, ty, 40, '#ffd84a', 880); y = yEnd + 20; }
+  c.fillStyle = 'rgba(255,255,255,.12)'; c.fillRect(56, 812, 912, 3);
+  c.font = `700 32px ${FONT}`; c.fillStyle = '#aab4e8'; c.fillText('Y : changer de vue' + (VR.isAR ? ' · Y long : vraie pièce' : ''), 56, 862);
+  c.textAlign = 'center'; c.font = `800 34px ${FONT}`; c.fillStyle = '#fff'; if (VR.isAR) { c.fillText('⏸ Pause', 330, 950); c.fillText('👁 Vraie pièce', 694, 950); } else c.fillText('⏸ Pause', 512, 950);
+  return cv;
+}
+function vrConsoleDraw(lit, quad, gl) { /* plaque, carte et boutons, tous dans le repère de la console */
+  const G = vrConsoleM(), R = VR.R;
+  if (!R.ct) { R.ct = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, R.ct); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); }
+  if (VR.fr % 15 === 1 || !VR.ccv) { const cv = vrConsoleCanvas(); if (cv) { gl.bindTexture(gl.TEXTURE_2D, R.ct); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv); } }
+  lit(R.M.box, M4.mul(G, M4.mul(M4.tr(0, 0.075, -0.012), M4.sc(0.4, 0.51, 0.014))), [0.07, 0.08, 0.16, 1]); /* plaque */
+  quad(R.ct, M4.mul(G, M4.mul(M4.tr(0, 0.13, -0.004), M4.sc(0.38, 0.38, 1))), 1);
+  const btn = (lx, hv, col, icon) => { const sc = hv ? 1.15 : 1, B = M4.mul(G, M4.mul(M4.tr(lx, -0.115, 0.02), M4.sc(sc, sc, sc)));
+    lit(R.M.cyl, M4.mul(B, M4.mul(M4.rx(Math.PI / 2), M4.sc(0.05, 0.025, 0.05))), hv ? [1, 0.85, 0.3, 1] : col); icon(B); };
+  btn(VR.isAR ? -0.09 : 0, VR.hovAny, [0.2, 0.2, 0.35, 1], (B) => { for (const dx of [-0.012, 0.012]) lit(R.M.box, M4.mul(B, M4.mul(M4.tr(dx, 0, 0.016), M4.sc(0.011, 0.04, 0.008))), [1, 1, 1, 1]); });
+  if (VR.isAR) btn(0.09, VR.hovEye, VR.pt ? [0.15, 0.6, 0.55, 1] : [0.2, 0.2, 0.35, 1], (B) => { lit(R.M.sph, M4.mul(B, M4.mul(M4.tr(0, 0, 0.014), M4.sc(0.034, 0.019, 0.008))), [1, 1, 1, 1]); lit(R.M.sph, M4.mul(B, M4.mul(M4.tr(0, 0, 0.019), M4.sc(0.012, 0.012, 0.005))), [0.08, 0.1, 0.2, 1]); });
+}
 function vrPtToggle() { if (!VR.isAR) return; VR.pt = !VR.pt; DB.vrPt = VR.pt ? 1 : 0; saveDB(); }
-function vrPauseHit(pose, c0) { const m = pose.transform.matrix, o = [m[12], m[13], m[14]], d = [-m[8], -m[9], -m[10]], c = c0 || vrPausePos(), oc = V3.sub(c, o); if (Math.hypot(...oc) < 0.12) return true; const t = V3.dot(oc, d); if (t < 0) return false; const p = V3.add(o, d, t); return Math.hypot(...V3.sub(p, c)) < 0.095; }
+function vrPauseHit(pose, c0) { const m = pose.transform.matrix, o = [m[12], m[13], m[14]], d = [-m[8], -m[9], -m[10]], c = c0 || vrPausePos(), oc = V3.sub(c, o); if (Math.hypot(...oc) < 0.085) return true; const t = V3.dot(oc, d); if (t < 0) return false; const p = V3.add(o, d, t); return Math.hypot(...V3.sub(p, c)) < 0.07; }
 /* tableau des scores (mode 3D) */
 function vrScoreCanvas() { const st = E.st; if (!st) return null; const cv = VR.scv || (VR.scv = document.createElement('canvas')); cv.width = 1024; cv.height = 256; const c = cv.getContext('2d');
   c.clearRect(0, 0, 1024, 256); c.fillStyle = 'rgba(14,16,36,.9)'; c.beginPath(); c.roundRect ? c.roundRect(0, 0, 1024, 256, 40) : c.rect(0, 0, 1024, 256); c.fill();
   const ps = E.g.vrScore ? E.g.vrScore(st) : st.players.filter((p) => p.alive !== 0).map((p) => ({ col: SEATS[p.seat].c, emo: p.bot ? '🤖' : p.emo, score: p.score ?? 0, name: p.bot ? 'Robot' : p.name || '' })), n = ps.length || 1, w = 1024 / n; c.textAlign = 'center'; c.textBaseline = 'middle';
   ps.forEach((p, i) => { const x = w * (i + 0.5); c.fillStyle = p.col; c.beginPath(); c.arc(x - 90, 90, 44, 0, TAU); c.fill(); c.font = `60px ${FONT}`; c.fillText(p.emo, x - 90, 94); c.fillStyle = '#fff'; c.font = `900 92px ${FONT}`; c.fillText(String(p.score), x + 50, 96); c.font = `700 30px ${FONT}`; c.fillStyle = 'rgba(255,255,255,.75)'; c.fillText(String(p.name).slice(0, 14), x, 176); });
-  const msg = st.phase === 'count' ? String(Math.max(1, 3 - Math.floor(st.pt / 0.7))) : (st.phase === 'end' || st.phase === 'over') && st.banner ? st.banner : st.vmsg || ''; if (msg) { c.fillStyle = '#ffd84a'; c.font = `900 36px ${FONT}`; c.fillText(msg.slice(0, 40), 512, 228); }
+  const msg = st.phase === 'count' ? String(Math.max(1, 3 - Math.floor(st.pt / 0.7))) : (st.phase === 'end' || st.phase === 'over') && st.banner ? st.banner : ''; if (msg) { c.fillStyle = '#ffd84a'; c.font = `900 36px ${FONT}`; c.fillText(msg.slice(0, 40), 512, 228); }
   return cv; }
 function XLc() { return E.xl || vrLayers(); }
 function vrRender(frame, P, rays, t) {
@@ -393,14 +430,8 @@ function vrRender(frame, P, rays, t) {
     }
     /* aide sous l'écran */
     gl.bindTexture(gl.TEXTURE_2D, R.help); const HM = VR.mode === 'table' ? M4.mul(M4.tr(0, VR.fy + 0.55, -0.42), M4.mul(M4.rx(-0.5), M4.sc(0.6, 0.117, 1))) : VR.mode === '3d' ? M4.mul(M4.tr(0, VR.fy + 1.55 - P.H / 2 - 0.16, -2.08), M4.sc(1.0, 0.195, 1)) : M4.mul(M4.tr(0, VR.fy + 1.55 - P.H / 2 - 0.28, -2.35), M4.sc(1.6, 0.31, 1));
-    const hA = clamp(1 - (t - (VR.t0 || t) - 20000) / 2000, 0, 0.95); if (hA > 0) draw(R.tex, R.quad, HM, 5, (pr) => { gl.uniform1i(pr.u.uS, 0); gl.uniform1f(pr.u.uA, hA); }); /* l'aide s'efface après 20 s */
-    /* bouton pause 3D : gros, à portée de main, s'allume quand on le vise */
-    { const c = vrPausePos(), hv = VR.hovAny, sc = hv ? 1.15 : 1, B = M4.mul(M4.mul(M4.tr(c[0], c[1], c[2]), M4.ry(0.7)), M4.sc(sc, sc, sc));
-      lit(R.M.cyl, M4.mul(B, M4.mul(M4.rx(Math.PI / 2), M4.sc(0.075, 0.025, 0.075))), hv ? [1, 0.85, 0.3, 1] : [0.2, 0.2, 0.35, 1]);
-      for (const dx of [-0.018, 0.018]) lit(R.M.box, M4.mul(B, M4.mul(M4.tr(dx, 0, 0.03), M4.sc(0.016, 0.06, 0.01))), [1, 1, 1, 1]); }
-    if (VR.isAR) { const c = vrEyePos(), hv = VR.hovEye, sc = hv ? 1.15 : 1, B = M4.mul(M4.mul(M4.tr(c[0], c[1], c[2]), M4.ry(0.7)), M4.sc(sc, sc, sc)); /* œil : voir la vraie pièce */
-      lit(R.M.cyl, M4.mul(B, M4.mul(M4.rx(Math.PI / 2), M4.sc(0.075, 0.025, 0.075))), hv ? [1, 0.85, 0.3, 1] : VR.pt ? [0.15, 0.6, 0.55, 1] : [0.2, 0.2, 0.35, 1]);
-      lit(R.M.sph, M4.mul(B, M4.mul(M4.tr(0, 0, 0.026), M4.sc(0.05, 0.028, 0.012))), [1, 1, 1, 1]); lit(R.M.sph, M4.mul(B, M4.mul(M4.tr(0, 0, 0.034), M4.sc(0.017, 0.017, 0.008))), [0.08, 0.1, 0.2, 1]); }
+    const hA = 0; if (hA > 0) draw(R.tex, R.quad, HM, 5, (pr) => { gl.uniform1i(pr.u.uS, 0); gl.uniform1f(pr.u.uA, hA); }); /* l'aide s'efface après 20 s */
+    vrConsoleDraw(lit, quad, gl); /* console VR : aide + pause + vraie pièce */
     /* rayons des manettes + curseur */
     for (const H of rays) { if (VR.hideRay && VR.hideRay === H.hand) continue;
       const e = V3.add(H.o, H.d, H.t), col = H.on ? (H.down ? [1, 0.85, 0.3, 1] : [0.6, 0.9, 1, 0.9]) : [1, 1, 1, 0.35];

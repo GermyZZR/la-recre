@@ -132,6 +132,7 @@ defGame({
   touchSeat(st, x, y) { if (st.duo) { const s = y > (st.H || 1000) / 2 ? 0 : 1; return st.players[s] && !st.players[s].bot ? s : -1; } let best = -1, bd = 1e9; for (const p of st.players) { if (p.bot || !p.alive) continue; const d = dist(x, y, BC[p.seat][0], BC[p.seat][1]); if (d < bd) { bd = d; best = p.seat; } } return best; },
   grad: ['#7fd3ff', '#2a6fb8'],
   vr3d: { /* VR : vraie table, maillets et palet en volume, le maillet suit ta main */
+    help: ['✊ Grip : attraper ton maillet (posé contre ton but)', '↔️ Bouge la main : le maillet suit', '🫳 Lâche-le en mouvement : il glisse sur l’air'],
     rails: true, width: 1.2, frame: '#1a2f5c', rim: '#f4f8ff', led: '#4dd2ff', vrH: 1800, /* en VR : table de 1,2 × 2,2 m, comme une vraie */
     pieces(st) { const out = [];
       for (const p of st.players) { if (!p.alive || p.mx === undefined) continue; const x = p._dx !== undefined ? p._dx : p.mx, y = p._dx !== undefined ? p._dy : p.my;
