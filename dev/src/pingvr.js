@@ -144,9 +144,9 @@ function ppvBotShot(st, G, seat) {
 function ppvServeShot(st, G, seat, tx, speed) { /* service : rebond chez soi puis chez l'autre, cherché parmi des trajectoires simulées */
   const V = st.v3, team = TEAM(seat), sg = ppvSgn(V, team), p = V.b.p.slice(), cands = [];
   for (let vz = 2.2; vz <= 5.2; vz += 0.2) for (let vy = -1.8; vy <= 0.6; vy += 0.2) {
-    const b = { p: p.slice(), v: [(tx - p[0]) / 0.9, vy, -sg * vz], w: [sg * 30, 0, 0] }, seq = []; let net = false;
-    for (let i = 0; i < 480; i++) { ppvPhys(b, 1 / 240, G, (ty, z) => { if (ty === 'table') seq.push(ppvSide(V, G, z)); if (ty === 'net' || ty === 'cord') net = true; if (ty === 'floor') seq.push(-1); }); if (seq.length >= 2 || net) break; }
-    if (!net && seq.length >= 2 && seq[0] === team && seq[1] === 1 - team) cands.push([vz, vy, (tx - p[0]) / 0.9]);
+    const b = { p: p.slice(), v: [(tx - p[0]) / 0.9, vy, -sg * vz], w: [sg * 30, 0, 0] }, seq = []; let net = false, top2 = 0, k2 = 0;
+    for (let i = 0; i < 560; i++) { ppvPhys(b, 1 / 240, G, (ty, z) => { if (ty === 'table') seq.push(ppvSide(V, G, z)); if (ty === 'net' || ty === 'cord') net = true; if (ty === 'floor') seq.push(-1); }); if (net || seq.length > 2) break; if (seq.length === 2) { top2 = Math.max(top2, b.p[1] - G.top); if (++k2 > 70) break; } }
+    if (!net && seq.length === 2 && seq[0] === team && seq[1] === 1 - team && top2 > 0.14) cands.push([vz, vy, (tx - p[0]) / 0.9]); /* service qui remonte assez pour être rattrapé */
   }
   if (!cands.length) V.b.v = [0, 2.5, -sg * 3.2];
   else { cands.sort((a, b) => a[0] - b[0]); const c = cands[clamp(Math.floor(cands.length * speed), 0, cands.length - 1)]; V.b.v = [c[2], c[1], -sg * c[0]]; }
@@ -159,7 +159,7 @@ function ppvBotFrame(st, G, seat, dt) {
   if (!P.p) P.p = rest.slice(); P.sw = Math.max(0, P.sw - dt * 4); let tgt = rest;
   if (V.state === 'serve' && V.serverSeat === seat) { tgt = [rest[0] * 0.5, G.top + 0.2, G.zc + sg * (G.d / 2 + 0.12)]; V.st += dt;
     if (V.st > 0.4) { V.b.p = [P.p[0], P.p[1] + 0.12 + Math.abs(Math.sin(V.st * 3)) * 0.08, P.p[2] - sg * 0.03]; V.b.v = [0, 0, 0]; }
-    if (V.st > 1.4) { V.b.p = [P.p[0], P.p[1] + 0.04, P.p[2] - sg * 0.04]; ppvServeShot(st, G, seat, rnd(-0.5, 0.5) * G.w / 2, [0, 0.25, 0.5, 0.75][L] * rnd(0.6, 1.2)); } }
+    if (V.st > 1.4) { V.b.p = [P.p[0], P.p[1] + 0.04, P.p[2] - sg * 0.04]; ppvServeShot(st, G, seat, rnd(-0.5, 0.5) * G.w / 2, [0, 0.12, 0.3, 0.5][L] * rnd(0.6, 1.2)); } }
   else if (V.state === 'play' && V.last !== team) {
     let pr = V.pred[team]; if (!pr || pr.age > 0.12) { const q = ppvPredict(st, G, team); pr = V.pred[team] = { age: 0, p: q ? q.p : null }; } pr.age += dt;
     if (pr.p && ppvMine(st, seat, pr.p[0])) tgt = [pr.p[0], Math.max(G.top + 0.06, pr.p[1]), pr.p[2] + sg * 0.03];

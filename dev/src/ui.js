@@ -366,13 +366,19 @@ function rankList(rk, players, extra) {
     return `<li style="--c:${SEATS[r.seat].c}"><span class="m">${MEDALS[r.place]}</span><span class="e">${p.emo}</span><b>${esc(p.name)}</b><span class="s">${extra ? extra(r) : r.score}</span>${r.gain ? `<i>+${r.gain}⭐</i>` : ''}</li>`;
   }).join('')}</ol>`;
 }
-function matchOver(rk) {
+function matchOver(rk, awarded) {
   const g = GMAP[CUR.gid];
-  stopEngine();
-  if (CUR.mode === 'local') award(rk, CUR.players, CUR.gid);
-  if (CUR.party) return partyNext(rk);
   const w = rk.filter((r) => r.place === 0);
   const title = CUR.players.length === 1 ? 'Partie terminée !' : w.length > 1 ? 'Égalité !' : `${CUR.players[w[0].seat].emo} ${esc(CUR.players[w[0].seat].name)} gagne !`;
+  /* en VR : on reste dans le casque, la console propose Rejouer / Quitter */
+  if (!awarded && typeof VR !== 'undefined' && VR.s && E.xr && CUR.mode === 'local' && !CUR.party) {
+    award(rk, CUR.players, CUR.gid); playSfx('big');
+    const tt = CUR.players.length === 1 ? 'Partie terminée !' : w.length > 1 ? 'Égalité !' : CUR.players[w[0].seat].name + ' gagne !';
+    E.vrOver = { rk, title: tt, lines: rk.slice().sort((a, b) => a.place - b.place).map((r) => { const p = CUR.players[r.seat] || r; return MEDALS[r.place] + ' ' + p.emo + ' ' + p.name + ' — ' + r.score; }) }; return;
+  }
+  stopEngine();
+  if (CUR.mode === 'local' && !awarded) award(rk, CUR.players, CUR.gid);
+  if (CUR.party) return partyNext(rk);
   playSfx('big');
   const s = sheet(`<div class="res"><div class="trophy">🏆</div><h2>${title}</h2><p class="sub">${g.icon} ${g.name}</p>
     ${rankList(rk, CUR.players)}
