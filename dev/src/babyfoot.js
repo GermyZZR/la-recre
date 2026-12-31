@@ -10,15 +10,15 @@ const BF_RODS = [[0, 1, 0], [0, 2, 240], [1, 3, 185], [0, 5, 120], [1, 5, 120], 
 const BF_RX = BF_RODS.map((r, i) => BF.X0 + 95 + i * ((BF.L - 190) / 7));
 const BF_ROLE = [[0, 1, 3, 5], [7, 6, 4, 2]]; /* barres de chaque équipe, de l'arrière vers l'avant */
 const BF_THEME = {
-  def: { wood: ['#8a5a32', '#5a3a1e'], felt: ['#2f8a3a', '#256f2f'], t: [['#e63946', '#8f1d26'], ['#2f6fdf', '#183e86']] },
-  noel: { wood: ['#7a2a24', '#4a1612'], felt: ['#2a7a3a', '#1e5e2c'], t: [['#e63946', '#ffffff'], ['#1f8a4c', '#ffd84a']] },
-  nouvelan: { wood: ['#3a2a50', '#1e1430'], felt: ['#2f8a3a', '#256f2f'], t: [['#ffd84a', '#7a5a10'], ['#4d7bff', '#1a2f7a']] },
-  hiver: { wood: ['#a8b8c8', '#6a7a8a'], felt: ['#d8e8f4', '#bcd0e0'], t: [['#e63946', '#8f1d26'], ['#2f6fdf', '#183e86']] },
-  halloween: { wood: ['#3a2440', '#1e1224'], felt: ['#3a5a2a', '#2a4420'], t: [['#ff8a1e', '#5a2a08'], ['#8a4fd6', '#2a1060']] },
-  ete: { wood: ['#c89a5a', '#8a6a3a'], felt: ['#2fa84a', '#258a3c'], t: [['#ff6a3a', '#8a2a10'], ['#1ec0d8', '#0a5a6a']] },
-  automne: { wood: ['#7a4a24', '#4a2a12'], felt: ['#5a8a2a', '#466e20'], t: [['#d8642a', '#6a2a10'], ['#e0b02a', '#6a5010']] },
-  printemps: { wood: ['#a07a50', '#6a4a2a'], felt: ['#4ab05a', '#3a924a'], t: [['#ff6fa8', '#8a2050'], ['#7ad0ff', '#1a5a8a']] },
-  valentin: { wood: ['#7a2a40', '#4a1424'], felt: ['#2f8a3a', '#256f2f'], t: [['#ff4d8a', '#8a1040'], ['#ffffff', '#c8a0b0']] },
+  def: { wood: ['#8a5a32', '#5a3a1e'], felt: ['#5aaa8e', '#4a9479'], t: [['#d8262e', '#ffffff', '#ffffff'], ['#f4d23c', '#1f4fa8', '#1f4fa8']] },
+  noel: { wood: ['#7a2a24', '#4a1612'], felt: ['#5aaa8e', '#4a9479'], t: [['#e63946', '#ffffff'], ['#1f8a4c', '#ffd84a']] },
+  nouvelan: { wood: ['#3a2a50', '#1e1430'], felt: ['#5aaa8e', '#4a9479'], t: [['#ffd84a', '#7a5a10'], ['#4d7bff', '#1a2f7a']] },
+  hiver: { wood: ['#a8b8c8', '#6a7a8a'], felt: ['#5aaa8e', '#4a9479'], t: [['#e63946', '#8f1d26'], ['#2f6fdf', '#183e86']] },
+  halloween: { wood: ['#3a2440', '#1e1224'], felt: ['#5aaa8e', '#4a9479'], t: [['#ff8a1e', '#5a2a08'], ['#8a4fd6', '#2a1060']] },
+  ete: { wood: ['#c89a5a', '#8a6a3a'], felt: ['#5aaa8e', '#4a9479'], t: [['#ff6a3a', '#8a2a10'], ['#1ec0d8', '#0a5a6a']] },
+  automne: { wood: ['#7a4a24', '#4a2a12'], felt: ['#5aaa8e', '#4a9479'], t: [['#d8642a', '#6a2a10'], ['#e0b02a', '#6a5010']] },
+  printemps: { wood: ['#a07a50', '#6a4a2a'], felt: ['#5aaa8e', '#4a9479'], t: [['#ff6fa8', '#8a2050'], ['#7ad0ff', '#1a5a8a']] },
+  valentin: { wood: ['#7a2a40', '#4a1424'], felt: ['#5aaa8e', '#4a9479'], t: [['#ff4d8a', '#8a1040'], ['#ffffff', '#c8a0b0']] },
 };
 function bfTheme() { const s = typeof seasonId === 'function' ? seasonId() : null; return BF_THEME[s] || BF_THEME.def; }
 function bfTeam(seat) { return seat % 2; }
@@ -152,7 +152,7 @@ defGame({
     c.fillStyle = 'rgba(0,0,0,.35)'; rr(c, BF.X0 - 58, BF.Y0 - 30, BF.L + 128, BF.W + 72, 30); c.fill();
     const g = c.createLinearGradient(0, BF.Y0 - 40, 0, BF.Y1 + 40); g.addColorStop(0, '#e0aa6c'); g.addColorStop(0.5, '#c88f55'); g.addColorStop(1, '#a8723e'); c.fillStyle = g; rr(c, BF.X0 - 64, BF.Y0 - 38, BF.L + 128, BF.W + 76, 30); c.fill();
     c.save(); rr(c, BF.X0 - 64, BF.Y0 - 38, BF.L + 128, BF.W + 76, 30); c.clip(); c.strokeStyle = 'rgba(110,60,20,.22)'; c.lineWidth = 2; for (let i = 0; i < 40; i++) { const y = BF.Y0 - 40 + i * ((BF.W + 80) / 40); c.beginPath(); c.moveTo(BF.X0 - 70, y); for (let x = BF.X0 - 70; x < BF.X1 + 80; x += 60) c.lineTo(x, y + Math.sin(x / 90 + i) * 4); c.stroke(); } c.restore();
-    c.strokeStyle = 'rgba(255,235,200,.55)'; c.lineWidth = 3; rr(c, BF.X0 - 60, BF.Y0 - 34, BF.L + 120, BF.W + 68, 27); c.stroke();
+    c.strokeStyle = '#d42a2a'; c.lineWidth = 9; c.beginPath(); c.moveTo(BF.X0 - 40, BF.Y0 - 34); c.lineTo(BF.X1 + 40, BF.Y0 - 34); c.moveTo(BF.X0 - 40, BF.Y1 + 34); c.lineTo(BF.X1 + 40, BF.Y1 + 34); c.stroke(); /* liseré rouge des flancs */
     c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(BF.X0 - 6, BF.Y0 - 6, BF.L + 12, BF.W + 12);
     /* buts */
     for (const s of [0, 1]) { const x = s === 0 ? BF.X0 - 44 : BF.X1; c.fillStyle = '#111'; c.fillRect(x, BF.CY - BF.GH, 44, BF.GH * 2); c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 2; for (let y = BF.CY - BF.GH; y <= BF.CY + BF.GH; y += 14) { c.beginPath(); c.moveTo(x, y); c.lineTo(x + 44, y); c.stroke(); } if (st.flash && st.flash.t > 0 && st.flash.team !== s) { c.fillStyle = `rgba(255,216,74,${st.flash.t / 2})`; c.fillRect(x, BF.CY - BF.GH, 44, BF.GH * 2); } }
@@ -176,11 +176,11 @@ defGame({
       /* barres, poignées et joueurs */
       st.rods.forEach((rod, i) => { const [team, n] = BF_RODS[i], x = BF_RX[i], col = TH.t[team], a = rod.a, sa = Math.sin(a), ca = Math.cos(a);
         const rg = c.createLinearGradient(x - 7, 0, x + 7, 0); rg.addColorStop(0, '#8a939e'); rg.addColorStop(0.5, '#f4f7fb'); rg.addColorStop(1, '#6a737e'); c.fillStyle = rg; const tv = bfTravel(i); c.fillRect(x - 6, BF.Y0 - 60 + (rod.off - tv) * 0.2, 12, BF.W + 120 + tv * 0.4);
-        const hy = team === 0 ? BF.Y1 + 18 + (rod.off + tv) * 0.2 : BF.Y0 - 18 - 64 + (rod.off - tv) * 0.2; /* la poignée reste dehors, son déplacement montre la position de la barre */ const hg = c.createLinearGradient(x - 13, 0, x + 13, 0); hg.addColorStop(0, '#9a6a38'); hg.addColorStop(0.45, '#f0c48a'); hg.addColorStop(1, '#8a5a2c'); c.fillStyle = hg; rr(c, x - 14, hy, 28, 64, 13); c.fill(); c.fillStyle = '#222'; c.fillRect(x - 9, team === 0 ? hy - 6 : hy + 64, 18, 6);
+        const hy = team === 0 ? BF.Y1 + 18 + (rod.off + tv) * 0.2 : BF.Y0 - 18 - 64 + (rod.off - tv) * 0.2; /* la poignée reste dehors, son déplacement montre la position de la barre */ const hg = c.createLinearGradient(x - 13, 0, x + 13, 0); hg.addColorStop(0, '#1e120a'); hg.addColorStop(0.45, '#6a4228'); hg.addColorStop(1, '#1a0e08'); c.fillStyle = hg; rr(c, x - 14, hy, 28, 64, 13); c.fill(); c.fillStyle = '#dfe4ea'; c.fillRect(x - 11, team === 0 ? hy - 8 : hy + 64, 22, 8);
         for (let k = 0; k < n; k++) { const y = bfMenY(i, k) + rod.off;
           if (Math.abs(a) < 1.6) { c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.ellipse(x + sa * BF.FOOT * 0.9 + 5, y + 5, 14, 16, 0, 0, TAU); c.fill(); }
           const fx2 = x + sa * BF.FOOT * 1.05; c.fillStyle = '#16161a'; rr(c, Math.min(x, fx2) - 8, y - 12, Math.abs(fx2 - x) + 16, 24, 9); c.fill(); /* chaussures */
-          c.fillStyle = '#f4f0e8'; rr(c, Math.min(x, x + sa * BF.FOOT * 0.7) - 11, y - 15, Math.abs(sa * BF.FOOT * 0.7) + 22, 30, 10); c.fill(); /* short */
+          c.fillStyle = col[2] || '#f4f0e8'; rr(c, Math.min(x, x + sa * BF.FOOT * 0.7) - 11, y - 15, Math.abs(sa * BF.FOOT * 0.7) + 22, 30, 10); c.fill(); /* short */
           c.fillStyle = col[0]; c.beginPath(); c.ellipse(x + sa * 6, y, 18, 27, 0, 0, TAU); c.fill(); /* maillot (buste arrondi) */
           c.fillStyle = col[1]; c.fillRect(x - 3 + sa * 6, y - 26, 6, 52); /* bande du maillot */
           c.fillStyle = 'rgba(255,255,255,.3)'; c.beginPath(); c.ellipse(x - 7 + sa * 6, y - 4, 5, 16, 0, 0, TAU); c.fill();
@@ -200,22 +200,28 @@ function bfPieces(st) {
   const out = [], TH = bfTheme(); if (!st.rods) return out; const b = st.b, BE = '#c99157', BL = '#dcaa6e', BD = '#a06a38', CH = '#e4e9ef', top = 0.86;
   const box = (u, v, w, d, z, h, c, o) => out.push(Object.assign({ t: 'box', u, v, w, d, z, h, c, sh: false, wd: c === BE || c === BL || c === BD }, o || {})); /* tailles en unités du plateau (1 mm) sauf h, z en mètres */
   const L = BF.X1 - BF.X0, Wd = BF.Y1 - BF.Y0, mx = (BF.X0 + BF.X1) / 2;
-  /* caisse en hêtre sous le terrain, côtés hauts arrondis, extrémités avec buts et bacs de retour */
-  box(mx, BF.CY, L + 200, Wd + 120, -0.25, 0.25, BD);
-  for (const sy of [-1, 1]) { const v = sy < 0 ? BF.Y0 - 30 : BF.Y1 + 30; box(mx, v, L + 200, 60, -0.02, 0.16, BE); box(mx, v, L + 210, 68, 0.14, 0.018, BL); box(mx, v + sy * 31, L + 200, 6, -0.25, 0.4, BD); }
-  for (const sx of [-1, 1]) { const u = sx < 0 ? BF.X0 - 50 : BF.X1 + 50, gl = BF.GH;
-    for (const sy of [-1, 1]) { const v0 = sy < 0 ? BF.Y0 - 60 : BF.CY + gl, v1 = sy < 0 ? BF.CY - gl : BF.Y1 + 60; box(u, (v0 + v1) / 2, 100, v1 - v0, -0.02, 0.16, BE); }
-    box(u, BF.CY, 100, gl * 2, 0.075, 0.065, BE); box(u, BF.CY, 110, Wd + 130, 0.14, 0.018, BL); /* linteau du but + chapeau */
-    box(u + sx * 10, BF.CY, 80, gl * 2 - 6, -0.06, 0.07, '#141414'); /* fond du but */
-    box(u + sx * 95, BF.CY, 90, 200, -0.17, 0.06, BD); box(u + sx * 95, BF.CY, 70, 180, -0.125, 0.012, '#2a1a10'); /* bac de retour de balle */
-    /* boulier de score */
-    const sc = st.sc ? st.sc[sx < 0 ? 0 : 1] : 0; out.push({ t: 'cyl', u, v: BF.Y0 + 10, r: 0.004, mt: 1, hb: 300, z: 0.175, rx: Math.PI / 2, c: CH, sh: false });
-    for (let k = 0; k < 10; k++) { const on = k < sc, v = on ? BF.Y0 + 20 + k * 26 : BF.Y0 + 300 - (9 - k) * 26 - 12; out.push({ t: 'sph', u, v, r: 0.012, sy: 0.8, mt: 1, z: 0.165, c: on ? TH.t[sx < 0 ? 0 : 1][0] : '#f3e8d4', sh: false }); } }
-  /* pieds massifs, traverses, patins */
-  const legZ = -top, legH = top - 0.25;
-  for (const sx of [-1, 1]) for (const sy of [-1, 1]) { const u = mx + sx * (L / 2 + 40), v = BF.CY + sy * (Wd / 2 + 10); box(u, v, 95, 95, legZ + 0.03, legH - 0.03, BD); out.push({ t: 'cyl', u, v, r: 0.035, mt: 1, h: 0.03, z: legZ, c: '#111', sh: false }); }
-  for (const sy of [-1, 1]) box(mx, BF.CY + sy * (Wd / 2 + 10), L + 60, 40, -0.72, 0.05, BD);
-  box(mx, BF.CY, 40, Wd + 20, -0.72, 0.05, BD);
+  /* flancs galbés en hêtre (profil « bateau »), liseré rouge, rivets chromés */
+  const k = 0.001, HW = (L / 2 + 70) * k, prof = []; for (let i = 0; i <= 10; i++) { const t = (i / 10) * Math.PI / 2; prof.push([HW - (1 - Math.cos(t)) * 0.16, 0.16 - Math.sin(t) * 0.42]); } /* arrondi : part du haut, descend et rentre */
+  const SP = [[-HW, 0.16], [HW, 0.16], ...prof.slice(1).map(([x, y]) => [x, y]), ...prof.slice(1).reverse().map(([x, y]) => [-x, y])];
+  for (const sy of [-1, 1]) { const v = sy < 0 ? BF.Y0 - 22 : BF.Y1 + 22; out.push({ t: 'prism', key: 'bfside', pts: SP, th: 0.032, u: mx, v, c: BE, wd: 1, sh: false });
+    /* liseré rouge le long du bord supérieur et des arrondis */
+    const edge = [[-HW, 0.16], [HW, 0.16], ...prof.slice(1)]; const edgeL = [...prof.slice(1).map(([x, y]) => [-x, y])];
+    for (const E2 of [edge, edgeL]) for (let i = 0; i < E2.length - 1; i++) { const [x0, y0] = E2[i], [x1, y1] = E2[i + 1], len = Math.hypot(x1 - x0, y1 - y0); if (len < 0.001) continue; const ang = Math.atan2(y1 - y0, x1 - x0);
+      out.push({ t: 'box', u: mx + (x0 + x1) / 2 / k, v, py: (y0 + y1) / 2, rz: ang, w: len + 0.006, h: 0.011, d: 0.036, mt: 1, c: '#d42a2a', sh: false }); }
+    for (const [rx, ry] of [[-HW + 0.03, 0.12], [HW - 0.03, 0.12], [-HW + 0.07, -0.18], [HW - 0.07, -0.18]]) out.push({ t: 'cyl', u: mx + rx / k, v: v + sy * 17, py: ry, r: 0.007, h: 0.004, mt: 1, c: '#e4e9ef', sh: false });
+    out.push({ t: 'box', u: mx - (HW - 0.2) / k, v: v + sy * 17, py: -0.12, w: 0.07, h: 0.045, d: 0.004, mt: 1, c: '#0e0e10', sh: false }); /* fenêtre de sortie de balle */ }
+  /* extrémités, buts, fond et caisse */
+  for (const sx of [-1, 1]) { const u = sx < 0 ? BF.X0 - 40 : BF.X1 + 40, gl = BF.GH;
+    for (const sy of [-1, 1]) { const v0 = sy < 0 ? BF.Y0 - 10 : BF.CY + gl, v1 = sy < 0 ? BF.CY - gl : BF.Y1 + 10; box(u, (v0 + v1) / 2, 80, v1 - v0, -0.05, 0.2, BE); }
+    box(u, BF.CY, 80, gl * 2, 0.075, 0.075, BE); box(u + sx * 10, BF.CY, 60, gl * 2 - 6, -0.06, 0.07, '#141414');
+    /* compteur chromé avec curseurs */
+    const sc = st.sc ? st.sc[sx < 0 ? 0 : 1] : 0, cu = u, cv = sx < 0 ? BF.Y0 + 70 : BF.Y1 - 70; box(cu, cv, 60, 150, 0.15, 0.025, '#c8cfd8'); box(cu, cv, 46, 136, 0.174, 0.004, '#8a929c');
+    for (let q = 0; q < 10; q++) box(cu - 12 + (q < sc ? 0 : 24), cv - 60 + q * 13.3, 14, 10, 0.176, 0.008, TH.t[sx < 0 ? 0 : 1][0]); }
+  box(mx, BF.CY, L + 120, Wd + 20, -0.24, 0.2, BD); box(mx, BF.CY, L + 40, Wd + 10, -0.25, 0.012, '#2a1a10');
+  /* pieds noirs inclinés, boulonnés sur les flancs */
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) { const v = (sy < 0 ? BF.Y0 - 22 : BF.Y1 + 22) + sy * 32, xt = sx * (HW - 0.2), xb = sx * (HW - 0.02), yt = -0.12, yb = -top, len = Math.hypot(xb - xt, yb - yt), ang = -Math.atan2(xb - xt, -(yb - yt)) * 1;
+    out.push({ t: 'box', u: mx + (xt + xb) / 2 / k, v, py: (yt + yb) / 2, rz: ang, w: 0.085, h: len, d: 0.03, mt: 1, c: '#141416', sh: false });
+    for (const f of [0.08, 0.2]) out.push({ t: 'cyl', u: mx + (xt + (xb - xt) * f) / k, v: v + sy * 16, py: yt + (yb - yt) * f, r: 0.011, h: 0.005, mt: 1, c: '#d8dde4', sh: false }); }
   /* suspension au-dessus de la table */
   out.push({ t: 'cyl', u: mx, v: BF.CY, r: 0.004, mt: 1, h: 0.6, z: 1.15, c: '#222', sh: false }, { t: 'cyl', u: mx, v: BF.CY, r: 0.24, mt: 1, h: 0.13, z: 1.02, c: '#1e5a3a', sh: false }, { t: 'cyl', u: mx, v: BF.CY, r: 0.2, mt: 1, h: 0.01, z: 1.015, c: '#fff6d8', sh: false });
   /* balle en liège */
@@ -223,13 +229,13 @@ function bfPieces(st) {
   st.rods.forEach((rod, i) => { const [team, n] = BF_RODS[i], x = BF_RX[i], col = TH.t[team], a = rod.a, py = 0.075;
     out.push({ t: 'cyl', u: x, v: BF.Y0 - 190 + rod.off, r: 0.0078, mt: 1, hb: BF.Y1 - BF.Y0 + 380, z: py, rx: Math.PI / 2, c: CH, sh: false });
     for (const yb of [BF.Y0 + 4 + rod.off, BF.Y1 - 16 + rod.off]) out.push({ t: 'cyl', u: x, v: yb, r: 0.014, mt: 1, h: 0.012, z: py, rx: Math.PI / 2, c: '#1a1a1a', sh: false }); /* butées */
-    const hv = team === 0 ? BF.Y1 + 105 + rod.off : BF.Y0 - 105 - 120 + rod.off; /* poignée en bois tourné */
-    out.push({ t: 'cyl', u: x, v: hv, r: 0.017, mt: 1, h: 0.12, z: py, rx: Math.PI / 2, c: '#e8bb80', sh: false, grab: i, wd: 1 }, { t: 'sph', u: x, v: team === 0 ? hv + 120 : hv, r: 0.019, mt: 1, z: py - 0.019, c: '#d9a567', sh: false }, { t: 'cyl', u: x, v: team === 0 ? hv - 8 : hv + 120, r: 0.011, mt: 1, h: 0.008, z: py, rx: Math.PI / 2, c: '#111', sh: false });
+    const hv = team === 0 ? BF.Y1 + 80 + rod.off : BF.Y0 - 80 - 110 + rod.off; /* poignée en bois foncé, écrou chromé */
+    out.push({ t: 'cyl', u: x, v: hv, r: 0.016, mt: 1, h: 0.11, z: py, rx: Math.PI / 2, c: '#3a2216', sh: false, grab: i, wd: 1 }, { t: 'sph', u: x, v: team === 0 ? hv + 110 : hv, r: 0.017, mt: 1, z: py - 0.017, c: '#2a160e', sh: false }, { t: 'cyl', u: x, v: team === 0 ? hv - 16 : hv + 110, r: 0.014, mt: 1, h: 0.016, z: py, rx: Math.PI / 2, c: '#dfe4ea', sh: false });
     for (let k = 0; k < n; k++) { const y = bfMenY(i, k) + rod.off, P = { u: x, v: y, py, rz: a, mt: 1, sh: false };
       out.push(Object.assign({ t: 'sph', r: 0.016, sy: 1.7, oy: -0.03, c: col[0] }, P)); /* maillot : buste arrondi */
       out.push(Object.assign({ t: 'box', w: 0.006, d: 0.022, h: 0.05, oy: -0.03, ox: 0.013, c: col[1] }, P)); /* bande */
       out.push(Object.assign({ t: 'sph', r: 0.0085, oy: -0.012, ox: 0, c: col[0] }, P, { v: y - 16 }), Object.assign({ t: 'sph', r: 0.0085, oy: -0.012, c: col[0] }, P, { v: y + 16 })); /* épaules */
-      out.push(Object.assign({ t: 'box', w: 0.024, d: 0.03, h: 0.016, oy: -0.058, c: '#f3efe6' }, P)); /* short */
+      out.push(Object.assign({ t: 'box', w: 0.024, d: 0.03, h: 0.016, oy: -0.058, c: col[2] || '#f3efe6' }, P)); /* short */
       out.push(Object.assign({ t: 'box', w: 0.016, d: 0.026, h: 0.02, oy: -0.075, c: '#f1c597' }, P)); /* jambes */
       out.push(Object.assign({ t: 'box', w: 0.017, d: 0.027, h: 0.006, oy: -0.084, c: col[1] }, P)); /* chaussettes */
       out.push(Object.assign({ t: 'box', w: 0.032, d: 0.03, h: 0.012, oy: -0.093, ox: 0.006, c: '#141414' }, P)); /* chaussures */

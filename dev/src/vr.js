@@ -91,7 +91,7 @@ function vrInitGL(gl) {
   R.floorB = vrBuf(gl, [-4.5, 0, -4.5, 4.5, 0, -4.5, 4.5, 0, 4.5, -4.5, 0, -4.5, 4.5, 0, 4.5, -4.5, 0, 4.5]);
   R.line = gl.createBuffer(); R.M = vrMesh(gl);
   R.lit = vrProg(gl, 'attribute vec3 aP;attribute vec3 aN;uniform mat4 uM;uniform mat4 uW;varying vec3 vN;varying vec3 vP;void main(){vN=(uW*vec4(aN,0.)).xyz;vP=(uW*vec4(aP,1.)).xyz;gl_Position=uM*vec4(aP,1.);}',
-    'precision mediump float;varying vec3 vN;varying vec3 vP;uniform vec4 uC;uniform float uG;void main(){vec3 n=normalize(vN);float l=max(dot(n,normalize(vec3(.3,1.,.45))),0.);float r=pow(max(dot(n,normalize(vec3(-.2,.9,.6))),0.),24.);float g=.5+.5*sin(vP.x*70.+sin(vP.z*9.+vP.y*7.)*5.+sin(vP.x*13.)*2.);float k=mix(1.,.82+.2*g*g,uG);gl_FragColor=vec4(uC.rgb*k*(.38+.72*l)+vec3(r*(.35+uG*.1)),uC.a);}');
+    'precision mediump float;varying vec3 vN;varying vec3 vP;uniform vec4 uC;uniform float uG;void main(){vec3 n=normalize(vN);float l=max(dot(n,normalize(vec3(.3,1.,.45))),0.);float r=pow(max(dot(n,normalize(vec3(-.2,.9,.6))),0.),24.);float g=.5+.5*sin(vP.x*55.+sin(vP.z*6.+vP.y*5.)*1.6+sin(vP.x*11.+vP.y*3.)*1.2);float k=mix(1.,.88+.13*g*g,uG);gl_FragColor=vec4(uC.rgb*k*(.38+.72*l)+vec3(r*(.35+uG*.1)),uC.a);}');
   R.lit.nrm = gl.getAttribLocation(R.lit.p, 'aN');
   R.tb = gl.createTexture(); R.tf = gl.createTexture(); for (const tx of [R.tb, R.tf]) { gl.bindTexture(gl.TEXTURE_2D, tx); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); }
   R.surf = gl.createBuffer();
@@ -118,6 +118,13 @@ function vrMesh(gl) { /* maillages éclairés (position + normale) */
   const sph = [], la = 10, lo = 16, P = (i, j) => { const t = (i / la) * Math.PI, f = (j / lo) * TAU; return [Math.sin(t) * Math.cos(f), Math.cos(t), Math.sin(t) * Math.sin(f)]; };
   for (let i = 0; i < la; i++) for (let j = 0; j < lo; j++) { const a = P(i, j), b = P(i + 1, j), c = P(i + 1, j + 1), d = P(i, j + 1); for (const q of [a, b, c, a, c, d]) sph.push(...q, ...q); }
   return { box: vrBuf(gl, box), cyl: vrBuf(gl, cyl), sph: vrBuf(gl, sph) };
+}
+function vrPrism(gl, pts, th) { /* profil convexe (x, y) extrudé sur l'épaisseur th (axe z), avec normales */
+  const v = [], n = pts.length, z0 = -th / 2, z1 = th / 2;
+  for (let i = 1; i < n - 1; i++) { for (const [p, q] of [[pts[0], 0], [pts[i], 0], [pts[i + 1], 0]]) v.push(p[0], p[1], z1, 0, 0, 1); for (const p of [pts[0], pts[i + 1], pts[i]]) v.push(p[0], p[1], z0, 0, 0, -1); }
+  for (let i = 0; i < n; i++) { const a = pts[i], b = pts[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, nx = dy / L, ny = -dx / L;
+    for (const [p, z] of [[a, z0], [b, z0], [b, z1], [a, z0], [b, z1], [a, z1]]) v.push(p[0], p[1], z, nx, ny, 0); }
+  return vrBuf(gl, v);
 }
 function vrHex(h) { return [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255); }
 
@@ -294,9 +301,10 @@ function vrRender(frame, P, rays, t) {
         const W = q.w ? (q.mt ? q.w : q.w * k) : r * 2, Dd = q.d ? (q.mt ? q.d : q.d * k) : r * 2;
         if (q.sh !== false && y0 - top < 0.6) shadow(w3[0], top + 0.003, w3[2], W * 0.6, Dd * 0.6, 0.35 * Math.max(0.2, 1 - (y0 - top) * 2));
         if (q.t === 'shadow') continue;
+        if (q.t === 'prism') { const key = q.key; R.cache = R.cache || {}; if (!R.cache[key]) R.cache[key] = vrPrism(gl, q.pts, q.th); lit(R.cache[key], M4.tr(w3[0], top + (q.z || 0), w3[2]), col, q.wd); continue; }
         if (q.py !== undefined) { /* pièce qui pivote autour d'un axe (joueurs de baby-foot autour de leur barre) */
           const M = M4.mul(M4.mul(M4.tr(w3[0], top + q.py, w3[2]), M4.rz(q.rz || 0)), M4.tr(q.ox || 0, q.oy || 0, 0));
-          if (q.t === 'sph') { const sy = q.sy || 1; lit(R.M.sph, M4.mul(M, M4.sc(r, r * sy, r)), col); } else lit(R.M.box, M4.mul(M, M4.sc(W, q.h, Dd)), col); continue; }
+          if (q.t === 'sph') { const sy = q.sy || 1; lit(R.M.sph, M4.mul(M, M4.sc(r, r * sy, r)), col); } else if (q.t === 'cyl') lit(R.M.cyl, M4.mul(M, M4.mul(M4.rx(Math.PI / 2), M4.sc(r, q.h, r))), col, q.wd); else lit(R.M.box, M4.mul(M, M4.sc(W, q.h, Dd)), col, q.wd); continue; }
         let M = M4.tr(w3[0], y0, w3[2]); if (q.ry) M = M4.mul(M, M4.ry(q.ry)); if (q.rx) M = M4.mul(M, M4.rx(q.rx));
         if (q.grab !== undefined && VR.rodG && Object.values(VR.rodG).some((g2) => g2.rod === q.grab)) col.splice(0, 3, 1, 0.85, 0.3);
         if (q.t === 'cyl') lit(R.M.cyl, M4.mul(M, M4.sc(r, h, r)), col, q.wd);
