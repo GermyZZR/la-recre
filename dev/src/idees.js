@@ -902,18 +902,19 @@ defGame({
     const H = st.H || 1000, r = AH_PR, hk = GMAP.hockey;
     for (const p of st.players) {
       if (!p.alive) continue; const ox = p.mx, oy = p.my; let vx = 0, vy = 0;
-      if (p.bot) {
+      if (p.bot) { const [gx, gy] = hk.goalPt(st, p.seat), k = st.pk.filter((q) => q.w <= 0).sort((a, b) => dist(a.x, a.y, gx, gy) - dist(b.x, b.y, gx, gy))[0] || st.pk[0]; [vx, vy] = ahBot(st, p, k, dt); } else if (0) {
         const [gx, gy] = hk.goalPt(st, p.seat), k = st.pk.filter((q) => q.w <= 0).sort((a, b) => dist(a.x, a.y, gx, gy) - dist(b.x, b.y, gx, gy))[0] || st.pk[0];
         const mine = st.duo ? (p.seat === 0 ? k.y > H / 2 - 30 : k.y < H / 2 + 30) : dist(k.x, k.y, gx, gy) < AH_ZONE + 60;
         let tx, ty; const d0 = dist(k.x, k.y, gx, gy) || 1;
         if (mine) { tx = k.x + (k.x - gx) / d0 * -18; ty = k.y + (k.y - gy) / d0 * -18; } else { const R0 = st.duo ? 150 : AH_GR + 70; tx = gx + (k.x - gx) / d0 * R0; ty = gy + (k.y - gy) / d0 * R0; }
         p._rt = (p._rt || 0) - dt; if (p._rt <= 0 || p._tx === undefined) { const e = [0, 70, 40, 15][p.bot]; p._rt = [0, 0.3, 0.18, 0.08][p.bot]; p._tx = tx + rnd(-e, e); p._ty = ty + rnd(-e, e); }
         const sp = [0, 380, 540, 720][p.bot], dd = dist(p._tx, p._ty, p.mx, p.my), kk = Math.min(1, dd / 30); if (dd) { vx = (p._tx - p.mx) / dd * sp * kk; vy = (p._ty - p.my) / dd * sp * kk; }
-      } else { const t = touch[p.seat]; if (t.on) { const [gx0, gy0] = hk.grip(st, p.seat), gx = t.x + gx0, gy = t.y + gy0, dd = dist(gx, gy, p.mx, p.my), mx = 2600 * dt, k = dd > mx ? mx / dd : 1; vx = (gx - p.mx) * k / dt; vy = (gy - p.my) * k / dt; } }
-      p.mx += vx * dt; p.my += vy * dt; hk.clampM(st, p); p.mvx = (p.mx - ox) / dt; p.mvy = (p.my - oy) / dt;
+      } else [vx, vy] = ahHuman(st, p, touch[p.seat], dt, 4200);
+      p.mx += vx * dt; p.my += vy * dt; hk.clampM(st, p); ahBounce(p, ox, oy, vx, vy, dt); p.mvx = (p.mx - ox) / dt; p.mvy = (p.my - oy) / dt; { const kf = Math.exp(-dt * 9); if (Math.hypot(p.mvx, p.mvy) >= Math.hypot(p.hvx || 0, p.hvy || 0) * kf) { p.hvx = p.mvx; p.hvy = p.mvy; } else { p.hvx *= kf; p.hvy *= kf; } }
     }
     for (let i = 0; i < 2; i++) {
       const k = st.pk[i]; if (k.w > 0) { k.w -= dt; continue; }
+      ahJam(st, k, dt);
       const f = Math.exp(-0.35 * dt); k.vx *= f; k.vy *= f; { const sp = Math.hypot(k.vx, k.vy) || 1, mn = st.duo ? 90 : 240; if (sp < mn) { k.vx *= mn / sp; k.vy *= mn / sp; } }
       k.x += k.vx * dt; k.y += k.vy * dt;
       if (st.duo) {

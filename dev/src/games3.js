@@ -173,7 +173,7 @@ defGame({
       if (!p.alive) continue;
       const ox = p.mx, oy = p.my;
       let vx, vy;
-      if (p.bot) {
+      if (p.bot) { [vx, vy] = ahBot(st, p, { x: st.px, y: st.py, vx: st.vx, vy: st.vy }, dt); } else if (0) {
         const [gx, gy] = this.goalPt(st, p.seat), mineZone = st.duo ? (p.seat === 0 ? st.py > (st.H || 1000) / 2 - 30 : st.py < (st.H || 1000) / 2 + 30) : dist(st.px, st.py, gx, gy) < AH_ZONE + 60;
         let tx, ty;
         if (mineZone) { const d = dist(st.px, st.py, gx, gy) || 1; tx = st.px + (st.px - gx) / d * -18; ty = st.py + (st.py - gy) / d * -18; }
@@ -183,16 +183,27 @@ defGame({
         tx = p._tx; ty = p._ty;
         const sp = [0, 380, 540, 720][p.bot], d = dist(tx, ty, p.mx, p.my);
         const k = Math.min(1, d / 30); vx = d ? (tx - p.mx) / d * sp * k : 0; vy = d ? (ty - p.my) / d * sp * k : 0;
-      } else { const t = touch[p.seat]; if (t.on) { const [ox, oy] = this.grip(st, p.seat), gx = t.x + ox, gy = t.y + oy, d = dist(gx, gy, p.mx, p.my), mxs = 5200; const k = d > mxs * dt ? mxs * dt / d : 1; vx = (gx - p.mx) * k / dt; vy = (gy - p.my) * k / dt; } else { vx = 0; vy = 0; } }
-      p.mx += vx * dt; p.my += vy * dt; this.clampM(st, p);
+      } else [vx, vy] = ahHuman(st, p, touch[p.seat], dt, 7000);
+      p._ox = ox; p._oy = oy; p.mx += vx * dt; p.my += vy * dt; this.clampM(st, p); ahBounce(p, ox, oy, vx, vy, dt);
       p.mvx = (p.mx - ox) / dt; p.mvy = (p.my - oy) / dt;
       /* élan du maillet gardé ~0,12 s : en ligne le doigt arrive par à-coups, la frappe garde quand même sa puissance */
       const kf = Math.exp(-dt * 9); if (Math.hypot(p.mvx, p.mvy) >= Math.hypot(p.hvx || 0, p.hvy || 0) * kf) { p.hvx = p.mvx; p.hvy = p.mvy; } else { p.hvx *= kf; p.hvy *= kf; }
     }
     if (st.wait > 0) { st.wait -= dt; return; }
-    const f = Math.exp(-0.35 * dt); st.vx *= f; st.vy *= f;
+    /* sous-pas : maillets et palet rapides ne se traversent jamais */
+    let mv = Math.hypot(st.vx, st.vy) * dt; for (const p of st.players) if (p.alive) mv = Math.max(mv, dist(p._ox, p._oy, p.mx, p.my));
+    const N = clamp(Math.ceil(mv / 20), 1, 12), h = dt / N; for (const p of st.players) { p._fx = p.mx; p._fy = p.my; }
+    let end = false;
+    for (let i = 1; i <= N && !end; i++) { for (const p of st.players) if (p.alive) { p.mx = p._ox + (p._fx - p._ox) * i / N; p.my = p._oy + (p._fy - p._oy) * i / N; } end = this.puckStep(st, h); }
+    for (const p of st.players) { p.mx = p._fx; p.my = p._fy; }
+    if (end) return;
+    { const k = { x: st.px, y: st.py, vx: st.vx, vy: st.vy, _jam: st._jam }; ahJam(st, k, dt); st.vx = k.vx; st.vy = k.vy; st._jam = k._jam; }
+    st.flash = Math.max(0, (st.flash || 0) - dt);
+  },
+  puckStep(st, h) {
+    const f = Math.exp(-0.35 * h); st.vx *= f; st.vy *= f;
     { const sp = Math.hypot(st.vx, st.vy) || 1, mn = st.duo ? 90 : 260; if (sp < mn) { st.vx *= mn / sp; st.vy *= mn / sp; } }
-    st.px += st.vx * dt; st.py += st.vy * dt;
+    st.px += st.vx * h; st.py += st.vy * h;
     const r = AH_PR;
     // buts à 2
     if (st.duo) {
@@ -200,8 +211,8 @@ defGame({
         const inMouth = Math.abs(st.px - 500) < AH_GW - r * 0.3;
         if (inMouth && ((s === 0 && st.py > (st.H || 1000) + r) || (s === 1 && st.py < -r))) {
           const sc = st.players[1 - s]; sc.score++; fx('goal');
-          if (sc.score >= st.target) { win(st, [sc.seat], pname(st, sc.seat) + ' gagne !', 2.2, false); return; }
-          st.flash = 1; st.fs = sc.seat; this.serve(st, s); return;
+          if (sc.score >= st.target) { win(st, [sc.seat], pname(st, sc.seat) + ' gagne !', 2.2, false); return true; }
+          st.flash = 1; st.fs = sc.seat; this.serve(st, s); return true;
         }
       }
       if (st.px < r) { st.px = r; st.vx = Math.abs(st.vx); fx('bounce'); } if (st.px > 1000 - r) { st.px = 1000 - r; st.vx = -Math.abs(st.vx); fx('bounce'); }
@@ -217,8 +228,8 @@ defGame({
           if (p && p.alive) {
             p.lives--; fx('bad'); if (p.lives <= 0) { p.alive = 0; fx('boom'); }
             const al = st.players.filter((q) => q.alive);
-            if (al.length <= 1) { win(st, al.length ? [al[0].seat] : [], al.length ? pname(st, al[0].seat) + ' gagne !' : 'Égalité'); return; }
-            this.serve(st, -1); return;
+            if (al.length <= 1) { win(st, al.length ? [al[0].seat] : [], al.length ? pname(st, al[0].seat) + ' gagne !' : 'Égalité'); return true; }
+            this.serve(st, -1); return true;
           }
           const nx = (st.px - cx) / d, ny = (st.py - cy) / d, dot = st.vx * nx + st.vy * ny;
           if (dot < 0) { st.vx -= 2 * dot * nx; st.vy -= 2 * dot * ny; } st.px = cx + nx * (AH_GR - r * 0.3); st.py = cy + ny * (AH_GR - r * 0.3); fx('bounce');
@@ -232,15 +243,15 @@ defGame({
         const nx = (st.px - p.mx) / d, ny = (st.py - p.my) / d;
         st.px = p.mx + nx * (r + AH_MR); st.py = p.my + ny * (r + AH_MR);
         const hx = p.hvx || p.mvx, hy = p.hvy || p.mvy, rvx = st.vx - hx, rvy = st.vy - hy, dot = rvx * nx + rvy * ny;
-        if (dot < 0) { st.vx -= 1.95 * dot * nx; st.vy -= 1.95 * dot * ny; p.hvx *= 0.3; p.hvy *= 0.3; }
-        const sp = Math.hypot(st.vx, st.vy), VM = 1900; if (sp > VM) { st.vx *= VM / sp; st.vy *= VM / sp; }
+        if (dot < 0) { st.vx -= 1.95 * dot * nx; st.vy -= 1.95 * dot * ny; p.hvx *= 0.3; p.hvy *= 0.3; p.glx *= 0.7; p.gly *= 0.7; }
+        const sp = Math.hypot(st.vx, st.vy), VM = 3400; if (sp > VM) { st.vx *= VM / sp; st.vy *= VM / sp; }
         fx('hit');
       }
     }
     { const r2 = AH_PR, mouth = st.duo && Math.abs(st.px - 500) < AH_GW - r2 * 0.3;
       if (st.px < r2) { st.px = r2; st.vx = Math.abs(st.vx); } if (st.px > 1000 - r2) { st.px = 1000 - r2; st.vx = -Math.abs(st.vx); }
       if (!mouth) { if (st.py < r2) { st.py = r2; st.vy = Math.abs(st.vy); } if (st.py > (st.H || 1000) - r2) { st.py = (st.H || 1000) - r2; st.vy = -Math.abs(st.vy); } } }
-    st.flash = Math.max(0, (st.flash || 0) - dt);
+    return false;
   },
   draw(c, st) {
     bgGrad(c, '#f4fbff', '#cfe8f7'); iceScratches(c, 1000, st.H || 1000);
@@ -281,6 +292,49 @@ defGame({
 });
 
 const AH_OFF = 100; // décalage maillet / doigt
+/* Maillet du joueur : suit le doigt / la main ; lâché en mouvement, il glisse sur le coussin d'air et rebondit sur les bandes */
+function ahHuman(st, p, t, dt, mxs) {
+  if (t.on) { const [ox, oy] = GMAP.hockey.grip(st, p.seat), gx = t.x + ox, gy = t.y + oy, d = dist(gx, gy, p.mx, p.my), k = d > mxs * dt ? mxs * dt / d : 1; p._hd = 1; p.glx = 0; p.gly = 0; return [(gx - p.mx) * k / dt, (gy - p.my) * k / dt]; }
+  if (p._hd) { p._hd = 0; const s = Math.hypot(p.hvx || 0, p.hvy || 0), c = s > 3200 ? 3200 / s : 1; p.glx = (p.hvx || 0) * c; p.gly = (p.hvy || 0) * c; }
+  const f = Math.exp(-1.1 * dt); p.glx = (p.glx || 0) * f; p.gly = (p.gly || 0) * f; if (Math.hypot(p.glx, p.gly) < 6) { p.glx = 0; p.gly = 0; }
+  return [p.glx, p.gly];
+}
+function ahBounce(p, ox, oy, vx, vy, dt) {
+  if (!p.glx && !p.gly) return; const ex = p.mx - (ox + vx * dt), ey = p.my - (oy + vy * dt), el = Math.hypot(ex, ey);
+  if (el > 0.3) { const nx = ex / el, ny = ey / el, vn = p.glx * nx + p.gly * ny; if (vn < 0) { p.glx -= 1.55 * vn * nx; p.gly -= 1.55 * vn * ny; fx('bounce'); } }
+}
+/* Robot : se place derrière le palet par rapport à sa cible, puis frappe ; ne pousse jamais le palet dans une bande ou un coin */
+function ahBot(st, p, k, dt) {
+  const hk = GMAP.hockey, H = st.H || 1000, [gx, gy] = hk.goalPt(st, p.seat), Rc = AH_PR + AH_MR, lv = p.bot;
+  const mine = st.duo ? (p.seat === 0 ? k.y > H / 2 - 30 : k.y < H / 2 + 30) : dist(k.x, k.y, gx, gy) < AH_ZONE + 60;
+  p._back = Math.max(0, (p._back || 0) - dt); p._rt = (p._rt || 0) - dt;
+  const fresh = p._rt <= 0 || p._tx === undefined; if (fresh) { p._rt = [0, 0.26, 0.15, 0.07][lv]; p._ao = rnd(-1, 1) * 150; }
+  let tx, ty, sp = [0, 400, 560, 740][lv], e = [0, 60, 35, 12][lv];
+  if (mine && p._back <= 0) {
+    const ld = [0, 0.03, 0.06, 0.1][lv], px = k.x + k.vx * ld, py = k.y + k.vy * ld;
+    let ax = 500 + p._ao - px, ay = (st.duo ? (p.seat === 0 ? 0 : H) : 500) - py, al0 = Math.hypot(ax, ay) || 1; ax /= al0; ay /= al0;
+    const W = Rc + 50; /* près d'une bande, on vise vers l'intérieur de la table */
+    if (px < W) ax += (W - px) / W * 1.6; if (px > 1000 - W) ax -= (px - 1000 + W) / W * 1.6;
+    if (py < W) ay += (W - py) / W * 1.6; if (py > H - W) ay -= (py - H + W) / W * 1.6;
+    al0 = Math.hypot(ax, ay) || 1; ax /= al0; ay /= al0;
+    const rx = p.mx - px, ry = p.my - py, rl = Math.hypot(rx, ry) || 1, al = -(rx * ax + ry * ay) / rl;
+    if (al > 0.72 && rl < Rc + 110) { tx = px + ax * 140; ty = py + ay * 140; sp *= 2; e = 0; }
+    else if (al < 0.25 && rl < Rc + 70) { const sx = -ay, sy = ax, sd = rx * sx + ry * sy >= 0 ? 1 : -1; tx = px + sx * sd * (Rc + 50) - ax * Rc * 0.6; ty = py + sy * sd * (Rc + 50) - ay * Rc * 0.6; }
+    else { tx = px - ax * (Rc + 34); ty = py - ay * (Rc + 34); }
+  } else { const d = dist(k.x, k.y, gx, gy) || 1, R0 = st.duo ? 150 : AH_GR + 70; tx = gx + (k.x - gx) / d * R0; ty = gy + (k.y - gy) / d * R0; }
+  if (fresh || e === 0) { p._tx = tx + rnd(-e, e); p._ty = ty + rnd(-e, e); }
+  const d = dist(p._tx, p._ty, p.mx, p.my), kk = Math.min(1, d / 30);
+  return d ? [(p._tx - p.mx) / d * sp * kk, (p._ty - p.my) / d * sp * kk] : [0, 0];
+}
+/* Anti-blocage : un palet coincé contre une bande ou dans un coin par un maillet est relâché (le robot recule, le palet repart) */
+function ahJam(st, k, dt) {
+  const H = st.H || 1000, Rc = AH_PR + AH_MR, r = AH_PR, near = st.players.filter((p) => p.alive && dist(k.x, k.y, p.mx, p.my) < Rc + 14);
+  const wall = k.x < r + 6 || k.x > 1000 - r - 6 || k.y < r + 6 || k.y > H - r - 6;
+  if (near.length && (wall || Math.hypot(k.vx, k.vy) < 420)) k._jam = (k._jam || 0) + dt; else k._jam = Math.max(0, (k._jam || 0) - dt * 2);
+  if (k._jam < (near.some((p) => !p.bot) ? 1.2 : 0.45)) return;
+  k._jam = 0; let ux = 500 - k.x, uy = H / 2 - k.y; for (const p of near) { const d = dist(k.x, k.y, p.mx, p.my) || 1; ux += (k.x - p.mx) / d * 300; uy += (k.y - p.my) / d * 300; if (p.bot) p._back = 0.9; }
+  const ul = Math.hypot(ux, uy) || 1; k.vx = ux / ul * 520; k.vy = uy / ul * 520;
+}
 /* ---------- 19. MINI-KART ---------- */
 const MK_A = 370, MK_B = 330, MK_W = 100, MK_PHI0 = Math.PI / 2, MK_LAPS = 3;
 function mkR(phi) { const c = Math.abs(Math.cos(phi)) / MK_A, s = Math.abs(Math.sin(phi)) / MK_B; return 1 / Math.pow(c ** 4 + s ** 4, 0.25); }
