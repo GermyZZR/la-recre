@@ -61,6 +61,7 @@ const M4 = {
   tr(x, y, z) { const m = M4.id(); m[12] = x; m[13] = y; m[14] = z; return m; },
   rx(a) { const m = M4.id(), c = Math.cos(a), s = Math.sin(a); m[5] = c; m[6] = s; m[9] = -s; m[10] = c; return m; },
   ry(a) { const m = M4.id(), c = Math.cos(a), s = Math.sin(a); m[0] = c; m[2] = -s; m[8] = s; m[10] = c; return m; },
+  rz(a) { const m = M4.id(), c = Math.cos(a), s = Math.sin(a); m[0] = c; m[1] = s; m[4] = -s; m[5] = c; return m; },
   sc(x, y, z) { const m = M4.id(); m[0] = x; m[5] = y; m[10] = z; return m; },
   ap(m, v) { return [m[0] * v[0] + m[4] * v[1] + m[8] * v[2] + m[12], m[1] * v[0] + m[5] * v[1] + m[9] * v[2] + m[13], m[2] * v[0] + m[6] * v[1] + m[10] * v[2] + m[14]]; },
 };
@@ -94,6 +95,8 @@ function vrInitGL(gl) {
   R.lit.nrm = gl.getAttribLocation(R.lit.p, 'aN');
   R.tb = gl.createTexture(); R.tf = gl.createTexture(); for (const tx of [R.tb, R.tf]) { gl.bindTexture(gl.TEXTURE_2D, tx); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); }
   R.surf = gl.createBuffer();
+  { const nc = document.createElement('canvas'); nc.width = 512; nc.height = 64; const n = nc.getContext('2d'); n.strokeStyle = 'rgba(235,240,255,.75)'; n.lineWidth = 1.2; for (let x = 0; x <= 512; x += 6) { n.beginPath(); n.moveTo(x, 0); n.lineTo(x, 64); n.stroke(); } for (let y = 0; y <= 64; y += 6) { n.beginPath(); n.moveTo(0, y); n.lineTo(512, y); n.stroke(); } n.fillStyle = '#fafcff'; n.fillRect(0, 0, 512, 7);
+    R.netT = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, R.netT); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, nc); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); }
   R.t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, R.t); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
   /* panneau d'aide */
   const hc = document.createElement('canvas'); hc.width = 1024; hc.height = 200; const h = hc.getContext('2d');
@@ -163,7 +166,7 @@ function vr3dHand(frame, s) { /* bouton de préhension (grab) : on « attrape »
     const pose = frame.getPose(src.gripSpace || src.targetRaySpace, VR.ref); if (!pose) return; const mm = pose.transform.matrix, t = [mm[12], mm[13], mm[14]];
     if (!G) { if (Object.values(VR.grab).some((q) => q.seat === seat)) return; /* l'autre main tient déjà ce joueur */
       const f0 = g.ctrlPos(E.st, seat); VR.grab[hand] = { seat, h0: t, f0: [f0[0], f0[1]] }; try { src.gamepad.hapticActuators && src.gamepad.hapticActuators[0] && src.gamepad.hapticActuators[0].pulse(0.5, 40); } catch (e) {} return; }
-    const K = 1.25, dpx = (t[0] - G.h0[0]) * K / m.S, dpy = (t[2] - G.h0[2]) * K / m.S, a = toBoard(m.cx, m.cy), b = toBoard(m.cx + dpx, m.cy + dpy);
+    G.mm = mm; const K = 1.25, dpx = (t[0] - G.h0[0]) * K / m.S, dpy = (t[2] - G.h0[2]) * K / m.S, a = toBoard(m.cx, m.cy), b = toBoard(m.cx + dpx, m.cy + dpy);
     E.touch[seat] = { x: G.f0[0] + b[0] - a[0], y: G.f0[1] + b[1] - a[1], on: 1 }; sendTouch(seat); });
 }
 function vrRayHit(pose, P) {
@@ -244,19 +247,35 @@ function vrRender(frame, P, rays, t) {
       draw(R.col, R.cube, M4.mul(M4.tr(0, top - 0.17, m.zc), M4.sc(m.w + 0.06, 0.012, m.d + 0.06)), 3, (pr) => gl.uniform4fv(pr.u.uC, [...vrHex(D.led || '#4dd2ff'), 1]));
       if (D.rails !== false) for (const [x, z, w, d] of [[-(m.w / 2 + 0.025), m.zc, 0.05, m.d + 0.1], [m.w / 2 + 0.025, m.zc, 0.05, m.d + 0.1], [0, m.zc - m.d / 2 - 0.025, m.w + 0.1, 0.05], [0, m.zc + m.d / 2 + 0.025, m.w + 0.1, 0.05]]) { lit(R.M.box, M4.mul(M4.tr(x, top + 0.018, z), M4.sc(w, 0.036, d)), [...rimC, 1]); }
       for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) lit(R.M.box, M4.mul(M4.tr(x * (m.w / 2 - 0.06), (VR.fy + top - 0.17) / 2, m.zc + z * (m.d / 2 - 0.06)), M4.sc(0.08, top - 0.17 - VR.fy, 0.08)), [...frameC.map((v) => v * 0.7), 1]);
-      if (D.net) { const nh = D.net * k; lit(R.M.box, M4.mul(M4.tr(0, top + nh / 2, m.zc), M4.sc(m.w + 0.12, nh, 0.012)), [0.95, 0.95, 1, 0.85]); for (const sx of [-1, 1]) lit(R.M.box, M4.mul(M4.tr(sx * (m.w / 2 + 0.06), top + nh / 2, m.zc), M4.sc(0.02, nh + 0.01, 0.03)), [0.2, 0.2, 0.25, 1]); }
+      if (D.net && D.realNet) { const nh = D.net * k, nw = m.w + 0.3; /* vrai filet : maille transparente, bande blanche, poteaux et pinces */
+        for (const sx of [-1, 1]) { lit(R.M.cyl, M4.mul(M4.tr(sx * nw / 2, top, m.zc), M4.sc(0.008, nh + 0.004, 0.008)), [0.15, 0.18, 0.22, 1]); lit(R.M.box, M4.mul(M4.tr(sx * (m.w / 2 + 0.06), top - 0.015, m.zc), M4.sc(0.13, 0.03, 0.04)), [0.15, 0.18, 0.22, 1]); }
+        lit(R.M.box, M4.mul(M4.tr(0, top + nh - 0.006, m.zc), M4.sc(nw, 0.012, 0.004)), [0.98, 0.98, 1, 1]);
+        gl.bindTexture(gl.TEXTURE_2D, R.netT); gl.depthMask(false); draw(R.tex, R.quad, M4.mul(M4.tr(0, top + nh / 2, m.zc), M4.sc(nw, nh, 1)), 5, (pr) => { gl.uniform1i(pr.u.uS, 0); gl.uniform1f(pr.u.uA, 1); }); gl.depthMask(true); }
+      else if (D.net) { const nh = D.net * k; lit(R.M.box, M4.mul(M4.tr(0, top + nh / 2, m.zc), M4.sc(m.w + 0.12, nh, 0.012)), [0.95, 0.95, 1, 0.85]); }
       /* surface : le dessin du jeu (sans les pièces), seulement la zone de la table */
       const cw = XLc().w, ch = XLc().h, cs = m.P.map(([px, py]) => { const w3 = vrS2W(m, px, py); return [w3[0], top + 0.001, w3[2], px / cw, py / ch]; });
       const sv = [...cs[0], ...cs[1], ...cs[2], ...cs[0], ...cs[2], ...cs[3]]; gl.bindBuffer(gl.ARRAY_BUFFER, R.surf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(sv), gl.DYNAMIC_DRAW);
       gl.bindTexture(gl.TEXTURE_2D, R.tb); draw(R.tex, { b: R.surf, n: 30 }, M4.id(), 5, (pr) => { gl.uniform1i(pr.u.uS, 0); gl.uniform1f(pr.u.uA, 1); });
       gl.bindTexture(gl.TEXTURE_2D, R.t); gl.depthMask(false); draw(R.tex, { b: R.surf, n: 30 }, M4.tr(0, 0.0015, 0), 5, (pr) => { gl.uniform1i(pr.u.uS, 0); gl.uniform1f(pr.u.uA, 1); }); gl.depthMask(true);
       /* pièces en volume, avec leur ombre */
-      for (const q of D.pieces(E.st) || []) { const [px, py] = vrB2S(q.u, q.v), w3 = vrS2W(m, px, py), r = q.r * k, h = q.h || r * 2, y0 = top + (q.z || 0) * (q.zm ? k : 1), col = [...vrHex(q.c), q.a || 1];
+      for (const q of D.pieces(E.st) || []) { const [px, py] = vrB2S(q.u, q.v), w3 = vrS2W(m, px, py), r = q.r * k, h = q.h || r * 2, y0 = top + (q.z || 0) * (q.zm ? k : 1), col = [...vrHex(q.c || '#000000'), q.a || 1];
         if (q.sh !== false && y0 - top < 0.6) shadow(w3[0], top + 0.003, w3[2], (q.w ? q.w * k : r * 2) * 0.6, (q.d ? q.d * k : r * 2) * 0.6, 0.35 * Math.max(0.2, 1 - (y0 - top) * 2));
+        if (q.t === 'shadow') continue;
         let M = M4.tr(w3[0], y0, w3[2]); if (q.ry) M = M4.mul(M, M4.ry(q.ry)); if (q.rx) M = M4.mul(M, M4.rx(q.rx));
         if (q.t === 'cyl') lit(R.M.cyl, M4.mul(M, M4.sc(r, h, r)), col);
         else if (q.t === 'sph') lit(R.M.sph, M4.mul(M, M4.mul(M4.tr(0, r, 0), M4.sc(r, r, r))), col);
         else lit(R.M.box, M4.mul(M, M4.mul(M4.tr(0, h / 2, 0), M4.sc(q.w ? q.w * k : r * 2, h, q.d ? q.d * k : r * 2))), col); }
+      /* vraies raquettes : tenues par la manette (orientation complète), sinon tournées vers le filet */
+      if (D.rackets) for (const q of D.rackets(E.st)) { const [px, py] = vrB2S(q.u, q.v), w3 = vrS2W(m, px, py), G = Object.values(VR.grab || {}).find((x) => x.seat === q.seat && x.mm);
+        let Rm, y = top + 0.14;
+        if (G) { Rm = new Float32Array(G.mm); Rm[12] = Rm[13] = Rm[14] = 0; y = clamp(top + 0.14 + (G.mm[13] - G.h0[1]), top + 0.03, top + 0.7); }
+        else Rm = M4.mul(M4.ry(q.f > 0 ? 0 : Math.PI), M4.rx(-0.5)); /* adversaire : raquette levée face au filet */
+        shadow(w3[0], top + 0.003, w3[2], 0.07, 0.07, 0.3 * Math.max(0.2, 1 - (y - top) * 2));
+        const B = M4.mul(M4.mul(M4.tr(w3[0], y, w3[2]), Rm), M4.tr(0, -0.03, 0.13)); /* le centre du bois est au point de frappe */
+        lit(R.M.box, M4.mul(B, M4.mul(M4.tr(0, 0.0, -0.02), M4.sc(0.024, 0.03, 0.105))), [0.62, 0.4, 0.2, 1]); /* manche */
+        lit(R.M.box, M4.mul(B, M4.mul(M4.tr(0, 0.0, -0.02), M4.sc(0.026, 0.012, 0.09))), [0.45, 0.28, 0.14, 1]);
+        const blade = (dx, th, col) => lit(R.M.cyl, M4.mul(B, M4.mul(M4.tr(dx, 0.03, -0.155), M4.mul(M4.rz(Math.PI / 2), M4.sc(0.077, th, 0.08)))), col);
+        blade(-0.0035, 0.007, [0.85, 0.72, 0.5, 1]); blade(0.0035, 0.004, [0.85, 0.1, 0.12, 1]); blade(-0.0075, 0.004, [0.08, 0.08, 0.1, 1]); }
       /* scores et boutons sur un panneau au fond */
       gl.depthMask(false); quad(R.tf, P.M, 1); gl.depthMask(true);
     } else {

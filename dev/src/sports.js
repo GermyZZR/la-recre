@@ -211,7 +211,7 @@ function makeRacket(cfg) {
       }
       c.restore();
       if (st.state === 'dead' && st.why && st.phase === 'play') say(c, st.why, 0, 50, '#ffd84a', { box: 'rgba(0,0,0,.55)' });
-      if (st.state === 'serve' && st.phase === 'play') { const sv = st.players[st.server]; if (!sv.bot) say(c, 'Service : glisse le doigt vers le filet', TEAM(sv.seat) === 0 ? 320 : -320, 30, '#fff', { single: true, box: 'rgba(0,0,0,.4)' }); }
+      if (st.state === 'serve' && st.phase === 'play') { const sv = st.players[st.server]; if (!sv.bot) say(c, E.xr ? 'Service : attrape ta raquette et frappe' : 'Service : glisse le doigt vers le filet', TEAM(sv.seat) === 0 ? 320 : -320, 30, '#fff', { single: true, box: 'rgba(0,0,0,.4)' }); }
       if (st.pts) { const t = kind === 'tennis' ? st.games[0] + '-' + st.games[1] + '  (' + this.scoreText(st, st.players[0]) + ')' : st.pts[0] + ' - ' + st.pts[1]; c.save(); c.translate(36, Y(500)); c.rotate(-Math.PI / 2); c.font = `900 40px ${FONT}`; c.textAlign = 'center'; c.fillStyle = 'rgba(255,255,255,.85)'; c.fillText(t, 0, 0); c.restore(); }
     },
   }, cfg));
@@ -221,12 +221,12 @@ function makeRacket(cfg) {
 makeRacket({
   id: 'pingpong', kind: 'pingpong', name: 'Ping-pong', icon: '🏓', grad: ['#2e86de', '#0b3d75'],
   vr3d: { /* VR : vraie table de ping-pong (taille réelle), filet, balle qui rebondit en hauteur, raquette dans la main */
-    width: 1.525, top: 0.76, rails: false, frame: '#14304f', led: '#ffffff', net: 34 * 1.5,
+    width: 1.525, top: 0.76, rails: false, frame: '#14304f', led: '#ffffff', net: 34 * 1.5, realNet: true,
+    rackets(st) { const SY = E.SY || 1; return st.players.filter((p) => p.rx !== undefined).map((p) => ({ u: p.rx, v: p.ry * SY, seat: p.seat, f: TEAM(p.seat) === 0 ? 1 : -1, vx: p.vx || 0 })); },
     area(st) { const C = RK.pingpong, SY = E.SY || 1; return [C.court[0], C.court[1] * SY, C.court[2], C.court[3] * SY]; },
     grip(st, s) { return [0, TEAM(s) === 0 ? -RK_OFF : RK_OFF]; },
     pieces(st) { const SY = E.SY || 1, out = []; const b = st.ball;
-      for (const p of st.players) { if (p.rx === undefined) continue; const col = SEATS[p.seat].c, f = TEAM(p.seat) === 0 ? 1 : -1;
-        out.push({ t: 'cyl', u: p.rx, v: p.ry * SY, r: 30, h: 0.012, z: 0.1, rx: Math.PI / 2 * f, c: col, sh: true }, { t: 'box', u: p.rx, v: p.ry * SY + f * 34, w: 9, d: 9, r: 5, h: 0.1, z: 0.0, c: '#8a5a2b', sh: false }); }
+      for (const p of st.players) { if (p.rx === undefined) continue; out.push({ t: 'shadow', u: p.rx, v: p.ry * SY, r: 26 }); }
       if (b) out.push({ t: 'sph', u: b.x, v: b.y * SY, r: 10, z: b.z * 1.5, zm: true, c: '#ffb347' });
       return out; },
   },
