@@ -216,7 +216,7 @@ function vrFrame(t, frame) {
 /* inclinaison de la raquette tenue (VR) : <0 fermée (vers la table), >0 ouverte ; null si pas tenue */
 function vrBladeTilt(seat) { const G = Object.values(VR.grab || {}).find((x) => x.seat === seat && x.mm); if (!G || !E.xr) return null; const m = G.mm; let n = [m[0], m[1], m[2]]; if (n[2] > 0) n = n.map((v) => -v); return n[1]; }
 /* bouton pause en 3D, flottant à gauche à hauteur de taille */
-function vrPausePos() { return [-0.42, VR.fy + 1.0, -0.5]; }
+function vrPausePos() { return [-0.9, VR.fy + 1.05, -0.35]; } /* à gauche, à côté des tables (jamais au-dessus) */
 function vrPauseHit(pose) { const m = pose.transform.matrix, o = [m[12], m[13], m[14]], d = [-m[8], -m[9], -m[10]], c = vrPausePos(), oc = V3.sub(c, o); if (Math.hypot(...oc) < 0.12) return true; const t = V3.dot(oc, d); if (t < 0) return false; const p = V3.add(o, d, t); return Math.hypot(...V3.sub(p, c)) < 0.095; }
 /* tableau des scores (mode 3D) */
 function vrScoreCanvas() { const st = E.st; if (!st) return null; const cv = VR.scv || (VR.scv = document.createElement('canvas')); cv.width = 1024; cv.height = 256; const c = cv.getContext('2d');
