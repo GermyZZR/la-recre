@@ -142,8 +142,8 @@ function tnBotFrame(st, G, seat, dt) {
     const okB = V.nb === 1 && !(V.sv && V.nb === 0), bp = V.b.p, hd = Math.hypot(bp[0] - (P.p[0] + 0.7 * sg), bp[2] - P.p[2]);
     if (okB && hd < 1.25 && bp[1] < G.y0 + 2.6 && (bp[2] - G.zc) * sg > 0) { /* frappe : croisée et profonde, lift selon le niveau */
       const T = [0, 1.45, 1.2, 0.98][L] * rnd(0.88, 1.12), spin = [0, 60, 140, 220][L] * rnd(0.5, 1.2), W = tnW(st);
-      let tx = rnd(-0.78, 0.78) * W / 2, tz = G.zc - sg * rnd(0.5, 0.94) * TN.L / 2;
-      if (Math.random() < [0, 0.16, 0.09, 0.04][L]) { if (Math.random() < 0.5) tz = G.zc - sg * (TN.L / 2 + rnd(0.2, 1.5)); else tx = Math.sign(tx || 1) * (W / 2 + rnd(0.2, 1.2)); }
+      let tx = rnd(-0.75, 0.75) * W / 2, tz = G.zc - sg * rnd(0.5, 0.9) * TN.L / 2;
+      if (Math.random() < [0, 0.08, 0.05, 0.025][L]) { if (Math.random() < 0.5) tz = G.zc - sg * (TN.L / 2 + rnd(0.15, 0.7)); else tx = Math.sign(tx || 1) * (W / 2 + rnd(0.15, 0.6)); } /* le robot rate parfois, de peu */
       tnShoot(st, G, seat, tx, tz, T, [-sg * spin, 0, 0]); }
   }
   if (!tgt) { const two = st.players.filter((q) => TEAM(q.seat) === team).length > 1; tgt = V.state === 'play' ? [two ? (tnMine(st, seat, -3) ? -2.2 : 2.2) : 0, G.y0, G.zc + sg * (TN.L / 2 + 0.8)] : P.p; }
@@ -171,10 +171,11 @@ function tnHuman2D(st, G, seat, t, dt) {
   if (sg * (b[2] - P.p[2]) < -0.2 && dxz > 0.5) return; /* on frappe quand la balle arrive au joueur */
   const W = tnW(st), high = b[1] > G.y0 + 1.9; let T, w, depth, ef;
   if (high && fwd > 1100) { T = 0.55; w = [0, 0, 0]; depth = rnd(0.55, 0.9); ef = 'smash'; }
-  else if (fwd > 450) { T = clamp(1.25 - (fwd - 450) / 2500, 0.75, 1.25); const s = clamp(80 + fwd / 9, 80, 260); w = [-sg * s, -side / 40, 0]; depth = clamp(0.55 + fwd / 4000, 0.55, 1.1); ef = 'top'; }
+  else if (fwd > 450) { T = clamp(1.25 - (fwd - 450) / 2500, 0.75, 1.25); const s = clamp(80 + fwd / 9, 80, 260); w = [-sg * s, -side / 40, 0]; depth = 0.55 + clamp(fwd, 0, 3200) / 3200 * 0.37; ef = 'top'; } /* profond mais dans le court : max 92 % */
   else { const back = fwd < 120; T = back ? 1.55 : 1.35; w = [sg * (back ? 120 : 20), -side / 50, 0]; depth = clamp(0.5 + fwd / 1500, 0.45, 0.85); ef = back ? 'back' : ''; }
   if (Math.abs(side) > 900 && ef !== 'smash') ef = 'side';
-  const tx = clamp(b[0] * 0.2 + side / 160, -W / 2 * 1.2, W / 2 * 1.2), tz = G.zc - sg * depth * TN.L / 2;
+  const wx = Math.abs(side) > 2200 ? 1.02 : 0.82; /* viser large reste possible, mais il faut vraiment le vouloir */
+  const tx = clamp(b[0] * 0.15 + side / 450, -W / 2 * wx, W / 2 * wx), tz = G.zc - sg * depth * TN.L / 2;
   if (tnShoot(st, G, seat, tx, tz, T, w)) { V.ef = ef; V.efT = 1.1; V.efAt = b.slice(); }
 }
 function tnStep(st, G, dt, touch) {
