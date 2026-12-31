@@ -75,6 +75,7 @@ function makeRacket(cfg) {
         else if (Math.abs(rvx) > 900 && Math.abs(rvx) > fwd * 0.8) ef = 'side';
         else if (fwd > 1000) ef = 'top';
       }
+      if (!ef0 && kind === 'pingpong' && ef !== 'smash' && typeof vrBladeTilt === 'function') { const tl = vrBladeTilt(p.seat); if (tl !== null) { if (tl < -0.28 && fwd > 250) ef = 'top'; else if (tl > 0.32) ef = 'back'; else if (ef === 'top' || ef === 'back') ef = ''; } } /* VR : raquette fermée = lifté, ouverte = coupé */
       if (ef === 'back') P = Math.min(P, 0.55) * 0.9 + 0.15;
       if (kind === 'volley') {
         st.touch = st.lastTeam === team && !st.crossed ? st.touch + 1 : 1; st.crossed = false;

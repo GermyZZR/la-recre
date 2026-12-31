@@ -183,7 +183,7 @@ function vrFrame(t, frame) {
   if (!E.running || E.paused) { s.end().catch(() => {}); return; } /* pause ou fin de partie : retour à l'écran normal */
   try { loop(t); } catch (e) {}
   const g = E.g, P = vrPanel(), rays = [];
-  const ctl = { lx: 0, ly: 0, rt: 0, rg: 0, A: 0, B: 0, lt: 0, lg: 0, X: 0, Y: 0 };
+  const ctl = { lx: 0, ly: 0, rt: 0, rg: 0, A: 0, B: 0, lt: 0, lg: 0, X: 0, Y: 0 }; let hovN = 0;
   for (const src of s.inputSources) {
     const gp = src.gamepad, hand = src.handedness; if (!gp) continue;
     const b = (k) => !!(gp.buttons[k] && (gp.buttons[k].pressed || gp.buttons[k].value > 0.55));
@@ -192,6 +192,11 @@ function vrFrame(t, frame) {
     else { ctl.rt = b(0); ctl.rg = b(1); ctl.A = b(4); ctl.B = b(5); if (!ctl.lx && !ctl.ly && Math.hypot(ax[0], ax[1]) > 0.3 && E.mode === 'local' && KB.humans().length > 1) { ctl.rx = ax[0]; ctl.ry = ax[1]; } }
     const pose = src.targetRaySpace && frame.getPose(src.targetRaySpace, VR.ref); if (!pose) continue;
     const H = vrRayHit(pose, P); H.hand = hand; H.gp = gp; rays.push(H);
+    if (VR.mode === '3d' && g.vr3d) H.on = false; /* en 3D, la main joue : pas de doigt sur un écran */
+    VR.hov = VR.hov || {}; VR.pz = VR.pz || {}; const hp = vrPauseHit(pose);
+    if (hp) { hovN++; if (!VR.hov[hand]) { try { gp.hapticActuators && gp.hapticActuators[0] && gp.hapticActuators[0].pulse(0.4, 35); } catch (e) {} } VR.hov[hand] = 1; H.on = false; H.t = Math.min(H.t, 0.6);
+      if (b(0) && !VR.pz[hand]) { try { gp.hapticActuators && gp.hapticActuators[0] && gp.hapticActuators[0].pulse(1, 80); } catch (e) {} UI.pause(); } VR.pz[hand] = b(0); continue; }
+    VR.hov[hand] = 0; VR.pz[hand] = b(0);
     /* doigt virtuel : gâchette gauche toujours, gâchette droite pour les jeux tactiles */
     const touchGame = !(g.padIn || g.rawKeys || g.input === 'stick' || g.input === 'button');
     const trig = b(0) && (hand === 'left' || touchGame), id = 'vr' + hand;
@@ -200,6 +205,7 @@ function vrFrame(t, frame) {
     else if (!trig && VR.ptr[id]) { VR.ptr[id] = 0; try { pUp(id); } catch (e) {} }
     H.down = !!VR.ptr[id];
   }
+  VR.hovAny = hovN > 0;
   if (ctl.Y && !VR.btnY) { const L = g.vr3d ? ['3d', 'table', 'screen'] : ['table', 'screen']; VR.mode = L[(L.indexOf(VR.mode) + 1) % L.length]; } VR.btnY = ctl.Y;
   if (VR.mode === '3d' && g.vr3d) vr3dHand(frame, s);
   if (g.padIn) gpApply(0, { lx: ctl.lx, ly: ctl.ly, a: ctl.A || ctl.rg, b: ctl.rt || ctl.B });
@@ -207,6 +213,18 @@ function vrFrame(t, frame) {
   if (ctl.rx !== undefined) gpApply(1, { lx: ctl.rx, ly: ctl.ry });
   vrRender(frame, P, rays, t);
 }
+/* inclinaison de la raquette tenue (VR) : <0 fermée (vers la table), >0 ouverte ; null si pas tenue */
+function vrBladeTilt(seat) { const G = Object.values(VR.grab || {}).find((x) => x.seat === seat && x.mm); if (!G || !E.xr) return null; const m = G.mm; let n = [m[0], m[1], m[2]]; if (n[2] > 0) n = n.map((v) => -v); return n[1]; }
+/* bouton pause en 3D, flottant à gauche à hauteur de taille */
+function vrPausePos() { return [-0.42, VR.fy + 1.0, -0.5]; }
+function vrPauseHit(pose) { const m = pose.transform.matrix, o = [m[12], m[13], m[14]], d = [-m[8], -m[9], -m[10]], c = vrPausePos(), oc = V3.sub(c, o); if (Math.hypot(...oc) < 0.12) return true; const t = V3.dot(oc, d); if (t < 0) return false; const p = V3.add(o, d, t); return Math.hypot(...V3.sub(p, c)) < 0.095; }
+/* tableau des scores (mode 3D) */
+function vrScoreCanvas() { const st = E.st; if (!st) return null; const cv = VR.scv || (VR.scv = document.createElement('canvas')); cv.width = 1024; cv.height = 256; const c = cv.getContext('2d');
+  c.clearRect(0, 0, 1024, 256); c.fillStyle = 'rgba(14,16,36,.9)'; c.beginPath(); c.roundRect ? c.roundRect(0, 0, 1024, 256, 40) : c.rect(0, 0, 1024, 256); c.fill();
+  const ps = st.players.filter((p) => p.alive !== 0), n = ps.length || 1, w = 1024 / n; c.textAlign = 'center'; c.textBaseline = 'middle';
+  ps.forEach((p, i) => { const x = w * (i + 0.5); c.fillStyle = SEATS[p.seat].c; c.beginPath(); c.arc(x - 90, 90, 44, 0, TAU); c.fill(); c.font = `60px ${FONT}`; c.fillText(p.bot ? '🤖' : p.emo, x - 90, 94); c.fillStyle = '#fff'; c.font = `900 92px ${FONT}`; c.fillText(String(p.score ?? 0), x + 50, 96); c.font = `700 30px ${FONT}`; c.fillStyle = 'rgba(255,255,255,.75)'; c.fillText((p.bot ? 'Robot' : p.name || '').slice(0, 12), x, 176); });
+  const msg = st.phase === 'count' ? String(Math.max(1, 3 - Math.floor(st.pt / 0.7))) : (st.phase === 'end' || st.phase === 'over') && st.banner ? st.banner : ''; if (msg) { c.fillStyle = '#ffd84a'; c.font = `900 36px ${FONT}`; c.fillText(msg.slice(0, 40), 512, 228); }
+  return cv; }
 function XLc() { return E.xl || vrLayers(); }
 function vrRender(frame, P, rays, t) {
   if (!VR.t0) VR.t0 = t;
@@ -276,8 +294,10 @@ function vrRender(frame, P, rays, t) {
         lit(R.M.box, M4.mul(B, M4.mul(M4.tr(0, 0.0, -0.02), M4.sc(0.026, 0.012, 0.09))), [0.45, 0.28, 0.14, 1]);
         const blade = (dx, th, col) => lit(R.M.cyl, M4.mul(B, M4.mul(M4.tr(dx, 0.03, -0.155), M4.mul(M4.rz(Math.PI / 2), M4.sc(0.077, th, 0.08)))), col);
         blade(-0.0035, 0.007, [0.85, 0.72, 0.5, 1]); blade(0.0035, 0.004, [0.85, 0.1, 0.12, 1]); blade(-0.0075, 0.004, [0.08, 0.08, 0.1, 1]); }
-      /* scores et boutons sur un panneau au fond */
-      gl.depthMask(false); quad(R.tf, P.M, 1); gl.depthMask(true);
+      /* tableau des scores au fond (plus de vue 2D) */
+      if (!R.sc) { R.sc = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, R.sc); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); }
+      if (VR.fr % 10 === 1 || !VR.scOk) { const sc = vrScoreCanvas(); if (sc) { gl.bindTexture(gl.TEXTURE_2D, R.sc); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sc); VR.scOk = 1; } }
+      gl.depthMask(false); quad(R.sc, M4.mul(M4.tr(0, top + 0.5, m.zc - m.d / 2 - 0.25), M4.sc(0.8, 0.2, 1)), 1); gl.depthMask(true);
     } else {
       if (VR.mode === 'table') { draw(R.col, R.cube, M4.mul(vrPanel(-0.06).M, M4.mul(M4.tr(0, 0, -0.03), M4.sc(1.06, 1.06, 0.04))), 3, (pr) => gl.uniform4fv(pr.u.uC, [0.36, 0.24, 0.16, 1])); const PT = vrPanel(-0.06), c0 = M4.ap(PT.M, [0, -0.5, 0]); draw(R.col, R.cube, M4.mul(M4.tr(c0[0], (VR.fy + c0[1]) / 2, c0[2] + 0.05), M4.sc(0.08, c0[1] - VR.fy, 0.08)), 3, (pr) => gl.uniform4fv(pr.u.uC, [0.3, 0.2, 0.14, 1])); }
       else draw(R.col, R.cube, M4.mul(vrPanel(-0.5).M, M4.mul(M4.tr(0, 0, -0.02), M4.sc(1.04, 1.06, 0.03))), 3, (pr) => gl.uniform4fv(pr.u.uC, [0.06, 0.06, 0.1, 1]));
@@ -288,6 +308,10 @@ function vrRender(frame, P, rays, t) {
     /* aide sous l'écran */
     gl.bindTexture(gl.TEXTURE_2D, R.help); const HM = VR.mode === 'table' ? M4.mul(M4.tr(0, VR.fy + 0.55, -0.42), M4.mul(M4.rx(-0.5), M4.sc(0.6, 0.117, 1))) : VR.mode === '3d' ? M4.mul(M4.tr(0, VR.fy + 1.55 - P.H / 2 - 0.16, -2.08), M4.sc(1.0, 0.195, 1)) : M4.mul(M4.tr(0, VR.fy + 1.55 - P.H / 2 - 0.28, -2.35), M4.sc(1.6, 0.31, 1));
     const hA = clamp(1 - (t - (VR.t0 || t) - 20000) / 2000, 0, 0.95); if (hA > 0) draw(R.tex, R.quad, HM, 5, (pr) => { gl.uniform1i(pr.u.uS, 0); gl.uniform1f(pr.u.uA, hA); }); /* l'aide s'efface après 20 s */
+    /* bouton pause 3D : gros, à portée de main, s'allume quand on le vise */
+    { const c = vrPausePos(), hv = VR.hovAny, sc = hv ? 1.15 : 1, B = M4.mul(M4.mul(M4.tr(c[0], c[1], c[2]), M4.ry(0.7)), M4.sc(sc, sc, sc));
+      lit(R.M.cyl, M4.mul(B, M4.mul(M4.rx(Math.PI / 2), M4.sc(0.075, 0.025, 0.075))), hv ? [1, 0.85, 0.3, 1] : [0.2, 0.2, 0.35, 1]);
+      for (const dx of [-0.018, 0.018]) lit(R.M.box, M4.mul(B, M4.mul(M4.tr(dx, 0, 0.03), M4.sc(0.016, 0.06, 0.01))), [1, 1, 1, 1]); }
     /* rayons des manettes + curseur */
     for (const H of rays) {
       const e = V3.add(H.o, H.d, H.t), col = H.on ? (H.down ? [1, 0.85, 0.3, 1] : [0.6, 0.9, 1, 0.9]) : [1, 1, 1, 0.35];
