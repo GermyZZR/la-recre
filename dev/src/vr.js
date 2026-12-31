@@ -194,6 +194,7 @@ function vr3dMap() { /* zone « table » du jeu → table réelle, à taille ré
 function vrB2S(u, v) { const L = E.L, k = L.k, r = E.V.rot, c = Math.cos(r), s = Math.sin(r), dx = (u + (E.FX || 0) - E.BW / 2) * k, dy = (v + (E.FY || 0) + (E.OY || 0) - E.BH / 2) * k; return [L.bx + L.bw / 2 + dx * c - dy * s, L.by + L.bh / 2 + dx * s + dy * c]; }
 function vrS2W(m, px, py) { return [(px - m.cx) * m.S, m.top, m.zc + (py - m.cy) * m.S]; }
 /* main au-dessus de la table : elle devient le doigt du joueur (maillet, raquette…) */
+function vrRodHaptic(rod, amp, ms) { try { if (!E.xr || !VR.rodG) return; for (const G of Object.values(VR.rodG)) if (G.rod === rod && G.src && G.src.gamepad && G.src.gamepad.hapticActuators && G.src.gamepad.hapticActuators[0]) G.src.gamepad.hapticActuators[0].pulse(amp, ms); } catch (e) {} } /* la main sent la balle */
 function vr3dRods(frame, s) { /* baby-foot : on attrape une poignée (grip), le bras fait coulisser la barre, le poignet la fait tourner */
   const g = E.g, D = g.vr3d, m = vr3dMap(), k = E.L.k * m.S, hs = KB.humans(); if (!hs.length) return; VR.rodG = VR.rodG || {};
   const srcs = [...s.inputSources].filter((x) => x.gamepad && (x.gripSpace || x.targetRaySpace));
@@ -201,7 +202,7 @@ function vr3dRods(frame, s) { /* baby-foot : on attrape une poignée (grip), le 
     if (!sq) { if (G) delete VR.rodG[hand]; return; }
     const pose = frame.getPose(src.gripSpace || src.targetRaySpace, VR.ref); if (!pose) return; const mm = pose.transform.matrix, t = [mm[12], mm[13], mm[14]];
     if (!G) { let best = null, bd = 0.22; for (const seat of (E.mode === 'local' ? hs : [E.mySeat])) for (const H of D.handles(E.st, seat) || []) { if (Object.values(VR.rodG).some((q) => q.rod === H.rod)) continue; const [px, py] = vrB2S(H.u, H.v), w3 = vrS2W(m, px, py), d = Math.hypot(t[0] - w3[0], t[1] - (m.top + 0.075), t[2] - w3[2]); if (d < bd) { bd = d; best = H; } }
-      if (!best) return; VR.rodG[hand] = { rod: best.rod, h0: t, off0: best.off, a0: best.a, M0: new Float32Array(mm) }; try { src.gamepad.hapticActuators && src.gamepad.hapticActuators[0] && src.gamepad.hapticActuators[0].pulse(0.6, 40); } catch (e) {} return; }
+      if (!best) return; VR.rodG[hand] = { rod: best.rod, h0: t, off0: best.off, a0: best.a, M0: new Float32Array(mm), src }; try { src.gamepad.hapticActuators && src.gamepad.hapticActuators[0] && src.gamepad.hapticActuators[0].pulse(0.6, 40); } catch (e) {} return; }
     const A = G.M0, B = mm; /* rotation relative autour de l'axe de la barre (z) : R = B · Aᵀ */
     const r00 = B[0] * A[0] + B[4] * A[4] + B[8] * A[8], r10 = B[1] * A[0] + B[5] * A[4] + B[9] * A[8], th = Math.atan2(r10, r00);
     const off = G.off0 + (t[2] - G.h0[2]) / k, ang = G.a0 + th;
