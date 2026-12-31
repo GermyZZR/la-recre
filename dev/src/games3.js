@@ -132,11 +132,13 @@ defGame({
   touchSeat(st, x, y) { if (st.duo) { const s = y > (st.H || 1000) / 2 ? 0 : 1; return st.players[s] && !st.players[s].bot ? s : -1; } let best = -1, bd = 1e9; for (const p of st.players) { if (p.bot || !p.alive) continue; const d = dist(x, y, BC[p.seat][0], BC[p.seat][1]); if (d < bd) { bd = d; best = p.seat; } } return best; },
   grad: ['#7fd3ff', '#2a6fb8'],
   vr3d: { /* VR : vraie table, maillets et palet en volume, le maillet suit ta main */
-    rails: true, width: 1.2, frame: '#1a2f5c', rim: '#f4f8ff', led: '#4dd2ff',
+    rails: true, width: 1.2, frame: '#1a2f5c', rim: '#f4f8ff', led: '#4dd2ff', vrH: 1800, /* en VR : table de 1,2 × 2,2 m, comme une vraie */
     pieces(st) { const out = [];
       for (const p of st.players) { if (!p.alive || p.mx === undefined) continue; const x = p._dx !== undefined ? p._dx : p.mx, y = p._dx !== undefined ? p._dy : p.my;
-        out.push({ t: 'cyl', u: x, v: y, r: AH_MR, h: 0.035, c: SEATS[p.seat].c }, { t: 'cyl', u: x, v: y, r: AH_MR * 0.62, h: 0.045, c: SEATS[p.seat].d }, { t: 'cyl', u: x, v: y, r: 30, z: 0.045, h: 0.07, c: SEATS[p.seat].c }, { t: 'sph', u: x, v: y, r: 38, z: 0.12, c: SEATS[p.seat].d }); }
-      if (st.px !== undefined) { const gx = st._gx !== undefined ? clamp(st._gx, AH_PR, 1000 - AH_PR) : st.px, gy = st._gy !== undefined ? st._gy : st.py; out.push({ t: 'cyl', u: gx, v: gy, r: AH_PR, h: 0.014, c: '#1b1b2a' }, { t: 'cyl', u: gx, v: gy, r: AH_PR * 0.7, h: 0.016, c: '#ff4d4d' }); }
+        const C = SEATS[p.seat].c, D = SEATS[p.seat].d; /* vrai maillet : semelle, jonc chromé, dôme, col, manche, pommeau */
+        out.push({ t: 'cyl', u: x, v: y, r: AH_MR, h: 0.014, c: D }, { t: 'cyl', u: x, v: y, r: AH_MR * 1.01, z: 0.012, h: 0.006, c: '#dfe6f0', sh: false }, { t: 'sph', u: x, v: y, r: AH_MR * 0.93, sy: 0.2, z: 0.012, c: C, sh: false },
+          { t: 'cyl', u: x, v: y, r: AH_MR * 0.42, z: 0.028, h: 0.012, c: D, sh: false }, { t: 'cyl', u: x, v: y, r: AH_MR * 0.27, z: 0.034, h: 0.06, c: C, sh: false }, { t: 'cyl', u: x, v: y, r: AH_MR * 0.33, z: 0.088, h: 0.008, c: '#dfe6f0', sh: false }, { t: 'sph', u: x, v: y, r: AH_MR * 0.44, sy: 0.8, z: 0.092, c: C, sh: false }); }
+      if (st.px !== undefined) { const gx = st._gx !== undefined ? clamp(st._gx, AH_PR, 1000 - AH_PR) : st.px, gy = st._gy !== undefined ? st._gy : st.py; out.push({ t: 'cyl', u: gx, v: gy, r: AH_PR, h: 0.012, c: '#1b1b2a' }, { t: 'cyl', u: gx, v: gy, r: AH_PR * 0.98, z: 0.011, h: 0.003, c: '#ffcf3a', sh: false }, { t: 'cyl', u: gx, v: gy, r: AH_PR * 0.62, z: 0.012, h: 0.003, c: '#ff4d4d', sh: false }); }
       return out; },
   },
   tag: 'Le vrai, à 2, 3 ou 4',

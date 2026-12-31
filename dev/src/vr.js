@@ -132,6 +132,7 @@ async function vrStart() {
   vrInitGL(gl);
   const land = E.g && E.g.orient === 'landscape';
   E.xr = land ? { w: 1600, h: 900 } : { w: 1000, h: 1500 };
+  if (E.g && E.g.vr3d && E.g.vr3d.vrH && E.st && E.st.duo && E.mode !== 'guest') { E.st.H = E.g.vr3d.vrH; } /* table plus longue en VR */
   VR.t0 = 0; VR.mode = E.g && E.g.vr3d ? '3d' : land ? 'screen' : 'table'; VR.ptr = {}; VR.btnY = 0; vrWrapBg();
   resize();
   s.addEventListener('end', vrEnd);
@@ -281,7 +282,7 @@ function vrRender(frame, P, rays, t) {
         if (q.t === 'shadow') continue;
         let M = M4.tr(w3[0], y0, w3[2]); if (q.ry) M = M4.mul(M, M4.ry(q.ry)); if (q.rx) M = M4.mul(M, M4.rx(q.rx));
         if (q.t === 'cyl') lit(R.M.cyl, M4.mul(M, M4.sc(r, h, r)), col);
-        else if (q.t === 'sph') lit(R.M.sph, M4.mul(M, M4.mul(M4.tr(0, r, 0), M4.sc(r, r, r))), col);
+        else if (q.t === 'sph') { const sy = q.sy || 1; lit(R.M.sph, M4.mul(M, M4.mul(M4.tr(0, r * sy, 0), M4.sc(r, r * sy, r))), col); }
         else lit(R.M.box, M4.mul(M, M4.mul(M4.tr(0, h / 2, 0), M4.sc(q.w ? q.w * k : r * 2, h, q.d ? q.d * k : r * 2))), col); }
       /* vraies raquettes : tenues par la manette (orientation complète), sinon tournées vers le filet */
       if (D.rackets) for (const q of D.rackets(E.st)) { const [px, py] = vrB2S(q.u, q.v), w3 = vrS2W(m, px, py), G = Object.values(VR.grab || {}).find((x) => x.seat === q.seat && x.mm);
