@@ -8,6 +8,7 @@
 const TN = { R: 0.0335, g: 9.81, kd: 0.0201, kM: 0.00037, eG: 0.74, muG: 0.62, eR: 0.42, muR: 0.4, BW: 0.125, BH: 0.158, BL: 0.5, TH: 0.016,
   L: 23.77, Ws: 8.23, Wd: 10.97, SV: 6.4, NC: 0.914, NP: 1.07 };
 const TN_G2 = { y0: 0, zc: 0 };
+const TN_SPEED2D = 1.4; /* en 2D le court est vu de loin et tassé en longueur : le jeu tourne 1,4 × plus vite pour garder du rythme (la VR reste en temps réel) */
 /* 2D : mètres → unités du court dessiné (largeur uniforme, longueur par morceaux pour coller aux lignes de service dessinées) */
 const TN_U = 720 / TN.Wd, TN_H = 60;
 function tnZ2V(z) { const a = Math.abs(z), s = Math.sign(z); const v = a <= TN.SV ? a * (215 / TN.SV) : 215 + (a - TN.SV) * (215 / (TN.L / 2 - TN.SV)); return 500 + s * v; }
@@ -154,7 +155,8 @@ function tnBotFrame(st, G, seat, dt) {
 function tnHuman2D(st, G, seat, t, dt) {
   const V = st.t3, P = tnPad(V, seat), team = TEAM(seat), sg = tnSgn(V, team), b = V.b.p; if (!P.p) P.p = tnSpot(st, G, seat); P.sw = Math.max(0, P.sw - dt * 3);
   let tg = null;
-  if (t && t.on) { if (P.lt) { P.fv = [P.fv[0] * 0.5 + (t.x - P.lt[0]) / dt * 0.5, P.fv[1] * 0.5 + (t.y - P.lt[1]) / dt * 0.5]; } P.lt = [t.x, t.y];
+  const rdt = dt / (V.ts || 1); /* vitesse du doigt mesurée en temps réel */
+  if (t && t.on) { if (P.lt) { P.fv = [P.fv[0] * 0.5 + (t.x - P.lt[0]) / rdt * 0.5, P.fv[1] * 0.5 + (t.y - P.lt[1]) / rdt * 0.5]; } P.lt = [t.x, t.y];
     const ty = t.y + (team === 0 ? -RK_OFF : RK_OFF) * 0.6; tg = [(t.x - 500) / TN_U, 0, tnV2Z(ty) * (V.me === 0 ? 1 : -1)]; }
   else { P.lt = null; P.fv = [P.fv[0] * 0.8, P.fv[1] * 0.8];
     if (V.state === 'play' && V.last !== team) { let pr = V.pred[seat]; if (!pr || pr.age > 0.15) { const q = tnPredict(st, G, team); pr = V.pred[seat] = { age: 0, p: q ? q.p : null }; } pr.age += dt; if (pr.p && tnMine(st, seat, pr.p[0])) tg = [pr.p[0] - 0.7 * sg, 0, pr.p[2] + sg * 0.25]; } }
@@ -300,7 +302,7 @@ function tnWorld(X) {
   TG.update = function (st, dt, pr, held, taps, sticks, flicks, touch) {
     const want = tnVRSim(st); if (!st.t3 || st.t3.vr !== want) tnInit(st, want);
     if (want) return;
-    tnStep(st, TN_G2, dt, touch); tnTo2D(st);
+    st.t3.ts = TN_SPEED2D; tnStep(st, TN_G2, dt * TN_SPEED2D, touch); tnTo2D(st);
   };
   TG.round = function (st) { br.call(this, st); if (st.t3) { tnInit(st, st.t3.vr); if (!st.t3.vr) tnTo2D(st); } };
   TG.vr3d = { outdoor: true, noSurface: true, noCabinet: true, width: 1.2, top: 0, onFrame: tnFrame, world: tnWorld,
