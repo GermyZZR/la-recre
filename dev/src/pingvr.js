@@ -7,6 +7,12 @@ const PPV = { R: 0.02, g: 9.81, kd: 0.14, kM: 0.0034, eT: 0.89, muT: 0.22, eP: 0
 const PPV_G2 = { top: 0.76, w: 1.525, d: 2.74, zc: 0, zN: 1.37, zF: -1.37, fy: 0, net: 0.1525 }; /* table « abstraite » en mètres (2D) */
 const PPV_K = { u: 520 / 1.525, v: 760 / 2.74, h: 210 }; /* mètres → unités du plateau 2D (largeur, longueur, hauteur) */
 const v3add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], v3sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], v3dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], v3k = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+/* lancer de balle de la main libre : on garde le geste le plus montant des 160 dernières ms (la main ralentit au lâcher),
+   et si le geste est trop faible, la balle monte quand même (lancer minimal du service) */
+function vrToss(hist, vyMin) {
+  let best = null; for (let i = 1; i < hist.length; i++) { const [t0, p0] = hist[i - 1], [t1, p1] = hist[i], k = 1000 / Math.max(1, t1 - t0), v = v3k(v3sub(p1, p0), k); if (!best || v[1] > best[1]) best = v; }
+  let v = best ? v3k(best, 1.15) : [0, 0, 0]; v[0] *= 0.5; v[2] *= 0.5; if (v[1] < vyMin * 0.7) v[1] = vyMin; if (v[1] > vyMin * 2.6) v[1] = vyMin * 2.6; return v;
+}
 const v3x = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], v3len = (a) => Math.hypot(a[0], a[1], a[2]);
 
 /* VR « vraie 3D » : seul contre le robot, vue 3D, sur cet appareil */
@@ -221,17 +227,17 @@ function ppvFrame(frame, s, t) {
   for (const src of s.inputSources) { if (!src.gamepad || !(src.gripSpace || src.targetRaySpace)) continue; const pose = frame.getPose(src.gripSpace || src.targetRaySpace, VR.ref); if (!pose) continue;
     const gp = src.gamepad, bt = (i) => !!(gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > 0.5)), hand = src.handedness || 'right';
     if (bt(3) && !V['st' + hand]) { V.hand = hand; DB.ppHand = hand; saveDB(); } V['st' + hand] = bt(3); /* clic du joystick : la raquette passe dans cette main */
-    const o = { src, m: pose.transform.matrix, trig: bt(0), ay: gp.axes.length > 3 ? gp.axes[3] : gp.axes[1] || 0 };
+    const o = { src, m: pose.transform.matrix, trig: bt(1) || bt(0), ay: gp.axes.length > 3 ? gp.axes[3] : gp.axes[1] || 0 };
     if (hand === V.hand) pad = o; else off = o; }
   VR.hideRay = V.hand; VR.noDot = 1;
   if (pad && Math.abs(pad.ay) > 0.5) { DB.ppA = clamp((DB.ppA ?? 0.3) - pad.ay * dt * 0.9, -0.7, 1.3); V.saveA = 1; } else if (V.saveA) { V.saveA = 0; saveDB(); } /* joystick haut / bas : incliner la palette */
   const Pn = pad ? ppvPadM(pad.m, DB.ppA ?? 0.3) : V.P || null, Pp = V.P || Pn; V.P = Pn;
-  if (off) { const hp = v3add([off.m[12], off.m[13], off.m[14]], [off.m[4], off.m[5], off.m[6]], 0.035); V.hist.push([t, hp]); while (V.hist.length > 2 && t - V.hist[0][0] > 90) V.hist.shift(); V.hp = hp; V.trig = off.trig; }
+  if (off) { const hp = v3add([off.m[12], off.m[13], off.m[14]], [off.m[4], off.m[5], off.m[6]], 0.035); V.hist.push([t, hp]); while (V.hist.length > 2 && t - V.hist[0][0] > 160) V.hist.shift(); V.hp = hp; V.trig = off.trig; }
   if (st.phase !== 'play') return true;
   if (V.state === 'dead') { V.dt -= dt; if (V.dt <= 0 && !st.over) ppvServe(st); }
   if (V.state === 'serve' && V.serverSeat === meSeat && !V.auto) { /* balle dans l'autre main : gâchette pour la tenir, relâche pour la lancer */
     if (V.held) { if (V.hp) V.b.p = V.hp.slice(); V.b.v = [0, 0, 0]; if (V.trig) V.grab = 1;
-      if (V.grab && !V.trig && V.hist.length > 1) { const [t0, p0] = V.hist[0], [t1, p1] = V.hist[V.hist.length - 1], k = 1000 / Math.max(1, t1 - t0); let hv = v3k(v3sub(p1, p0), k); const sp = v3len(hv); if (sp > 6) hv = v3k(hv, 6 / sp); V.b.v = hv; V.b.w = [0, 0, 0]; V.held = false; V.toss = 0; st.vmsg = ''; } }
+      if (V.grab && !V.trig && V.hist.length > 1) { const hv = vrToss(V.hist, 2.3); V.b.v = hv; V.b.w = [0, 0, 0]; V.held = false; V.toss = 0; st.vmsg = ''; } }
     else { V.toss += dt; if (V.toss > 3.5 || V.b.p[1] < G.top - 0.3) ppvServe(st); }
   }
   for (const p of st.players) if (p.bot || V.auto) ppvBotFrame(st, G, p.seat, dt);
@@ -304,6 +310,6 @@ function ppvArea(st) { const SY = E.SY || 1, hl = 260 * 2.74 / 1.525; return [24
   PP.round = function (st) { br.call(this, st); if (st.v3) { ppvInit(st, st.v3.vr); if (!st.v3.vr) ppvTo2D(st); } };
   D.area = (st) => (vr(st) ? ppvArea(st) : ba(st)); D.rackets = (st) => (vr(st) ? [] : bk(st)); D.pieces = (st) => (vr(st) ? [] : bp(st));
   D.onFrame = ppvFrame; D.world = ppvWorld; Object.defineProperty(D, 'noCabinet', { get: () => vr(E.st), configurable: true });
-  D.help = (st) => (vr(st) ? ['🏓 Ta raquette est dans ta main', '🎯 Service : gâchette de la main libre pour tenir la balle, relâche en levant la main pour la lancer, puis frappe', '🕹️ Joystick ↕ : incliner la raquette · clic : changer de main'] : ['👆 Ta raquette suit ton doigt', '🏓 Glisse vers le filet pour frapper : vite = lift, très vite sur balle haute = smash, en reculant = coupé']);
+  D.help = (st) => (vr(st) ? ['🏓 Ta raquette est dans ta main', '🎯 Service : serre le grip de la main libre pour tenir la balle, lâche-le en levant la main : la balle monte, frappe-la en redescendant', '🕹️ Joystick ↕ : incliner la raquette · clic : changer de main'] : ['👆 Ta raquette suit ton doigt', '🏓 Glisse vers le filet pour frapper : vite = lift, très vite sur balle haute = smash, en reculant = coupé']);
   PP.how = 'Ta raquette suit ton doigt et monte toute seule à la hauteur de la balle. La balle obéit à une vraie physique : air, effets, rebonds. Glisse vers le filet au moment où la balle arrive : vite = balle liftée qui plonge et accélère au rebond, très vite sur une balle haute = SMASH, en reculant = coupé qui freine. Glisse de côté pour viser. Service : glisse vers le filet (rebond chez toi puis chez l’autre). 11 points, 2 d’écart.';
 })();

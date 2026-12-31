@@ -377,7 +377,11 @@ function vrRender(frame, P, rays, t) {
       if (D.net && D.realNet) { const nh = D.net * k, nw = m.w + 0.305; /* vrai filet : maille transparente, bande blanche, poteaux et pinces */
         for (const sx of [-1, 1]) { lit(R.M.cyl, M4.mul(M4.tr(sx * nw / 2, top, m.zc), M4.sc(0.008, nh + 0.004, 0.008)), [0.15, 0.18, 0.22, 1]); lit(R.M.box, M4.mul(M4.tr(sx * (m.w / 2 + 0.06), top - 0.015, m.zc), M4.sc(0.13, 0.03, 0.04)), [0.15, 0.18, 0.22, 1]); }
         lit(R.M.box, M4.mul(M4.tr(0, top + nh - 0.006, m.zc), M4.sc(nw, 0.012, 0.004)), [0.98, 0.98, 1, 1]);
-        gl.bindTexture(gl.TEXTURE_2D, R.netT); gl.depthMask(false); draw(R.tex, R.quad, M4.mul(M4.tr(0, top + nh / 2, m.zc), M4.sc(nw, nh, 1)), 5, (pr) => { gl.uniform1i(pr.u.uS, 0); gl.uniform1f(pr.u.uA, 1); }); gl.depthMask(true); }
+        if (D.netDark) { /* filet noir de ping-pong : maille sombre bien visible, lignes de maille */
+          lit(R.M.box, M4.mul(M4.tr(0, top + nh / 2 - 0.004, m.zc), M4.sc(nw, nh - 0.012, 0.002)), [0.04, 0.04, 0.05, 0.62]);
+          for (let i = 1; i < 6; i++) lit(R.M.box, M4.mul(M4.tr(0, top + i * nh / 6 - 0.004, m.zc), M4.sc(nw, 0.0015, 0.003)), [0.01, 0.01, 0.01, 0.9]);
+          for (let x = -nw / 2 + 0.025; x < nw / 2; x += 0.05) lit(R.M.box, M4.mul(M4.tr(x, top + nh / 2 - 0.004, m.zc), M4.sc(0.0015, nh - 0.012, 0.003)), [0.01, 0.01, 0.01, 0.9]); }
+        else { gl.bindTexture(gl.TEXTURE_2D, R.netT); gl.depthMask(false); draw(R.tex, R.quad, M4.mul(M4.tr(0, top + nh / 2, m.zc), M4.sc(nw, nh, 1)), 5, (pr) => { gl.uniform1i(pr.u.uS, 0); gl.uniform1f(pr.u.uA, 1); }); gl.depthMask(true); } }
       else if (D.net) { const nh = D.net * k; lit(R.M.box, M4.mul(M4.tr(0, top + nh / 2, m.zc), M4.sc(m.w + 0.12, nh, 0.012)), [0.95, 0.95, 1, 0.85]); }
       if (!D.noSurface) {
       /* surface : le dessin du jeu (sans les pièces), seulement la zone de la table */
