@@ -113,14 +113,14 @@ defGame({
       const a0 = rod.a; rod.cd = Math.max(0, rod.cd - dt);
       if (rod.vr > 0) { rod.vr -= dt; const d = bfNorm(rod.ta - rod.a); rod.a += clamp(d, -45 * dt, 45 * dt); } /* VR : le poignet tourne la barre */
       else if (rod.kick > 0) { rod.kick -= dt; rod.a += dir * (14 + 9 * (rod.pw || 1)) * dt; }
-      else { const tgt = rod.raise ? -1.45 * dir : rod.hold ? (rod.hd || -1) * 1.06 * dir : 0; /* pince : le joueur bascule en arrière, la balle sous le talon */ rod.a += (bfNorm(tgt - rod.a)) * Math.min(1, dt * 14); }
+      else { const tgt = rod.raise ? -1.45 * dir : rod.hold ? ((rod.hd || -1) < 0 ? -1.22 : 1.15) * dir : 0; /* pince : le joueur bascule en arrière, la balle sous le talon */ rod.a += (bfNorm(tgt - rod.a)) * Math.min(1, dt * 14); }
       rod.a = bfNorm(rod.a); rod.av = bfNorm(rod.a - a0) / dt; });
     if (st.wait > 0) { st.wait -= dt; if (st.wait > 0.4) return; }
     /* balle */
     const b = st.b, R = BF.BR, N = 3, h = dt / N;
     for (let it = 0; it < N; it++) {
-      if (st.pin) { const P = st.pin, rod = st.rods[P.r], an = bfNorm(rod.a), sg = Math.sign(an) || 1, tx = BF_RX[P.r] + sg * 65, ty = bfMenY(P.r, P.k) + rod.off; /* la balle est coincée SOUS la chaussure (talon en pince, pointe en marteau) */
-        if (Math.abs(an) < 0.7 || Math.abs(an) > 1.2 || Math.abs(rod.av) > 13) { st.pin = null; b.vx = rod.av * Math.cos(an) * BF.FOOT * 0.8; b.vy = rod.vy * 0.6; } /* la pince s'ouvre (ou on tire) */
+      if (st.pin) { const P = st.pin, rod = st.rods[P.r], an = bfNorm(rod.a), sg = Math.sign(an) || 1, tx = BF_RX[P.r] + sg * (sg === (BF_RODS[P.r][0] === 0 ? 1 : -1) ? 66 : 71), ty = bfMenY(P.r, P.k) + rod.off; /* la balle est coincée SOUS la chaussure (talon en pince, pointe en marteau) */
+        if (Math.abs(an) < 0.7 || Math.abs(an) > 1.28 || Math.abs(rod.av) > 13) { st.pin = null; b.vx = rod.av * Math.cos(an) * BF.FOOT * 0.8; b.vy = rod.vy * 0.6; } /* la pince s'ouvre (ou on tire) */
         else { b.vx = (tx - b.x) / h * 0.5; b.vy = (ty - b.y) / h * 0.5; b.x += b.vx * h; b.y += b.vy * h; st.pinT = (st.pinT || 0) + h; continue; } }
       b.x += b.vx * h; b.y += b.vy * h; { const sp = Math.hypot(b.vx, b.vy); if (sp > 1) { const dec = Math.min(sp, 260 * h), f = Math.exp(-0.35 * h) * (sp - dec) / sp; b.vx *= f; b.vy *= f; } } /* roulement sur le tapis : la balle ralentit vraiment */
       if (b.y < BF.Y0 + R) { b.y = BF.Y0 + R; b.vy = Math.abs(b.vy) * 0.6; b.vx *= 0.92; } if (b.y > BF.Y1 - R) { b.y = BF.Y1 - R; b.vy = -Math.abs(b.vy) * 0.6; b.vx *= 0.92; }
@@ -130,13 +130,13 @@ defGame({
       if (b.x < BF.X0 + R && !mouth) { b.x = BF.X0 + R; b.vx = Math.abs(b.vx) * 0.6; fx('bounce'); } if (b.x > BF.X1 - R && !mouth) { b.x = BF.X1 - R; b.vx = -Math.abs(b.vx) * 0.6; fx('bounce'); }
       if (mouth && (b.x < BF.X0 - R * 0.6 || b.x > BF.X1 + R * 0.6)) { this.goal(st, b.x < BF.X0 ? 1 : 0); return; }
       /* joueurs : pied en bas (|angle| < 1,2) = contact ; le mouvement de la barre donne l'élan */
-      st.rods.forEach((rod, i) => { const a = bfNorm(rod.a), ca = Math.cos(a); if (ca < 41 / 88) return; /* jambes trop levées : la balle passe dessous */
+      st.rods.forEach((rod, i) => { const a = bfNorm(rod.a), ca = Math.cos(a); if (ca < 0.28) return; const high = ca < 41 / 88; /* au-delà : jambes trop levées, la balle passe dessous (sauf pince/marteau) */
         const rx = BF_RX[i], [team, n] = BF_RODS[i], ta = Math.tan(a), x1 = rx + ta * 41, x2 = rx + Math.sin(a) * Math.min(88, 75 / ca), mx = (x1 + x2) / 2, hx = Math.abs(x2 - x1) / 2 + 11, hy = 14; /* jambes et crampons à hauteur de balle */
         if (Math.abs(b.x - mx) > hx + R + 4) return;
         for (let k = 0; k < n; k++) { const my = bfMenY(i, k) + rod.off, cx = clamp(b.x, mx - hx, mx + hx), cy = clamp(b.y, my - hy, my + hy); let dx = b.x - cx, dy = b.y - cy, d = Math.hypot(dx, dy);
           if (d >= R + 3) continue;
-          { const an = a; if (Math.abs(an) > 0.65 && Math.abs(an) < 1.18 && Math.abs(rod.av) < 12 && Math.abs(Math.abs(b.x - rx) - 65) < 22 && Math.hypot(b.vx - rod.av * Math.cos(an) * BF.FOOT, b.vy - rod.vy) < 1100 && Math.abs(b.y - my) < 24 && (b.x - rx) * Math.sign(an) > 0) { st.pin = { r: i, k }; st.pinT = 0; b.lt = team; fx('knock'); vrRodHaptic(i, 0.7, 40); return; } } /* pince / marteau : la balle est coincée sous le pied */
-          if (d >= R) continue; if (d < 0.01) { dx = b.x - rx || 1; dy = 0; d = Math.abs(dx); }
+          { const an = a; if (Math.abs(an) > 0.65 && Math.abs(an) < 1.25 && Math.abs(rod.av) < 12 && Math.abs(Math.abs(b.x - rx) - 65) < 22 && Math.hypot(b.vx - rod.av * Math.cos(an) * BF.FOOT, b.vy - rod.vy) < 1100 && Math.abs(b.y - my) < 24 && (b.x - rx) * Math.sign(an) > 0) { st.pin = { r: i, k }; st.pinT = 0; b.lt = team; fx('knock'); vrRodHaptic(i, 0.7, 40); return; } } /* pince / marteau : la balle est coincée sous le pied */
+          if (high || d >= R) continue; if (d < 0.01) { dx = b.x - rx || 1; dy = 0; d = Math.abs(dx); }
           const nx = dx / d, ny = dy / d; b.x = cx + nx * R; b.y = cy + ny * R;
           const mvx = ca * 60 * rod.av, mvy = rod.vy, rvx = b.vx - mvx, rvy = b.vy - mvy, vn = rvx * nx + rvy * ny;
           if (vn < 0) { b.vx -= 1.45 * vn * nx; b.vy -= 1.45 * vn * ny; } b.vx += mvx * 0.08; b.vy += mvy * 0.1; vrRodHaptic(i, Math.min(1, 0.2 + Math.abs(vn) / 1500), 25);
@@ -209,6 +209,9 @@ defGame({
   },
 });
 /* pièces 3D (VR) : barres chromées, poignées, joueurs qui pivotent autour de la barre, balle */
+/* profil de chaussure (x vers l'avant, y vers le haut, en mètres) : talon, cheville, cou-de-pied, bout arrondi */
+const BF_SHOE = [[-0.0095, 0.001], [-0.004, 0], [0.008, 0], [0.0145, 0.0008], [0.0182, 0.003], [0.0192, 0.0056], [0.0175, 0.0082], [0.012, 0.0102], [0.004, 0.0126], [-0.003, 0.0148], [-0.0085, 0.015], [-0.0108, 0.011], [-0.011, 0.005]];
+const BF_SOLE = [[-0.0098, 0], [0.0175, 0], [0.0188, 0.0012], [0.0185, 0.0022], [-0.0102, 0.0022]];
 function bfPieces(st) {
   const out = [], TH = bfTheme(); if (!st.rods) return out; const b = st.b, BE = '#c99157', BL = '#dcaa6e', BD = '#a06a38', CH = '#e4e9ef', top = 0.86;
   const box = (u, v, w, d, z, h, c, o) => out.push(Object.assign({ t: 'box', u, v, w, d, z, h, c, sh: false, wd: c === BE || c === BL || c === BD }, o || {})); /* tailles en unités du plateau (1 mm) sauf h, z en mètres */
@@ -265,7 +268,8 @@ function bfPieces(st) {
       S({ t: 'sph', r: 0.0128, sx: 0.95, sy: 0.85, sz: 1.3, oy: -0.031, c: SH }); /* short */
       for (const ez of [-6.5, 6.5]) { S({ t: 'sph', r: 0.006, sy: 1.75, oy: -0.045, v: y + ez, c: SK }); /* cuisse + genou */
         S({ t: 'cyl', vert: 1, r: 0.0056, h: 0.016, oy: -0.071, v: y + ez, c: col[1] }); S({ t: 'cyl', vert: 1, r: 0.0059, h: 0.003, oy: -0.058, v: y + ez, c: col[0] }); /* chaussettes rayées */
-        S({ t: 'box', w: 0.024, h: 0.012, d: 0.013, oy: -0.074, ox: dir * 0.004, v: y + ez, c: '#111114' }); S({ t: 'box', w: 0.012, h: 0.006, d: 0.0125, oy: -0.066, ox: -dir * 0.002, v: y + ez, c: '#111114' }); } /* chaussures en coin, noires brillantes */
+        S({ t: 'prism', key: 'bfshoe' + dir, pts: BF_SHOE.map(([x, yy]) => [x * dir, yy]).sort ? (dir > 0 ? BF_SHOE : BF_SHOE.map(([x, yy]) => [-x, yy]).reverse()) : BF_SHOE, th: 0.0122, oy: -0.081, v: y + ez, c: '#0e0e12' });
+        S({ t: 'prism', key: 'bfsole' + dir, pts: dir > 0 ? BF_SOLE : BF_SOLE.map(([x, yy]) => [-x, yy]).reverse(), th: 0.0128, oy: -0.0815, v: y + ez, c: '#2a2a30' }); } /* chaussures galbées : talon, cou-de-pied, bout arrondi, semelle */
       out.push({ t: 'shadow', u: x + Math.sin(a) * 30, v: y, r: 16 }); }
   });
   return out;

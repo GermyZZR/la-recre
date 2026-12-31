@@ -122,7 +122,7 @@ function vrMesh(gl) { /* maillages éclairés (position + normale) */
   for (const [n, u, v] of F) for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) box.push(...[0, 1, 2].map((i) => (n[i] + u[i] * a + v[i] * b) * 0.5), ...n);
   const cyl = [], N = 28; for (let i = 0; i < N; i++) { const a0 = (i / N) * TAU, a1 = ((i + 1) / N) * TAU, c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
     cyl.push(c0, 0, s0, c0, 0, s0, c1, 0, s1, c1, 0, s1, c1, 1, s1, c1, 0, s1, c0, 0, s0, c0, 0, s0, c1, 1, s1, c1, 0, s1, c0, 1, s0, c0, 0, s0); cyl.push(0, 1, 0, 0, 1, 0, c1, 1, s1, 0, 1, 0, c0, 1, s0, 0, 1, 0); }
-  const sph = [], la = 10, lo = 16, P = (i, j) => { const t = (i / la) * Math.PI, f = (j / lo) * TAU; return [Math.sin(t) * Math.cos(f), Math.cos(t), Math.sin(t) * Math.sin(f)]; };
+  const sph = [], la = 18, lo = 30, P = (i, j) => { const t = (i / la) * Math.PI, f = (j / lo) * TAU; return [Math.sin(t) * Math.cos(f), Math.cos(t), Math.sin(t) * Math.sin(f)]; };
   for (let i = 0; i < la; i++) for (let j = 0; j < lo; j++) { const a = P(i, j), b = P(i + 1, j), c = P(i + 1, j + 1), d = P(i, j + 1); for (const q of [a, b, c, a, c, d]) sph.push(...q, ...q); }
   return { box: vrBuf(gl, box), cyl: vrBuf(gl, cyl), sph: vrBuf(gl, sph) };
 }
@@ -332,9 +332,10 @@ function vrRender(frame, P, rays, t) {
         const W = q.w ? (q.mt ? q.w : q.w * k) : r * 2, Dd = q.d ? (q.mt ? q.d : q.d * k) : r * 2;
         if (q.sh !== false && y0 - top < 0.6) shadow(w3[0], top + 0.003, w3[2], W * 0.6, Dd * 0.6, 0.35 * Math.max(0.2, 1 - (y0 - top) * 2));
         if (q.t === 'shadow') continue;
-        if (q.t === 'prism') { const key = q.key; R.cache = R.cache || {}; if (!R.cache[key]) R.cache[key] = vrPrism(gl, q.pts, q.th); lit(R.cache[key], M4.tr(w3[0], top + (q.z || 0), w3[2]), col, q.wd); continue; }
+        if (q.t === 'prism' && q.py === undefined) { const key = q.key; R.cache = R.cache || {}; if (!R.cache[key]) R.cache[key] = vrPrism(gl, q.pts, q.th); lit(R.cache[key], M4.tr(w3[0], top + (q.z || 0), w3[2]), col, q.wd); continue; }
         if (q.py !== undefined) { /* pièce qui pivote autour d'un axe (joueurs de baby-foot autour de leur barre) */
           const M = M4.mul(M4.mul(M4.tr(w3[0], top + q.py, w3[2]), M4.rz(q.rz || 0)), M4.tr(q.ox || 0, q.oy || 0, 0));
+          if (q.t === 'prism') { R.cache = R.cache || {}; if (!R.cache[q.key]) R.cache[q.key] = vrPrism(gl, q.pts, q.th); lit(R.cache[q.key], M, col, q.wd); continue; }
           if (q.t === 'sph') { const sy = q.sy || 1; lit(R.M.sph, M4.mul(M, M4.sc(r * (q.sx || 1), r * sy, r * (q.sz || 1))), col); } else if (q.t === 'cyl') lit(R.M.cyl, M4.mul(M, q.vert ? M4.sc(r, q.h, r) : M4.mul(M4.rx(Math.PI / 2), M4.sc(r, q.h, r))), col, q.wd); else lit(R.M.box, M4.mul(M, M4.sc(W, q.h, Dd)), col, q.wd); continue; }
         let M = M4.tr(w3[0], y0, w3[2]); if (q.ry) M = M4.mul(M, M4.ry(q.ry)); if (q.rx) M = M4.mul(M, M4.rx(q.rx));
         if (q.grab !== undefined && VR.rodG && Object.values(VR.rodG).some((g2) => g2.rod === q.grab)) col.splice(0, 3, 1, 0.85, 0.3);
