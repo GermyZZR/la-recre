@@ -132,7 +132,7 @@ defGame({
   touchSeat(st, x, y) { if (st.duo) { const s = y > (st.H || 1000) / 2 ? 0 : 1; return st.players[s] && !st.players[s].bot ? s : -1; } let best = -1, bd = 1e9; for (const p of st.players) { if (p.bot || !p.alive) continue; const d = dist(x, y, BC[p.seat][0], BC[p.seat][1]); if (d < bd) { bd = d; best = p.seat; } } return best; },
   grad: ['#7fd3ff', '#2a6fb8'],
   vr3d: { /* VR : vraie table, maillets et palet en volume, le maillet suit ta main */
-    rails: true,
+    rails: true, width: 1.2, frame: '#1a2f5c', rim: '#f4f8ff', led: '#4dd2ff',
     pieces(st) { const out = [];
       for (const p of st.players) { if (!p.alive || p.mx === undefined) continue; const x = p._dx !== undefined ? p._dx : p.mx, y = p._dx !== undefined ? p._dy : p.my;
         out.push({ t: 'cyl', u: x, v: y, r: AH_MR, h: 0.035, c: SEATS[p.seat].c }, { t: 'cyl', u: x, v: y, r: AH_MR * 0.62, h: 0.045, c: SEATS[p.seat].d }, { t: 'cyl', u: x, v: y, r: 30, z: 0.045, h: 0.07, c: SEATS[p.seat].c }, { t: 'sph', u: x, v: y, r: 38, z: 0.12, c: SEATS[p.seat].d }); }

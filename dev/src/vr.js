@@ -80,14 +80,14 @@ function vrInitGL(gl) {
   R.col = vrProg(gl, 'attribute vec3 aP;uniform mat4 uM;varying float vY;void main(){vY=aP.y;gl_Position=uM*vec4(aP,1.);}',
     'precision mediump float;uniform vec4 uC;varying float vY;void main(){gl_FragColor=vec4(uC.rgb*(0.75+0.25*vY),uC.a);}');
   R.floor = vrProg(gl, 'attribute vec3 aP;uniform mat4 uM;varying vec2 vW;void main(){vW=aP.xz;gl_Position=uM*vec4(aP,1.);}',
-    'precision mediump float;varying vec2 vW;uniform vec3 uC;void main(){vec2 g=abs(fract(vW)-.5);float l=smoothstep(.47,.5,max(g.x,g.y));float f=clamp(1.-length(vW)/14.,0.,1.);vec3 c=mix(uC*.35,uC,l*.8);gl_FragColor=vec4(c*(0.4+0.6*f)+vec3(.02,.02,.05),1.);}');
+    'precision mediump float;varying vec2 vW;uniform vec3 uC;float h(float n){return fract(sin(n)*43758.5);}void main(){vec2 p=vW*vec2(1.,6.);float row=floor(p.y);float x=p.x+h(row)*3.;float pl=floor(x/1.6);float n=h(row*7.+pl*3.);float gr=.5+.5*sin(vW.x*40.+n*20.+sin(vW.y*9.)*2.);vec3 c=uC*(.75+.25*n)*(.9+.1*gr);float e=smoothstep(.0,.04,fract(p.y))*smoothstep(.0,.02,fract(x/1.6));c*=.55+.45*e;float f=clamp(1.-length(vW)/9.,0.,1.);float spot=exp(-dot(vW-vec2(0.,-1.2),vW-vec2(0.,-1.2))*.35);gl_FragColor=vec4(c*(.35+.45*f+.5*spot),1.);}');
   R.sky = vrProg(gl, 'attribute vec3 aP;uniform mat4 uM;varying vec3 vD;void main(){vD=aP;gl_Position=uM*vec4(aP,1.);}',
     'precision mediump float;varying vec3 vD;uniform vec3 uT;uniform vec3 uB;void main(){vec3 d=normalize(vD);float h=clamp(d.y*.5+.5,0.,1.);vec3 c=mix(uB,uT,h);float s=fract(sin(dot(floor(d*180.),vec3(12.9,78.2,37.7)))*43758.5);if(s>.996&&d.y>0.)c+=vec3(.8);gl_FragColor=vec4(c,1.);}');
   R.quad = vrBuf(gl, [-0.5, -0.5, 0, 0, 1, 0.5, -0.5, 0, 1, 1, 0.5, 0.5, 0, 1, 0, -0.5, -0.5, 0, 0, 1, 0.5, 0.5, 0, 1, 0, -0.5, 0.5, 0, 0, 0]);
   const cube = []; const F = [[[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[-1, 0, 0], [0, 1, 0], [0, 0, -1]], [[0, 1, 0], [1, 0, 0], [0, 0, -1]], [[0, -1, 0], [1, 0, 0], [0, 0, 1]], [[0, 0, 1], [1, 0, 0], [0, 1, 0]], [[0, 0, -1], [-1, 0, 0], [0, 1, 0]]];
   for (const [n, u, v] of F) { const p = (a, b) => [n[0] + u[0] * a + v[0] * b, n[1] + u[1] * a + v[1] * b, n[2] + u[2] * a + v[2] * b].map((q) => q * 0.5); for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) cube.push(...p(a, b)); }
   R.cube = vrBuf(gl, cube);
-  R.floorB = vrBuf(gl, [-30, 0, -30, 30, 0, -30, 30, 0, 30, -30, 0, -30, 30, 0, 30, -30, 0, 30]);
+  R.floorB = vrBuf(gl, [-4.5, 0, -4.5, 4.5, 0, -4.5, 4.5, 0, 4.5, -4.5, 0, -4.5, 4.5, 0, 4.5, -4.5, 0, 4.5]);
   R.line = gl.createBuffer(); R.M = vrMesh(gl);
   R.lit = vrProg(gl, 'attribute vec3 aP;attribute vec3 aN;uniform mat4 uM;uniform mat4 uW;varying vec3 vN;void main(){vN=(uW*vec4(aN,0.)).xyz;gl_Position=uM*vec4(aP,1.);}',
     'precision mediump float;varying vec3 vN;uniform vec4 uC;void main(){vec3 n=normalize(vN);float l=max(dot(n,normalize(vec3(.3,1.,.45))),0.);float r=pow(max(dot(n,normalize(vec3(-.2,.9,.6))),0.),24.);gl_FragColor=vec4(uC.rgb*(.38+.72*l)+vec3(r*.35),uC.a);}');
@@ -129,7 +129,7 @@ async function vrStart() {
   vrInitGL(gl);
   const land = E.g && E.g.orient === 'landscape';
   E.xr = land ? { w: 1600, h: 900 } : { w: 1000, h: 1500 };
-  VR.mode = E.g && E.g.vr3d ? '3d' : land ? 'screen' : 'table'; VR.ptr = {}; VR.btnY = 0; vrWrapBg();
+  VR.t0 = 0; VR.mode = E.g && E.g.vr3d ? '3d' : land ? 'screen' : 'table'; VR.ptr = {}; VR.btnY = 0; vrWrapBg();
   resize();
   s.addEventListener('end', vrEnd);
   s.requestAnimationFrame(vrFrame);
@@ -146,17 +146,21 @@ function vrPanel(dz) {
   const H0 = w > h ? 1.8 : 2.3, f = (2.4 - dz) / 2.4, H = H0 * f, W = H * w / h; return { M: M4.mul(M4.tr(0, fy + 1.55, -2.4 + dz), M4.sc(W, H, 1)), W, H };
 }
 /* VR 3D : correspondance écran du jeu ↔ table réelle */
-function vr3dMap() { const L = E.L, S = Math.min(1.0 / L.bw, 1.8 / L.bh), top = VR.fy + 0.82; return { S, top, cx: L.bx + L.bw / 2, cy: L.by + L.bh / 2, zc: -0.22 - L.bh * S / 2, w: L.bw * S, d: L.bh * S }; }
+function vr3dMap() { /* zone « table » du jeu → table réelle, à taille réelle, bord proche à 35 cm devant soi */
+  const D = E.g.vr3d, A = D.area ? D.area(E.st) : [0, 0, 1000, E.st.H || 1000], P = [[A[0], A[1]], [A[2], A[1]], [A[2], A[3]], [A[0], A[3]]].map(([u, v]) => vrB2S(u, v));
+  const xs = P.map((q) => q[0]), ys = P.map((q) => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), S = (D.width || 1.2) / (x1 - x0), d = (y1 - y0) * S;
+  return { S, top: VR.fy + (D.top || 0.8), cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, zc: -0.35 - d / 2, w: (x1 - x0) * S, d, A, P }; }
 function vrB2S(u, v) { const L = E.L, k = L.k, r = E.V.rot, c = Math.cos(r), s = Math.sin(r), dx = (u + (E.FX || 0) - E.BW / 2) * k, dy = (v + (E.FY || 0) + (E.OY || 0) - E.BH / 2) * k; return [L.bx + L.bw / 2 + dx * c - dy * s, L.by + L.bh / 2 + dx * s + dy * c]; }
 function vrS2W(m, px, py) { return [(px - m.cx) * m.S, m.top, m.zc + (py - m.cy) * m.S]; }
 /* main au-dessus de la table : elle devient le doigt du joueur (maillet, raquette…) */
 function vr3dHand(frame, s) {
-  const g = E.g, m = vr3dMap(); if (g.input !== 'touch') return; const hs = KB.humans(); if (!hs.length) return;
+  const g = E.g, D = g.vr3d, m = vr3dMap(); if (g.input !== 'touch') return; const hs = KB.humans(); if (!hs.length) return;
   const srcs = [...s.inputSources].filter((x) => x.gripSpace || x.targetRaySpace).sort((a, b) => (a.handedness === 'right' ? -1 : 1));
-  srcs.forEach((src, i) => { const seat = gpSeat(i); if (seat < 0) return; const pose = frame.getPose(src.gripSpace || src.targetRaySpace, VR.ref); if (!pose) return; const mm = pose.transform.matrix, t = { x: mm[12], y: mm[13], z: mm[14] };
-    const px = m.cx + t.x / m.S, py = m.cy + (t.z - m.zc) / m.S, near = t.y - m.top < 0.22 && Math.abs(t.x) < m.w / 2 + 0.1 && Math.abs(t.z - m.zc) < m.d / 2 + 0.1;
-    const T = E.touch[seat]; if (!T) return;
-    if (near) { let [bx, by] = toBoard(px, py); if (g.grip) { const [ox, oy] = g.grip(E.st, seat); bx -= ox; by -= oy; } E.touch[seat] = { x: bx, y: by, on: 1 }; sendTouch(seat); VR.handOn = VR.handOn || {}; VR.handOn[seat] = 1; }
+  srcs.forEach((src, i) => { const seat = gpSeat(i); if (seat < 0) return; const pose = frame.getPose(src.gripSpace || src.targetRaySpace, VR.ref); if (!pose) return;
+    const mm = pose.transform.matrix, t = { x: mm[12] - mm[8] * 0.05, y: mm[13] - mm[9] * 0.05, z: mm[14] - mm[10] * 0.05 }; /* un peu devant la poignée */
+    const px = m.cx + t.x / m.S, py = m.cy + (t.z - m.zc) / m.S, near = t.y - m.top < 0.6 && Math.abs(t.x) < m.w / 2 + 0.6 && Math.abs(t.z - m.zc) < m.d / 2 + 0.6;
+    if (!E.touch[seat]) return;
+    if (near) { let [bx, by] = toBoard(px, py); const G = D.grip ? D.grip(E.st, seat) : g.grip ? g.grip(E.st, seat) : null; if (G) { bx -= G[0]; by -= G[1]; } E.touch[seat] = { x: bx, y: by, on: 1 }; sendTouch(seat); VR.handOn = VR.handOn || {}; VR.handOn[seat] = 1; VR.hand3 = VR.hand3 || {}; VR.hand3[seat] = t; }
     else if (VR.handOn && VR.handOn[seat]) { VR.handOn[seat] = 0; E.touch[seat].on = 0; sendTouch(seat, 1); } });
 }
 function vrRayHit(pose, P) {
@@ -199,6 +203,7 @@ function vrFrame(t, frame) {
 }
 function XLc() { return E.xl || vrLayers(); }
 function vrRender(frame, P, rays, t) {
+  if (!VR.t0) VR.t0 = t;
   const gl = VR.gl, R = VR.R, s = VR.s, layer = s.renderState.baseLayer, pose = frame.getViewerPose(VR.ref); if (!pose) return;
   gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer); gl.clearColor(0.04, 0.05, 0.12, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
   const X = XLc(); VR.fr = (VR.fr || 0) + 1; try { gl.bindTexture(gl.TEXTURE_2D, R.t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, X.mc); gl.bindTexture(gl.TEXTURE_2D, R.tf); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, E.cv); if (VR.fr % 3 === 1) { gl.bindTexture(gl.TEXTURE_2D, R.tb); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, X.bc); } } catch (e) {}
@@ -209,46 +214,64 @@ function vrRender(frame, P, rays, t) {
     const draw = (pr, buf, M, stride, setup) => { gl.useProgram(pr.p); gl.uniformMatrix4fv(pr.u.uM, false, M4.mul(VPm, M)); gl.bindBuffer(gl.ARRAY_BUFFER, buf.b); gl.enableVertexAttribArray(pr.pos); gl.vertexAttribPointer(pr.pos, 3, gl.FLOAT, false, stride * 4, 0); if (pr.uv >= 0) { if (stride === 5) { gl.enableVertexAttribArray(pr.uv); gl.vertexAttribPointer(pr.uv, 2, gl.FLOAT, false, 20, 12); } else gl.disableVertexAttribArray(pr.uv); } if (setup) setup(pr); gl.drawArrays(gl.TRIANGLES, 0, buf.n / stride); };
     /* ciel + sol */
     const cam = view.transform.position;
-    gl.depthMask(false); draw(R.sky, R.cube, M4.mul(M4.tr(cam.x, cam.y, cam.z), M4.sc(80, 80, 80)), 3, (pr) => { gl.uniform3fv(pr.u.uT, night ? [0.02, 0.03, 0.1] : [0.12, 0.16, 0.42]); gl.uniform3fv(pr.u.uB, night ? [0.1, 0.06, 0.2] : [0.55, 0.32, 0.6]); }); gl.depthMask(true);
-    draw(R.floor, R.floorB, M4.tr(0, VR.fy, 0), 3, (pr) => gl.uniform3fv(pr.u.uC, [0.45, 0.35, 0.95]));
-    for (const d of VR.deco) { const y = d.y + Math.sin(t / 1000 + d.ph) * 0.25; draw(R.col, R.cube, M4.mul(M4.tr(d.x, VR.fy + y, d.z), M4.mul(M4.ry(t / 1500 + d.ph), M4.sc(d.s, d.s, d.s))), 3, (pr) => gl.uniform4fv(pr.u.uC, [...vrHex(d.c), 1])); }
+    /* salle de jeux : murs, plafond, parquet, néons, bornes d'arcade */
+    gl.depthMask(false); draw(R.sky, R.cube, M4.mul(M4.tr(cam.x, cam.y, cam.z), M4.sc(80, 80, 80)), 3, (pr) => { gl.uniform3fv(pr.u.uT, [0.05, 0.05, 0.12]); gl.uniform3fv(pr.u.uB, [0.12, 0.08, 0.2]); }); gl.depthMask(true);
+    const fy = VR.fy, RW = 9, RD = 9, RH = 3.4;
+    for (const [x, z, w, d] of [[0, -RD / 2, RW, 0.1], [0, RD / 2, RW, 0.1], [-RW / 2, 0, 0.1, RD], [RW / 2, 0, 0.1, RD]]) draw(R.col, R.cube, M4.mul(M4.tr(x, fy + RH / 2, z), M4.sc(w, RH, d)), 3, (pr) => gl.uniform4fv(pr.u.uC, night ? [0.1, 0.09, 0.2, 1] : [0.26, 0.2, 0.36, 1]));
+    draw(R.col, R.cube, M4.mul(M4.tr(0, fy + RH, 0), M4.sc(RW, 0.08, RD)), 3, (pr) => gl.uniform4fv(pr.u.uC, [0.1, 0.09, 0.16, 1]));
+    draw(R.floor, R.floorB, M4.tr(0, fy, 0), 3, (pr) => gl.uniform3fv(pr.u.uC, [0.62, 0.42, 0.26]));
+    const neon = ['#ff4d6d', '#4dd2ff', '#ffd84a', '#7dff8a'];
+    for (let i = 0; i < 4; i++) { const [x, z, w, d] = [[0, -RD / 2 + 0.07, RW - 0.2, 0.03], [0, RD / 2 - 0.07, RW - 0.2, 0.03], [-RW / 2 + 0.07, 0, 0.03, RD - 0.2], [RW / 2 - 0.07, 0, 0.03, RD - 0.2]][i]; draw(R.col, R.cube, M4.mul(M4.tr(x, fy + 2.7, z), M4.sc(w, 0.05, d)), 3, (pr) => gl.uniform4fv(pr.u.uC, [...vrHex(neon[i]), 1])); }
+    for (const lx of [-1.2, 1.2]) draw(R.col, R.cube, M4.mul(M4.tr(lx, fy + RH - 0.06, -1.2), M4.sc(1.2, 0.04, 0.3)), 3, (pr) => gl.uniform4fv(pr.u.uC, [1, 0.96, 0.85, 1]));
+    VR.deco.slice(0, 7).forEach((d, i) => { const a = -Math.PI * 0.85 + i * (Math.PI * 1.7 / 6), x = Math.sin(a) * 4, z = -Math.cos(a) * 4 * 0.98, ry = -a; const B = M4.mul(M4.tr(x, fy, z), M4.ry(ry));
+      draw(R.col, R.cube, M4.mul(B, M4.mul(M4.tr(0, 0.85, 0), M4.sc(0.7, 1.7, 0.6))), 3, (pr) => gl.uniform4fv(pr.u.uC, [0.12, 0.12, 0.2, 1]));
+      draw(R.col, R.cube, M4.mul(B, M4.mul(M4.tr(0, 1.32, 0.29), M4.sc(0.56, 0.42, 0.03))), 3, (pr) => gl.uniform4fv(pr.u.uC, [...vrHex(d.c).map((v) => v * (0.75 + 0.25 * Math.sin(t / 400 + i))), 1]));
+      draw(R.col, R.cube, M4.mul(B, M4.mul(M4.tr(0, 1.66, 0.25), M4.sc(0.64, 0.12, 0.12))), 3, (pr) => gl.uniform4fv(pr.u.uC, [...vrHex(neon[i % 4]), 1]));
+      draw(R.col, R.cube, M4.mul(B, M4.mul(M4.tr(0, 0.98, 0.36), M4.sc(0.6, 0.06, 0.25))), 3, (pr) => gl.uniform4fv(pr.u.uC, [0.2, 0.2, 0.3, 1])); });
     const quad = (tx, M, al) => { gl.bindTexture(gl.TEXTURE_2D, tx); draw(R.tex, R.quad, M, 5, (pr) => { gl.uniform1i(pr.u.uS, 0); gl.uniform1f(pr.u.uA, al); }); };
     const lit = (mesh, M, col) => { const pr = R.lit; gl.useProgram(pr.p); gl.uniformMatrix4fv(pr.u.uM, false, M4.mul(VPm, M)); gl.uniformMatrix4fv(pr.u.uW, false, M); gl.uniform4fv(pr.u.uC, col); gl.bindBuffer(gl.ARRAY_BUFFER, mesh.b); gl.enableVertexAttribArray(pr.pos); gl.vertexAttribPointer(pr.pos, 3, gl.FLOAT, false, 24, 0); gl.enableVertexAttribArray(pr.nrm); gl.vertexAttribPointer(pr.nrm, 3, gl.FLOAT, false, 24, 12); gl.drawArrays(gl.TRIANGLES, 0, mesh.n / 6); gl.disableVertexAttribArray(pr.nrm); };
+    const shadow = (x, y, z, w, d, al) => { gl.depthMask(false); lit(R.M.cyl, M4.mul(M4.tr(x, y, z), M4.sc(w, 0.001, d)), [0, 0, 0, al]); gl.depthMask(true); };
     gl.activeTexture(gl.TEXTURE0);
     if (VR.mode === '3d' && E.g && E.g.vr3d) {
-      const m = vr3dMap(), D = E.g.vr3d, top = m.top, wood = [0.42, 0.28, 0.18, 1];
-      /* meuble : plateau, rebords, pieds */
-      lit(R.M.box, M4.mul(M4.tr(0, top - 0.07, m.zc), M4.sc(m.w + 0.12, 0.14, m.d + 0.12)), [0.12, 0.14, 0.24, 1]);
-      if (D.rails !== false) for (const [x, z, w, d] of [[-(m.w / 2 + 0.03), m.zc, 0.06, m.d + 0.12], [m.w / 2 + 0.03, m.zc, 0.06, m.d + 0.12], [0, m.zc - m.d / 2 - 0.03, m.w + 0.12, 0.06], [0, m.zc + m.d / 2 + 0.03, m.w + 0.12, 0.06]]) lit(R.M.box, M4.mul(M4.tr(x, top + 0.02, z), M4.sc(w, 0.05, d)), [0.85, 0.2, 0.25, 1]);
-      for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) lit(R.M.box, M4.mul(M4.tr(x * (m.w / 2 - 0.02), (VR.fy + top - 0.14) / 2, m.zc + z * (m.d / 2 - 0.02)), M4.sc(0.07, top - 0.14 - VR.fy, 0.07)), wood);
-      /* surface : le dessin du jeu (sans les pièces) plaqué sur la table */
-      const L = E.L, cw = XLc().w, ch = XLc().h, cs = [[0, 0], [E.BW, 0], [E.BW, E.BH], [0, E.BH]].map(([u, v]) => { const [px, py] = vrB2S(u - (E.FX || 0), v - (E.FY || 0) - (E.OY || 0)); const w3 = vrS2W(m, px, py); return [w3[0], top + 0.001, w3[2], px / cw, py / ch]; });
+      const m = vr3dMap(), D = E.g.vr3d, top = m.top, k = E.L.k * m.S, frameC = vrHex(D.frame || '#1c2a4a'), rimC = vrHex(D.rim || '#e8eef8');
+      /* ombre douce au sol */
+      shadow(0, VR.fy + 0.002, m.zc, m.w * 0.75, m.d * 0.75, 0.45);
+      /* meuble : caisson, bandeau lumineux, rebords, pieds */
+      lit(R.M.box, M4.mul(M4.tr(0, top - 0.09, m.zc), M4.sc(m.w + 0.1, 0.16, m.d + 0.1)), [...frameC, 1]);
+      draw(R.col, R.cube, M4.mul(M4.tr(0, top - 0.17, m.zc), M4.sc(m.w + 0.06, 0.012, m.d + 0.06)), 3, (pr) => gl.uniform4fv(pr.u.uC, [...vrHex(D.led || '#4dd2ff'), 1]));
+      if (D.rails !== false) for (const [x, z, w, d] of [[-(m.w / 2 + 0.025), m.zc, 0.05, m.d + 0.1], [m.w / 2 + 0.025, m.zc, 0.05, m.d + 0.1], [0, m.zc - m.d / 2 - 0.025, m.w + 0.1, 0.05], [0, m.zc + m.d / 2 + 0.025, m.w + 0.1, 0.05]]) { lit(R.M.box, M4.mul(M4.tr(x, top + 0.018, z), M4.sc(w, 0.036, d)), [...rimC, 1]); }
+      for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) lit(R.M.box, M4.mul(M4.tr(x * (m.w / 2 - 0.06), (VR.fy + top - 0.17) / 2, m.zc + z * (m.d / 2 - 0.06)), M4.sc(0.08, top - 0.17 - VR.fy, 0.08)), [...frameC.map((v) => v * 0.7), 1]);
+      if (D.net) { const nh = D.net * k; lit(R.M.box, M4.mul(M4.tr(0, top + nh / 2, m.zc), M4.sc(m.w + 0.12, nh, 0.012)), [0.95, 0.95, 1, 0.85]); for (const sx of [-1, 1]) lit(R.M.box, M4.mul(M4.tr(sx * (m.w / 2 + 0.06), top + nh / 2, m.zc), M4.sc(0.02, nh + 0.01, 0.03)), [0.2, 0.2, 0.25, 1]); }
+      /* surface : le dessin du jeu (sans les pièces), seulement la zone de la table */
+      const cw = XLc().w, ch = XLc().h, cs = m.P.map(([px, py]) => { const w3 = vrS2W(m, px, py); return [w3[0], top + 0.001, w3[2], px / cw, py / ch]; });
       const sv = [...cs[0], ...cs[1], ...cs[2], ...cs[0], ...cs[2], ...cs[3]]; gl.bindBuffer(gl.ARRAY_BUFFER, R.surf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(sv), gl.DYNAMIC_DRAW);
       gl.bindTexture(gl.TEXTURE_2D, R.tb); draw(R.tex, { b: R.surf, n: 30 }, M4.id(), 5, (pr) => { gl.uniform1i(pr.u.uS, 0); gl.uniform1f(pr.u.uA, 1); });
-      gl.bindTexture(gl.TEXTURE_2D, R.t); gl.depthMask(false); draw(R.tex, { b: R.surf, n: 30 }, M4.mul(M4.tr(0, 0.001, 0), M4.id()), 5, (pr) => { gl.uniform1i(pr.u.uS, 0); gl.uniform1f(pr.u.uA, 1); }); gl.depthMask(true);
-      /* pièces en volume */
-      for (const q of D.pieces(E.st) || []) { const [px, py] = vrB2S(q.u, q.v), w3 = vrS2W(m, px, py), r = q.r * E.L.k * m.S, h = q.h || r * 2, y0 = top + (q.z || 0), col = [...vrHex(q.c), 1];
-        if (q.t === 'cyl') lit(R.M.cyl, M4.mul(M4.tr(w3[0], y0, w3[2]), M4.sc(r, h, r)), col);
-        else if (q.t === 'sph') lit(R.M.sph, M4.mul(M4.tr(w3[0], y0 + r, w3[2]), M4.sc(r, r, r)), col);
-        else lit(R.M.box, M4.mul(M4.tr(w3[0], y0 + h / 2, w3[2]), M4.mul(M4.ry(q.a || 0), M4.sc(q.w ? q.w * E.L.k * m.S : r * 2, h, q.d ? q.d * E.L.k * m.S : r * 2))), col); }
+      gl.bindTexture(gl.TEXTURE_2D, R.t); gl.depthMask(false); draw(R.tex, { b: R.surf, n: 30 }, M4.tr(0, 0.0015, 0), 5, (pr) => { gl.uniform1i(pr.u.uS, 0); gl.uniform1f(pr.u.uA, 1); }); gl.depthMask(true);
+      /* pièces en volume, avec leur ombre */
+      for (const q of D.pieces(E.st) || []) { const [px, py] = vrB2S(q.u, q.v), w3 = vrS2W(m, px, py), r = q.r * k, h = q.h || r * 2, y0 = top + (q.z || 0) * (q.zm ? k : 1), col = [...vrHex(q.c), q.a || 1];
+        if (q.sh !== false && y0 - top < 0.6) shadow(w3[0], top + 0.003, w3[2], (q.w ? q.w * k : r * 2) * 0.6, (q.d ? q.d * k : r * 2) * 0.6, 0.35 * Math.max(0.2, 1 - (y0 - top) * 2));
+        let M = M4.tr(w3[0], y0, w3[2]); if (q.ry) M = M4.mul(M, M4.ry(q.ry)); if (q.rx) M = M4.mul(M, M4.rx(q.rx));
+        if (q.t === 'cyl') lit(R.M.cyl, M4.mul(M, M4.sc(r, h, r)), col);
+        else if (q.t === 'sph') lit(R.M.sph, M4.mul(M, M4.mul(M4.tr(0, r, 0), M4.sc(r, r, r))), col);
+        else lit(R.M.box, M4.mul(M, M4.mul(M4.tr(0, h / 2, 0), M4.sc(q.w ? q.w * k : r * 2, h, q.d ? q.d * k : r * 2))), col); }
       /* scores et boutons sur un panneau au fond */
       gl.depthMask(false); quad(R.tf, P.M, 1); gl.depthMask(true);
     } else {
-      if (VR.mode === 'table') { draw(R.col, R.cube, M4.mul(vrPanel(-0.06).M, M4.mul(M4.tr(0, 0, -0.03), M4.sc(1.06, 1.06, 0.04))), 3, (pr) => gl.uniform4fv(pr.u.uC, [0.36, 0.24, 0.16, 1])); draw(R.col, R.cube, M4.mul(M4.tr(0, VR.fy + 0.38, -0.7), M4.sc(0.12, 0.76, 0.12)), 3, (pr) => gl.uniform4fv(pr.u.uC, [0.3, 0.2, 0.14, 1])); }
+      if (VR.mode === 'table') { draw(R.col, R.cube, M4.mul(vrPanel(-0.06).M, M4.mul(M4.tr(0, 0, -0.03), M4.sc(1.06, 1.06, 0.04))), 3, (pr) => gl.uniform4fv(pr.u.uC, [0.36, 0.24, 0.16, 1])); const PT = vrPanel(-0.06), c0 = M4.ap(PT.M, [0, -0.5, 0]); draw(R.col, R.cube, M4.mul(M4.tr(c0[0], (VR.fy + c0[1]) / 2, c0[2] + 0.05), M4.sc(0.08, c0[1] - VR.fy, 0.08)), 3, (pr) => gl.uniform4fv(pr.u.uC, [0.3, 0.2, 0.14, 1])); }
       else draw(R.col, R.cube, M4.mul(vrPanel(-0.5).M, M4.mul(M4.tr(0, 0, -0.02), M4.sc(1.04, 1.06, 0.03))), 3, (pr) => gl.uniform4fv(pr.u.uC, [0.06, 0.06, 0.1, 1]));
       /* trois calques : fond, jeu, interface — décalés en profondeur pour le relief */
-      const dz = VR.mode === 'table' ? [-0.05, 0, 0.035] : [-0.5, 0, 0.28];
+      const dz = VR.mode === 'table' ? [-0.12, 0, 0.07] : [-1.1, 0, 0.5];
       gl.depthMask(false); quad(R.tb, vrPanel(dz[0]).M, 1); quad(R.t, vrPanel(dz[1]).M, 1); quad(R.tf, vrPanel(dz[2]).M, 1); gl.depthMask(true);
     }
     /* aide sous l'écran */
     gl.bindTexture(gl.TEXTURE_2D, R.help); const HM = VR.mode === 'table' ? M4.mul(M4.tr(0, VR.fy + 0.55, -0.42), M4.mul(M4.rx(-0.5), M4.sc(0.6, 0.117, 1))) : VR.mode === '3d' ? M4.mul(M4.tr(0, VR.fy + 1.55 - P.H / 2 - 0.16, -2.08), M4.sc(1.0, 0.195, 1)) : M4.mul(M4.tr(0, VR.fy + 1.55 - P.H / 2 - 0.28, -2.35), M4.sc(1.6, 0.31, 1));
-    draw(R.tex, R.quad, HM, 5, (pr) => { gl.uniform1i(pr.u.uS, 0); gl.uniform1f(pr.u.uA, 0.95); });
+    const hA = clamp(1 - (t - (VR.t0 || t) - 20000) / 2000, 0, 0.95); if (hA > 0) draw(R.tex, R.quad, HM, 5, (pr) => { gl.uniform1i(pr.u.uS, 0); gl.uniform1f(pr.u.uA, hA); }); /* l'aide s'efface après 20 s */
     /* rayons des manettes + curseur */
     for (const H of rays) {
       const e = V3.add(H.o, H.d, H.t), col = H.on ? (H.down ? [1, 0.85, 0.3, 1] : [0.6, 0.9, 1, 0.9]) : [1, 1, 1, 0.35];
       gl.useProgram(R.col.p); gl.uniformMatrix4fv(R.col.u.uM, false, VPm); gl.uniform4fv(R.col.u.uC, col); gl.bindBuffer(gl.ARRAY_BUFFER, R.line); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([...H.o, ...e]), gl.DYNAMIC_DRAW); gl.enableVertexAttribArray(R.col.pos); gl.vertexAttribPointer(R.col.pos, 3, gl.FLOAT, false, 0, 0); gl.drawArrays(gl.LINES, 0, 2);
       if (H.on) draw(R.col, R.cube, M4.mul(M4.tr(e[0], e[1], e[2]), M4.sc(0.025, 0.025, 0.025)), 3, (pr) => gl.uniform4fv(pr.u.uC, col));
-      draw(R.col, R.cube, M4.mul(M4.tr(H.o[0], H.o[1], H.o[2]), M4.sc(0.04, 0.04, 0.04)), 3, (pr) => gl.uniform4fv(pr.u.uC, [0.9, 0.9, 1, 1]));
+      { const pr = R.lit; gl.useProgram(pr.p); const M = M4.mul(M4.tr(H.o[0], H.o[1], H.o[2]), M4.sc(0.022, 0.022, 0.022)); gl.uniformMatrix4fv(pr.u.uM, false, M4.mul(VPm, M)); gl.uniformMatrix4fv(pr.u.uW, false, M); gl.uniform4fv(pr.u.uC, [0.85, 0.9, 1, 1]); gl.bindBuffer(gl.ARRAY_BUFFER, R.M.sph.b); gl.enableVertexAttribArray(pr.pos); gl.vertexAttribPointer(pr.pos, 3, gl.FLOAT, false, 24, 0); gl.enableVertexAttribArray(pr.nrm); gl.vertexAttribPointer(pr.nrm, 3, gl.FLOAT, false, 24, 12); gl.drawArrays(gl.TRIANGLES, 0, R.M.sph.n / 6); gl.disableVertexAttribArray(pr.nrm); }
     }
   }
 }

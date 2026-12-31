@@ -185,8 +185,8 @@ function makeRacket(cfg) {
       cfg.drawCourt(c, st, C, Y);
       if (!st.ball) { c.restore(); return; }
       const b = st.ball, sh = Math.max(0.3, 1 - b.z / 600);
-      c.fillStyle = 'rgba(0,0,0,' + (0.35 * sh) + ')'; c.beginPath(); c.ellipse(b.x + b.z * 0.25, Y(b.y) + b.z * 0.12, C.br * 1.1, C.br * 0.75, 0, 0, TAU); c.fill();
-      for (const p of st.players) {
+      if (!E.vr3d) c.fillStyle = 'rgba(0,0,0,' + (0.35 * sh) + ')'; else c.fillStyle = 'rgba(0,0,0,0)'; c.beginPath(); c.ellipse(b.x + b.z * 0.25, Y(b.y) + b.z * 0.12, C.br * 1.1, C.br * 0.75, 0, 0, TAU); c.fill();
+      if (!E.vr3d) for (const p of st.players) {
         if (p.rx === undefined) continue;
         cfg.drawRacket(c, Object.assign({}, p, { ry: Y(p.ry) }), TEAM(p.seat), C);
       }
@@ -196,7 +196,7 @@ function makeRacket(cfg) {
         const col = RK_FX[b.ef][1]; c.strokeStyle = col; c.globalAlpha = 0.45; c.lineCap = 'round'; c.lineWidth = br * (b.ef === 'smash' ? 1.6 : 1.1);
         c.beginPath(); c.moveTo(b.x, by); c.lineTo(b.x - b.vx * 0.05, by - b.vy * SY * 0.05 + b.vz * 0.03); c.stroke(); c.globalAlpha = 1;
       }
-      cfg.drawBall(c, b.x, by, br, b);
+      if (!E.vr3d) cfg.drawBall(c, b.x, by, br, b);
       if (b.ef && b.ef !== 'smash') { // rotation visible de la balle
         c.save(); c.translate(b.x, by); c.rotate(b.rot || 0); c.strokeStyle = RK_FX[b.ef][1]; c.lineWidth = 3;
         c.beginPath(); c.arc(0, 0, br * 0.62, 0, 2.2); c.stroke(); c.restore();
@@ -220,6 +220,16 @@ function makeRacket(cfg) {
 /* ---------- PING-PONG ---------- */
 makeRacket({
   id: 'pingpong', kind: 'pingpong', name: 'Ping-pong', icon: '🏓', grad: ['#2e86de', '#0b3d75'],
+  vr3d: { /* VR : vraie table de ping-pong (taille réelle), filet, balle qui rebondit en hauteur, raquette dans la main */
+    width: 1.525, top: 0.76, rails: false, frame: '#14304f', led: '#ffffff', net: 34 * 1.5,
+    area(st) { const C = RK.pingpong, SY = E.SY || 1; return [C.court[0], C.court[1] * SY, C.court[2], C.court[3] * SY]; },
+    grip(st, s) { return [0, TEAM(s) === 0 ? -RK_OFF : RK_OFF]; },
+    pieces(st) { const SY = E.SY || 1, out = []; const b = st.ball;
+      for (const p of st.players) { if (p.rx === undefined) continue; const col = SEATS[p.seat].c, f = TEAM(p.seat) === 0 ? 1 : -1;
+        out.push({ t: 'cyl', u: p.rx, v: p.ry * SY, r: 30, h: 0.012, z: 0.1, rx: Math.PI / 2 * f, c: col, sh: true }, { t: 'box', u: p.rx, v: p.ry * SY + f * 34, w: 9, d: 9, r: 5, h: 0.1, z: 0.0, c: '#8a5a2b', sh: false }); }
+      if (b) out.push({ t: 'sph', u: b.x, v: b.y * SY, r: 10, z: b.z * 1.5, zm: true, c: '#ffb347' });
+      return out; },
+  },
   tag: 'Raquette au doigt, effets et smashs',
   how: 'Ta raquette suit ton doigt, juste devant lui. Glisse vers le filet au moment de frapper : geste rapide = balle liftée qui plonge ; très rapide sur une balle haute = SMASH. Recule la raquette en frappant pour un coupé qui freine au rebond, glisse de côté pour un effet latéral. À 2 contre 2, chacun son côté de table. 11 points, 2 d’écart.',
   drawCourt(c, st, C, Y) {

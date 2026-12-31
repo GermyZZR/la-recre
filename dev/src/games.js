@@ -363,6 +363,7 @@ defGame({
   grad: ['#4fa8ff', '#2340a8'],
   tag: 'Défends ton côté',
   vr3d: { /* VR : raquettes et balle en volume */
+    width: 1.25, frame: '#1b2350', rim: '#c8d0ff', led: '#ff4dd2',
     pieces(st) { const H = st.H || 1000, out = [];
       for (const p of st.players) { if (!p.alive) continue; const s = p.seat, h = s < 2; out.push({ t: 'box', u: h ? p.pos : s === 2 ? 45 : 955, v: h ? (s === 0 ? H - 45 : 45) : p.pos, w: h ? 190 : 26, d: h ? 26 : 190, r: 13, h: 0.045, c: SEATS[s].c }); }
       if (st.bx !== undefined) out.push({ t: 'sph', u: st.bx, v: st.by, r: 16, c: '#e8f6ff' }); return out; },
