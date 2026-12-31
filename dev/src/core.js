@@ -288,9 +288,11 @@ function render() {
   const { W, H, dpr, k, bw, bh, bx, by } = L, BW = E.BW, BH = E.BH;
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (E.rot90) { c.translate(L.rw, 0); c.rotate(Math.PI / 2); }
-  const g0 = c.createLinearGradient(0, 0, W, H);
+  const XL = E.xr ? vrLayers() : null; /* VR : décor, jeu et interface sur 3 calques à des profondeurs différentes */
+  const gc = XL ? XL.b : c; if (XL) { XL.b.setTransform(c.getTransform()); c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, c.canvas.width, c.canvas.height); c.restore(); }
+  const g0 = gc.createLinearGradient(0, 0, W, H);
   g0.addColorStop(0, '#141833'); g0.addColorStop(1, '#0b0d1c');
-  c.fillStyle = g0; c.fillRect(0, 0, W, H);
+  gc.fillStyle = g0; gc.fillRect(0, 0, W, H);
   const st = E.st, g = E.g;
   if (!st) {
     c.fillStyle = '#fff'; c.font = `800 22px ${FONT}`; c.textAlign = 'center';
@@ -302,7 +304,9 @@ function render() {
   c.save(); rr(c, 0, 0, BW, BH, g.fit ? 0 : 46); c.clip();
   if (E.OY) { c.fillStyle = g.bandBg || (g.grad ? g.grad[1] : '#111'); c.fillRect(0, 0, E.BW, E.BH); }
   c.save(); if (E.OY) c.translate(0, E.OY); if (E.FX || E.FY) c.translate(E.FX, E.FY); E.inDraw = true;
+  E.vr3d = !!(E.xr && VR.mode === '3d' && g.vr3d);
   try { g.draw(c, st, E.view); } catch (e) { console.error(e); }
+  if (XL) { XL.m.setTransform(1, 0, 0, 1, 0, 0); XL.m.clearRect(0, 0, XL.w, XL.h); XL.m.drawImage(c.canvas, 0, 0); c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, c.canvas.width, c.canvas.height); c.restore(); }
   if (E.dbg && E.dbg.tr) { /* diagnostic : où le jeu croit que le doigt est passé */ c.save(); for (const [x, y, ty] of E.dbg.tr) { c.fillStyle = ty === 'd' ? '#00ff66' : ty === 'u' ? '#ff3b3b' : 'rgba(255,230,0,.9)'; c.beginPath(); c.arc(x, y, ty === 'm' ? 7 : 16, 0, TAU); c.fill(); } c.restore(); }
   if (E.mode === 'guest' && (NET.hostAway || NET.rejoining) && !(E.lastS && performance.now() - E.lastS > 4000)) { const T1 = NET.rejoining ? '🔄 Reconnexion à la partie…' : '⏸ L’hôte est sorti de l’appli', T2 = NET.rejoining ? 'Ne quitte pas, ça revient tout seul' : 'La partie reprend dès son retour'; c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(0, 0, c.canvas.width, c.canvas.height); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `900 ${Math.round(c.canvas.width / 16)}px ${FONT}`; c.fillText(T1, c.canvas.width / 2, c.canvas.height / 2 - 20); c.font = `700 ${Math.round(c.canvas.width / 26)}px ${FONT}`; c.fillText(T2, c.canvas.width / 2, c.canvas.height / 2 + 30); c.restore(); }
   if (E.mode === 'guest' && E.lastS && performance.now() - E.lastS > 4000) { /* plus de nouvelles de l'hôte : on le dit au lieu de rester figé */ c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(0, 0, c.canvas.width, c.canvas.height); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `900 ${Math.round(c.canvas.width / 16)}px ${FONT}`; c.fillText(NET.rejoining ? '🔄 Reconnexion à la partie…' : NET.hostAway ? '⏸ L’hôte est sorti de l’appli' : '📡 L’hôte ne répond plus…', c.canvas.width / 2, c.canvas.height / 2 - 20); c.font = `700 ${Math.round(c.canvas.width / 26)}px ${FONT}`; c.fillText(NET.rejoining ? 'Ne quitte pas, ça revient tout seul' : NET.hostAway ? 'La partie reprend dès son retour' : 'Pause chez l’hôte ou connexion coupée · ⏸ pour quitter', c.canvas.width / 2, c.canvas.height / 2 + 30); c.restore(); }

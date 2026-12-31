@@ -362,6 +362,11 @@ defGame({
   touchSeat(st, x, y) { let best = -1, bd = 1e9; for (const p of st.players) { if (!p.alive || p.bot) continue; const d = pgD(p.seat, x, y, st.H); if (d < bd) { bd = d; best = p.seat; } } return best; },
   grad: ['#4fa8ff', '#2340a8'],
   tag: 'Défends ton côté',
+  vr3d: { /* VR : raquettes et balle en volume */
+    pieces(st) { const H = st.H || 1000, out = [];
+      for (const p of st.players) { if (!p.alive) continue; const s = p.seat, h = s < 2; out.push({ t: 'box', u: h ? p.pos : s === 2 ? 45 : 955, v: h ? (s === 0 ? H - 45 : 45) : p.pos, w: h ? 190 : 26, d: h ? 26 : 190, r: 13, h: 0.045, c: SEATS[s].c }); }
+      if (st.bx !== undefined) out.push({ t: 'sph', u: st.bx, v: st.by, r: 16, c: '#e8f6ff' }); return out; },
+  },
   how: 'Pose le doigt de ton côté de l’écran : ta raquette suit ton doigt. Laisse passer 3 balles et tu es éliminé.',
   round(st) {
     for (const p of st.players) { p.pos = 500; p.lives = 3; p.alive = 1; p._tt = 0; p._tg = 500; }
@@ -445,18 +450,18 @@ defGame({
         else if (s === 2) { c.moveTo(6, 0); c.lineTo(6, H); } else { c.moveTo(994, 0); c.lineTo(994, H); }
         c.stroke(); continue;
       }
-      const col = SEATS[s].c; c.strokeStyle = col; c.lineWidth = 26; c.shadowColor = col; c.shadowBlur = 20;
+      const col = SEATS[s].c; if (!E.vr3d) { c.strokeStyle = col; c.lineWidth = 26; c.shadowColor = col; c.shadowBlur = 20;
       c.beginPath(); const a = p.pos - 95, b = p.pos + 95;
       if (s === 0) { c.moveTo(a, H - 45); c.lineTo(b, H - 45); } else if (s === 1) { c.moveTo(a, 45); c.lineTo(b, 45); }
       else if (s === 2) { c.moveTo(45, a); c.lineTo(45, b); } else { c.moveTo(955, a); c.lineTo(955, b); }
-      c.stroke(); c.shadowBlur = 0; c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 6; c.stroke(); // reflet de la raquette
+      c.stroke(); c.shadowBlur = 0; c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 6; c.stroke(); } // reflet de la raquette
       for (let i = 0; i < p.lives; i++) {
         const t = 380 + i * 120;
         const [x, y] = [[t, H - 15], [1000 - t, 15], [15, t], [985, 1000 - t]][s];
         c.fillStyle = col; c.beginPath(); c.arc(x, y, 9, 0, TAU); c.fill();
       }
     }
-    if (st.bx !== undefined) {
+    if (st.bx !== undefined && !E.vr3d) {
       const tr = (this._tr = this._tr || []); tr.push([st.bx, st.by]); if (tr.length > 10) tr.shift();
       tr.forEach(([x, y], k) => { c.fillStyle = `rgba(160,220,255,${(k / tr.length) * 0.35})`; c.beginPath(); c.arc(x, y, 16 * (k / tr.length), 0, TAU); c.fill(); });
       const g = c.createRadialGradient(st.bx - 5, st.by - 5, 2, st.bx, st.by, 16); g.addColorStop(0, '#fff'); g.addColorStop(1, '#bfe6ff'); c.fillStyle = g; c.shadowColor = '#9fdcff'; c.shadowBlur = 28; c.beginPath(); c.arc(st.bx, st.by, 16, 0, TAU); c.fill(); c.shadowBlur = 0; { const k = seaKey(); if (k === 'halloween') emoji(c, '🎃', st.bx, st.by, 34, (st.time || 0) * 4); else if (k === 'noel' || k === 'hiver' || k === 'nouvelan') { c.fillStyle = 'rgba(140,190,230,.7)'; for (let i = 0; i < 5; i++) { const a2 = i * 1.3 + (st.time || 0) * 3; c.beginPath(); c.arc(st.bx + Math.cos(a2) * 8, st.by + Math.sin(a2) * 8, 2.2, 0, TAU); c.fill(); } } }

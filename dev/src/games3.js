@@ -131,6 +131,14 @@ defGame({
   ctrlPos(st, s) { const p = st.players[s], [ox, oy] = this.grip(st, s); return [p.mx - ox, p.my - oy]; },
   touchSeat(st, x, y) { if (st.duo) { const s = y > (st.H || 1000) / 2 ? 0 : 1; return st.players[s] && !st.players[s].bot ? s : -1; } let best = -1, bd = 1e9; for (const p of st.players) { if (p.bot || !p.alive) continue; const d = dist(x, y, BC[p.seat][0], BC[p.seat][1]); if (d < bd) { bd = d; best = p.seat; } } return best; },
   grad: ['#7fd3ff', '#2a6fb8'],
+  vr3d: { /* VR : vraie table, maillets et palet en volume, le maillet suit ta main */
+    rails: true,
+    pieces(st) { const out = [];
+      for (const p of st.players) { if (!p.alive || p.mx === undefined) continue; const x = p._dx !== undefined ? p._dx : p.mx, y = p._dx !== undefined ? p._dy : p.my;
+        out.push({ t: 'cyl', u: x, v: y, r: AH_MR, h: 0.035, c: SEATS[p.seat].c }, { t: 'cyl', u: x, v: y, r: AH_MR * 0.62, h: 0.045, c: SEATS[p.seat].d }, { t: 'cyl', u: x, v: y, r: 30, z: 0.045, h: 0.07, c: SEATS[p.seat].c }, { t: 'sph', u: x, v: y, r: 38, z: 0.12, c: SEATS[p.seat].d }); }
+      if (st.px !== undefined) { const gx = st._gx !== undefined ? clamp(st._gx, AH_PR, 1000 - AH_PR) : st.px, gy = st._gy !== undefined ? st._gy : st.py; out.push({ t: 'cyl', u: gx, v: gy, r: AH_PR, h: 0.014, c: '#1b1b2a' }, { t: 'cyl', u: gx, v: gy, r: AH_PR * 0.7, h: 0.016, c: '#ff4d4d' }); }
+      return out; },
+  },
   tag: 'Le vrai, à 2, 3 ou 4',
   how: 'Pose le doigt sur la table : ton maillet suit ton doigt, frappe le palet d’un geste vif. À 2 : marque dans le but d’en face, le premier à 7 gagne. À 3 ou 4 : chacun défend son coin, 3 buts encaissés et tu es éliminé.',
   init(st) { st.duo = st.players.length === 2; st.target = st.duo ? 7 : 2; if (st.duo) st.H = stretchH(); },
@@ -260,13 +268,13 @@ defGame({
       const age = Math.min(0.08, (performance.now() - E.lastS) / 1000); if (st.wait <= 0 && st.px !== undefined) { st._gx = st.px + st.vx * age; st._gy = st.py + st.vy * age; } else { st._gx = st.px; st._gy = st.py; }
       const me = st.players[E.mySeat], t = E.touch[E.mySeat]; if (me && me.alive && t && t.on) { const q = { seat: me.seat, mx: t.x + this.grip(st, me.seat)[0], my: t.y + this.grip(st, me.seat)[1] }; this.clampM(st, q); me._dx = q.mx; me._dy = q.my; } else if (me) { me._dx = undefined; }
     }
-    for (const p of st.players) {
+    if (!E.vr3d) for (const p of st.players) {
       if (!p.alive || p.mx === undefined) continue;
       const my = p._dx !== undefined ? p._dy : p.my, mxx = p._dx !== undefined ? p._dx : p.mx;
       token3d(c, mxx, my, AH_MR, SEATS[p.seat].c, SEATS[p.seat].d); token3d(c, mxx, my - 3, 28, SEATS[p.seat].c, SEATS[p.seat].d, { ridges: false });
       emoji(c, p.bot ? '🤖' : p.emo, mxx, my, 34);
     }
-    if (st.px !== undefined) { const gx = st._gx !== undefined ? clamp(st._gx, AH_PR, 1000 - AH_PR) : st.px, py = st._gy !== undefined ? st._gy : st.py; c.fillStyle = '#1b1b2a'; c.shadowColor = '#0006'; c.shadowBlur = 10; c.beginPath(); c.arc(gx, py, AH_PR, 0, TAU); c.fill(); c.shadowBlur = 0; c.strokeStyle = '#ffd84a'; c.lineWidth = 5; c.beginPath(); c.arc(gx, py, AH_PR * 0.6, 0, TAU); c.stroke(); }
+    if (st.px !== undefined && !E.vr3d) { const gx = st._gx !== undefined ? clamp(st._gx, AH_PR, 1000 - AH_PR) : st.px, py = st._gy !== undefined ? st._gy : st.py; c.fillStyle = '#1b1b2a'; c.shadowColor = '#0006'; c.shadowBlur = 10; c.beginPath(); c.arc(gx, py, AH_PR, 0, TAU); c.fill(); c.shadowBlur = 0; c.strokeStyle = '#ffd84a'; c.lineWidth = 5; c.beginPath(); c.arc(gx, py, AH_PR * 0.6, 0, TAU); c.stroke(); }
   },
 });
 
