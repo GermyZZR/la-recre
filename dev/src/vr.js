@@ -339,7 +339,7 @@ function vrRender(frame, P, rays, t) {
         let M = M4.tr(w3[0], y0, w3[2]); if (q.ry) M = M4.mul(M, M4.ry(q.ry)); if (q.rx) M = M4.mul(M, M4.rx(q.rx));
         if (q.grab !== undefined && VR.rodG && Object.values(VR.rodG).some((g2) => g2.rod === q.grab)) col.splice(0, 3, 1, 0.85, 0.3);
         if (q.t === 'cyl') lit(R.M.cyl, M4.mul(M, M4.sc(r, h, r)), col, q.wd);
-        else if (q.t === 'sph') { const sy = q.sy || 1; lit(R.M.sph, M4.mul(M, M4.mul(M4.tr(0, r * sy, 0), M4.sc(r, r * sy, r))), col); }
+        else if (q.t === 'sph') { const sy = q.sy || 1; lit(R.M.sph, M4.mul(M, M4.mul(M4.tr(0, r * sy, 0), M4.sc(r, r * sy, r))), col, q.cork); }
         else lit(R.M.box, M4.mul(M, M4.mul(M4.tr(0, h / 2, 0), M4.sc(W, h, Dd))), col, q.wd); }
       if (D.wallH && !D.noCabinet) { const wh = D.wallH, gw = (D.goalW || 0) * k, wc = [...vrHex(D.frame || '#5a3a1e'), 1]; /* bords hauts (baby-foot) avec ouverture des buts */
         for (const sz of [-1, 1]) lit(R.M.box, M4.mul(M4.tr(0, top + wh / 2, m.zc + sz * (m.d / 2 + 0.02)), M4.sc(m.w + 0.08, wh, 0.04)), wc);
