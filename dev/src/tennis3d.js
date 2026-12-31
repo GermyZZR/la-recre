@@ -170,14 +170,14 @@ function tnHuman2D(st, G, seat, t, dt) {
   if (!okB || tnSide(V, G, b[2]) !== team || b[1] > G.y0 + 2.7 || dxz > 1.35) return;
   if (sg * (b[2] - P.p[2]) < -0.2 && dxz > 0.5) return; /* on frappe quand la balle arrive au joueur */
   /* le coup se décide à la vitesse voulue (et non à la durée de vol) : plus le geste est vif, plus la balle part vite, même à la volée */
-  const W = tnW(st), high = b[1] > G.y0 + 1.9, volley = V.nb === 0, pw = clamp(fwd / 2600, 0, 1), hw = W / 2;
+  const W = tnW(st), high = b[1] > G.y0 + 1.9, volley = V.nb === 0, pw = clamp((fwd - 150) / 1650, 0, 1), hw = W / 2;
   let vh, w, depth, tx, ef;
   const aim = (k) => clamp(b[0] * 0.1 + side / 300, -hw * k, hw * k);
   if (high && fwd > 1100) { vh = 40; w = [0, 0, 0]; depth = rnd(0.55, 0.9); tx = aim(0.9); ef = 'smash'; }
-  else if (Math.abs(side) > Math.max(500, fwd * 0.9) && fwd < 1700) { /* geste surtout de côté : amorti croisé, court et près de la ligne */
+  else if (Math.abs(side) > 1100 && fwd < 450 && Math.abs(side) > fwd * 2.5) { /* geste surtout de côté : amorti croisé, court et près de la ligne */
     vh = 15 + pw * 8; w = [-sg * (volley ? 40 : 200), -side / 60, 0]; depth = volley ? rnd(0.25, 0.4) : rnd(0.32, 0.48); tx = Math.sign(side) * hw * 0.86; ef = 'side'; }
   else if (fwd < 120) { vh = volley ? 11 : 13; w = [sg * 120, -side / 60, 0]; depth = volley ? 0.4 : 0.6; tx = aim(0.85); ef = 'back'; }
-  else { vh = (volley ? 15 : 16) + pw * (volley ? 22 : 24); w = [-sg * (volley ? 25 : 80 + pw * 180), -side / 60, 0]; depth = volley ? 0.55 + pw * 0.37 : 0.6 + pw * 0.32; tx = aim(0.88); ef = pw > 0.55 && !volley ? 'top' : volley ? '' : 'top'; }
+  else { vh = (volley ? 14 : 15) + pw * (volley ? 24 : 28); w = [-sg * (volley ? 25 : 80 + pw * 180), -side / 60, 0]; depth = volley ? 0.55 + pw * 0.37 : 0.6 + pw * 0.32; tx = aim(0.88); ef = pw > 0.55 && !volley ? 'top' : volley ? '' : 'top'; }
   if (Math.abs(side) > 2400 && ef !== 'side') tx = clamp(tx * 1.25, -hw * 1.05, hw * 1.05); /* viser la ligne : risqué */
   const tz = G.zc - sg * depth * TN.L / 2, T = clamp(Math.hypot(tx - b[0], tz - b[2]) / vh, 0.32, 2);
   if (tnShoot(st, G, seat, tx, tz, T, w)) { V.ef = ef; V.efT = 1.1; V.efAt = b.slice(); }
