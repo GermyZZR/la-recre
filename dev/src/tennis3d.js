@@ -1,0 +1,312 @@
+'use strict';
+/* ===== Tennis sur moteur physique 3D (2D, VR, en ligne) =====
+   Court réel : 23,77 × 8,23 m (10,97 m en double), carrés de service à 6,40 m, filet 0,914 m au centre et 1,07 m aux poteaux.
+   Balle réelle : 6,7 cm, 58 g, freinage de l'air, effet Magnus (lift, slice), rebond sur terre battue avec frottement.
+   VR (un seul humain, en simple ou en double avec un robot partenaire) : raquette dans la main, frappe physique,
+   service lancé de l'autre main, déplacement au stick (vision resserrée pendant la course), placement automatique en option.
+   2D : la même physique ; ton doigt place ton joueur (doigt levé : il court tout seul vers la balle), le geste choisit le coup. */
+const TN = { R: 0.0335, g: 9.81, kd: 0.0201, kM: 0.00037, eG: 0.74, muG: 0.62, eR: 0.42, muR: 0.4, BW: 0.125, BH: 0.158, BL: 0.5, TH: 0.016,
+  L: 23.77, Ws: 8.23, Wd: 10.97, SV: 6.4, NC: 0.914, NP: 1.07 };
+const TN_G2 = { y0: 0, zc: 0 };
+/* 2D : mètres → unités du court dessiné (largeur uniforme, longueur par morceaux pour coller aux lignes de service dessinées) */
+const TN_U = 720 / TN.Wd, TN_H = 60;
+function tnZ2V(z) { const a = Math.abs(z), s = Math.sign(z); const v = a <= TN.SV ? a * (215 / TN.SV) : 215 + (a - TN.SV) * (215 / (TN.L / 2 - TN.SV)); return 500 + s * v; }
+function tnV2Z(v) { const d = v - 500, a = Math.abs(d), s = Math.sign(d); return s * (a <= 215 ? a * (TN.SV / 215) : TN.SV + (a - 215) * ((TN.L / 2 - TN.SV) / 215)); }
+
+function tnVRSim(st) { return !!(E.xr && typeof VR !== 'undefined' && VR.mode === '3d' && E.mode === 'local' && st.players.filter((p) => !p.bot).length === 1); }
+function tnGeoVR() { return { y0: VR.fy, zc: -0.5 - TN.L / 2 }; }
+function tnG(st) { return st.t3 && st.t3.vr ? tnGeoVR() : TN_G2; }
+function tnSgn(V, team) { return team === V.me ? 1 : -1; }
+function tnSide(V, G, z) { return z > G.zc ? V.me : 1 - V.me; }
+function tnW(st) { return st.players.length > 2 ? TN.Wd : TN.Ws; } /* largeur de jeu : double ou simple */
+function tnNetH(x) { return TN.NC + (TN.NP - TN.NC) * Math.min(1, Math.abs(x) / (TN.Wd / 2 + 0.914)); }
+
+function tnInit(st, vr) {
+  const hum = st.players.find((p) => !p.bot), me = vr && hum ? TEAM(hum.seat) : 0, old = st.t3;
+  st.t3 = { vr: !!vr, me, first: old ? old.first : 0, b: { p: [0, 1, 0], v: [0, 0, 0], w: [0, 0, 0] }, state: 'serve', last: -1, nb: 0, sv: false, fault: 0, hist: [], pads: {}, pred: {}, t: 0, hand: DB.ppHand || 'right', rot: 0, mv: [0, 0] };
+  tnServe(st, true);
+}
+function tnPad(V, seat) { if (!V.pads[seat]) V.pads[seat] = { p: null, v: [0, 0, 0], sw: 0, fv: [0, 0] }; return V.pads[seat]; }
+function tnServe(st, place) {
+  const V = st.t3, G = tnG(st), tg = st.games[0] + st.games[1], np = st.pts[0] + st.pts[1];
+  V.server = (V.first + tg) % 2; const ps = st.players.filter((p) => TEAM(p.seat) === V.server); V.serverSeat = ps.length ? ps[Math.floor(tg / 2) % ps.length].seat : 0;
+  V.deuce = np % 2 === 0; V.state = 'serve'; V.last = -1; V.nb = 0; V.sv = false; V.st = 0; V.cd = 0; V.toss = -1; V.grab = 0; V.pred = {}; V.let = false;
+  const sp = st.players[V.serverSeat], mine = V.vr && sp && !sp.bot && !V.auto; V.held = mine;
+  V.b.v = [0, 0, 0]; V.b.w = [0, 0, 0];
+  /* tout le monde se replace : serveur derrière la ligne, du bon côté ; relanceur en diagonale ; partenaires au filet */
+  for (const p of st.players) { const P = tnPad(V, p.seat); P.p = tnSpot(st, G, p.seat); P.v = [0, 0, 0]; }
+  if (V.vr) { const hum = st.players.find((p) => !p.bot); if (hum) { const P = V.pads[hum.seat]; vrSetRig(P.p[0], P.p[2] - (G.zc + TN.L / 2 + 0.5)); } }
+  { const P = V.pads[V.serverSeat]; V.b.p = mine && V.hp ? V.hp.slice() : [P.p[0] + 0.3 * tnSgn(V, V.server), G.y0 + 1.0, P.p[2]]; }
+  st.vmsg = (V.fault ? '2e balle — ' : '') + (sp && !sp.bot ? 'À toi de servir !' : 'Service du robot');
+}
+function tnSpot(st, G, seat) { /* positions de départ de chaque point */
+  const V = st.t3, tm = TEAM(seat), sg = tnSgn(V, tm), dsd = (V.deuce ? 1 : -1) * sg, base = G.zc + sg * (TN.L / 2 + 0.6), mates = st.players.filter((q) => TEAM(q.seat) === tm);
+  if (seat === V.serverSeat) return [dsd * 0.9, G.y0, base];
+  if (tm === V.server) return [-dsd * 2.4, G.y0, G.zc + sg * 2.5]; /* partenaire du serveur au filet */
+  const recv = mates.length > 1 ? mates[(Math.floor((st.games[0] + st.games[1]) / 2) + (V.deuce ? 0 : 1)) % mates.length].seat : seat;
+  if (seat === recv) return [dsd * 2.4, G.y0, base + sg * 0.4]; /* relanceur face au carré visé */
+  return [-dsd * 2.4, G.y0, G.zc + sg * (TN.SV + 0.5)];
+}
+function tnPoint(st, team, why) { const V = st.t3; if (V.state === 'dead') return; V.state = 'dead'; V.dt = 1.6; st.vmsg = ''; V.fault = 0; GMAP.tennis.point(st, team, why); }
+function tnFault(st, why) { const V = st.t3; V.fault++; if (V.fault >= 2) { V.fault = 0; return tnPoint(st, 1 - V.server, 'Double faute'); } V.state = 'dead'; V.dt = 1.1; st.vmsg = why; V.refault = 1; }
+
+/* ---------- physique de la balle ---------- */
+function tnPhys(b, h, G, ev) {
+  const v = b.v, s = v3len(v), w = b.w, mg = v3x(w, v);
+  v[0] += (-TN.kd * s * v[0] + TN.kM * mg[0]) * h; v[1] += (-TN.g - TN.kd * s * v[1] + TN.kM * mg[1]) * h; v[2] += (-TN.kd * s * v[2] + TN.kM * mg[2]) * h;
+  const f = Math.exp(-0.12 * h); w[0] *= f; w[1] *= f; w[2] *= f;
+  const p0 = b.p.slice(); b.p = v3add(b.p, v, h); const p = b.p, R = TN.R;
+  if ((p0[2] - G.zc) * (p[2] - G.zc) <= 0 && Math.abs(p[0]) < TN.Wd / 2 + 0.914) { /* filet (plus bas au centre) */
+    const hn = G.y0 + tnNetH(p[0]);
+    if (p[1] < hn - R * 0.3) { p[2] = G.zc + Math.sign(p0[2] - G.zc || 1) * (R + 0.01); v[2] *= -0.1; v[0] *= 0.4; v[1] *= 0.3; ev && ev('net'); }
+    else if (p[1] < hn + R) { v[2] *= 0.7; v[1] = Math.abs(v[1]) * 0.5 + 0.6; ev && ev('cord'); }
+  }
+  if (p[1] - R < G.y0 && v[1] < 0) { /* rebond sur la terre battue : l'effet mord */
+    p[1] = G.y0 + R; const vn = -v[1]; v[1] = vn * TN.eG; if (v[1] < 0.35) v[1] = 0;
+    const r = [0, -R, 0], uc = v3add([v[0], 0, v[2]], v3x(w, r)), ul = Math.hypot(uc[0], uc[2]);
+    if (ul > 1e-6) { let J = (2 / 7) * ul; J = Math.min(J, TN.muG * (1 + TN.eG) * vn + (v[1] === 0 ? ul * h * 3 : 0)); const jt = [-uc[0] / ul * J, 0, -uc[2] / ul * J]; v[0] += jt[0]; v[2] += jt[2]; b.w = v3add(w, v3k(v3x(r, jt), 5 / (2 * R * R))); }
+    if (vn > 0.5) ev && ev('ground', p[0], p[2]);
+  }
+  if (Math.abs(p[0]) > 25 || Math.abs(p[2] - G.zc) > 32 || (v3len(v) < 0.3 && p[1] < G.y0 + R + 0.01)) ev && ev('far');
+}
+function tnIn(st, V, G, x, z, team) { /* la balle tombe-t-elle dans le court de l'équipe « team » ? */ const W = tnW(st), sg = tnSgn(V, team); return Math.abs(x) <= W / 2 + TN.R && (z - G.zc) * sg >= -TN.R && (z - G.zc) * sg <= TN.L / 2 + TN.R; }
+function tnInBox(st, V, G, x, z) { /* carré de service en diagonale du serveur */
+  const sg = tnSgn(V, V.server), dsd = (V.deuce ? 1 : -1) * sg, rel = (z - G.zc) * -sg; return rel >= -TN.R && rel <= TN.SV + TN.R && x * -dsd >= -TN.R && Math.abs(x) <= TN.Ws / 2 + TN.R; }
+
+/* ---------- règles ---------- */
+function tnEvent(st, G, type, x, z) {
+  const V = st.t3; if (V.state !== 'play') { if (V.state === 'serve' && V.toss >= 0 && type === 'ground') tnServe(st); return; }
+  const H = V.last;
+  if (type === 'net' || type === 'cord') { V.netT = 1; if (type === 'cord' && V.sv) V.let = true; return; }
+  if (type === 'ground') { V.nb++; V.pred = {}; fx('bounce');
+    if (V.sv && V.nb === 1) { if (!tnInBox(st, V, G, x, z)) return tnFault(st, V.netT ? 'Filet !' : 'Faute !'); if (V.let) { V.state = 'dead'; V.dt = 1.1; st.vmsg = 'Let : on rejoue'; V.relet = 1; return; } return; }
+    if (V.nb === 1) { if (!tnIn(st, V, G, x, z, 1 - H)) return tnPoint(st, 1 - H, V.netT && tnSide(V, G, z) === H ? 'Filet !' : 'Dehors !'); return; }
+    return tnPoint(st, H, 'Point !'); }
+  if (type === 'far') { if (V.sv && V.nb === 0) return tnFault(st, 'Faute !'); tnPoint(st, V.nb >= 1 ? H : 1 - H, V.nb >= 1 ? 'Point !' : 'Dehors !'); }
+}
+function tnOnHit(st, G, team, imp) {
+  const V = st.t3;
+  if (V.state === 'serve') { if (team !== V.server || V.held) return false; V.state = 'play'; V.sv = true; V.last = team; V.nb = 0; V.netT = 0; V.let = false; V.cd = 0.3; st.vmsg = ''; fx('hit'); return true; }
+  if (V.state !== 'play') return false;
+  if (team === V.last) return V.cd > 0;
+  if (tnSide(V, G, V.b.p[2]) !== team) return false; /* on ne frappe pas de l'autre côté du filet */
+  if (V.sv && V.nb === 0) { tnPoint(st, 1 - team, 'Retour de volée interdit'); return true; }
+  V.last = team; V.nb = 0; V.sv = false; V.netT = 0; V.cd = 0.3; V.pred = {}; fx(imp > 20 ? 'hit' : 'bounce'); return true;
+}
+
+/* ---------- trajectoires calculées ---------- */
+function tnSolve(G, p, tgt, T, w, sg) {
+  let v = [(tgt[0] - p[0]) / T, (G.y0 + TN.R - p[1]) / T + 0.5 * TN.g * T, (tgt[2] - p[2]) / T];
+  for (let it = 0; it < 16; it++) {
+    const b = { p: p.slice(), v: v.slice(), w: w.slice() }; let land = null, netOk = true, t = 0;
+    for (let i = 0; i < 900; i++) { const h = 1 / 200; t += h; const z0 = b.p[2]; tnPhys(b, h, { y0: -99, zc: 1e9 }, null); if ((z0 - G.zc) * (b.p[2] - G.zc) <= 0 && b.p[1] < G.y0 + tnNetH(b.p[0]) + TN.R + 0.12) netOk = false; if (b.p[1] <= G.y0 + TN.R && b.v[1] < 0) { land = b.p; break; } }
+    if (!land) { v[1] -= 0.5; continue; }
+    const ex = tgt[0] - land[0], ez = tgt[2] - land[2]; v[0] += ex / t * 0.9; v[2] += ez / t * 0.9;
+    if (!netOk) v[1] += 0.35; else if (Math.abs(ez) < 0.05 && Math.abs(ex) < 0.05) break;
+  }
+  return v;
+}
+function tnShoot(st, G, seat, tx, tz, T, w) { const V = st.t3, sg = tnSgn(V, TEAM(seat)); V.b.v = tnSolve(G, V.b.p.slice(), [tx, 0, tz], T, w, sg); V.b.w = w; tnPad(V, seat).sw = 1; return tnOnHit(st, G, TEAM(seat), 25); }
+function tnLv(st, seat) { const P = st.players[seat]; return P && P.bot ? P.bot : 3; }
+function tnServeShot(st, G, seat, aim, speed) { /* service : parmi des trajectoires simulées, celles qui tombent dans le carré */
+  const V = st.t3, sg = tnSgn(V, V.server), p = V.b.p.slice(), cands = [], dsd = (V.deuce ? 1 : -1) * sg;
+  const tx = -dsd * (aim * TN.Ws / 2 * 0.85 + 0.3), tz = G.zc - sg * TN.SV * 0.82;
+  for (let sp = 14; sp <= 46; sp += 2) for (let vy = -7; vy <= 3; vy += 0.5) {
+    const dir = v3sub([tx, 0, tz], p), dl = Math.hypot(dir[0], dir[2]), b = { p: p.slice(), v: [dir[0] / dl * sp, vy, dir[2] / dl * sp], w: [-sg * 60, 0, 0] }; let ok = false, bad = false;
+    for (let i = 0; i < 600 && !ok && !bad; i++) { tnPhys(b, 1 / 200, G, (ty, x, z) => { if (ty === 'net' || ty === 'cord') bad = true; if (ty === 'ground') { if (tnInBox(st, V, G, x, z)) ok = true; else bad = true; } }); }
+    if (ok) cands.push([sp, vy, dir[0] / dl, dir[2] / dl]);
+  }
+  if (!cands.length) { V.b.v = [0, 3, -sg * 12]; }
+  else { cands.sort((a, b) => a[0] - b[0]); const c = cands[clamp(Math.floor(cands.length * speed), 0, cands.length - 1)]; V.b.v = [c[2] * c[0], c[1], c[3] * c[0]]; }
+  V.b.w = [-sg * 60, 0, 0]; tnPad(V, seat).sw = 1; tnOnHit(st, G, V.server, 30);
+}
+function tnPredict(st, G, team) { /* où la balle sera confortable à frapper, après son rebond chez nous */
+  const V = st.t3, b = { p: V.b.p.slice(), v: V.b.v.slice(), w: V.b.w.slice() }; let nb = V.nb, onMine = nb === 1 && tnSide(V, G, b.p[2]) === team, t = 0, prevVy = b.v[1], dead = false;
+  for (let i = 0; i < 700 && !dead; i++) { const h = 1 / 200; t += h;
+    tnPhys(b, h, G, (ty, x, z) => { if (ty === 'ground') { nb++; if (nb === 1 && tnSide(V, G, z) === team && tnIn(st, V, G, x, z, team)) onMine = true; else dead = true; } if (ty === 'far') dead = true; });
+    if (onMine && !dead && ((prevVy > 0 && b.v[1] <= 0) || (b.v[1] < 0 && b.p[1] < G.y0 + 0.9))) return { p: b.p.slice(), t };
+    prevVy = b.v[1]; }
+  return null;
+}
+function tnMine(st, seat, x) { const tm = TEAM(seat), mates = st.players.filter((q) => TEAM(q.seat) === tm); if (mates.length < 2) return true; const left = seat === 0 || seat === 2, me = st.t3.me === tm; return (left === me) ? x <= 0.3 : x >= -0.3; }
+function tnBotFrame(st, G, seat, dt) {
+  const V = st.t3, P = tnPad(V, seat), team = TEAM(seat), L = tnLv(st, seat), sg = tnSgn(V, team); if (!P.p) P.p = tnSpot(st, G, seat); P.sw = Math.max(0, P.sw - dt * 3);
+  let tgt = null;
+  if (V.state === 'serve' && V.serverSeat === seat) { V.st += dt; const up = clamp((V.st - 0.6) / 0.5, 0, 1), dn = clamp((V.st - 1.1) / 0.5, 0, 1);
+    V.b.p = [P.p[0] + 0.2 * sg, G.y0 + 1.0 + up * 1.6 - dn * 0.3, P.p[2] - sg * 0.2]; V.b.v = [0, 0, 0];
+    if (V.st > 1.6) tnServeShot(st, G, seat, rnd(0.15, 0.95), [0, 0.3, 0.55, 0.8][L] * rnd(0.7, 1.15)); }
+  else if (V.state === 'play' && V.last !== team) {
+    let pr = V.pred[seat]; if (!pr || pr.age > 0.15) { const q = tnPredict(st, G, team); pr = V.pred[seat] = { age: 0, p: q ? q.p : null }; } pr.age += dt;
+    if (pr.p && tnMine(st, seat, pr.p[0])) tgt = [pr.p[0] - 0.7 * sg, G.y0, pr.p[2] + sg * 0.25];
+    const okB = V.nb === 1 && !(V.sv && V.nb === 0), bp = V.b.p, hd = Math.hypot(bp[0] - (P.p[0] + 0.7 * sg), bp[2] - P.p[2]);
+    if (okB && hd < 1.25 && bp[1] < G.y0 + 2.6 && (bp[2] - G.zc) * sg > 0) { /* frappe : croisée et profonde, lift selon le niveau */
+      const T = [0, 1.45, 1.2, 0.98][L] * rnd(0.88, 1.12), spin = [0, 60, 140, 220][L] * rnd(0.5, 1.2), W = tnW(st);
+      let tx = rnd(-0.78, 0.78) * W / 2, tz = G.zc - sg * rnd(0.5, 0.94) * TN.L / 2;
+      if (Math.random() < [0, 0.16, 0.09, 0.04][L]) { if (Math.random() < 0.5) tz = G.zc - sg * (TN.L / 2 + rnd(0.2, 1.5)); else tx = Math.sign(tx || 1) * (W / 2 + rnd(0.2, 1.2)); }
+      tnShoot(st, G, seat, tx, tz, T, [-sg * spin, 0, 0]); }
+  }
+  if (!tgt) { const two = st.players.filter((q) => TEAM(q.seat) === team).length > 1; tgt = V.state === 'play' ? [two ? (tnMine(st, seat, -3) ? -2.2 : 2.2) : 0, G.y0, G.zc + sg * (TN.L / 2 + 0.8)] : P.p; }
+  const vmax = [0, 4.8, 6.2, 7.6][L], dx = tgt[0] - P.p[0], dz = tgt[2] - P.p[2], dl = Math.hypot(dx, dz), s2 = Math.min(dl, vmax * dt);
+  P.v = dl > 1e-3 ? [dx / dl * s2 / dt, 0, dz / dl * s2 / dt] : [0, 0, 0]; if (dl > 1e-3) { P.p[0] += dx / dl * s2; P.p[2] += dz / dl * s2; }
+}
+
+/* ---------- joueur au doigt (2D) : le doigt place le joueur ; doigt levé, il court tout seul vers la balle ---------- */
+function tnHuman2D(st, G, seat, t, dt) {
+  const V = st.t3, P = tnPad(V, seat), team = TEAM(seat), sg = tnSgn(V, team), b = V.b.p; if (!P.p) P.p = tnSpot(st, G, seat); P.sw = Math.max(0, P.sw - dt * 3);
+  let tg = null;
+  if (t && t.on) { if (P.lt) { P.fv = [P.fv[0] * 0.5 + (t.x - P.lt[0]) / dt * 0.5, P.fv[1] * 0.5 + (t.y - P.lt[1]) / dt * 0.5]; } P.lt = [t.x, t.y];
+    const ty = t.y + (team === 0 ? -RK_OFF : RK_OFF) * 0.6; tg = [(t.x - 500) / TN_U, 0, tnV2Z(ty) * (V.me === 0 ? 1 : -1)]; }
+  else { P.lt = null; P.fv = [P.fv[0] * 0.8, P.fv[1] * 0.8];
+    if (V.state === 'play' && V.last !== team) { let pr = V.pred[seat]; if (!pr || pr.age > 0.15) { const q = tnPredict(st, G, team); pr = V.pred[seat] = { age: 0, p: q ? q.p : null }; } pr.age += dt; if (pr.p && tnMine(st, seat, pr.p[0])) tg = [pr.p[0] - 0.7 * sg, 0, pr.p[2] + sg * 0.25]; } }
+  const fwd = -(team === 0 ? 1 : -1) * P.fv[1], side = P.fv[0];
+  if (V.state === 'serve' && V.serverSeat === seat) { V.st += dt; const bob = Math.abs(Math.sin(V.st * 2.5)); V.b.p = [P.p[0] + 0.2 * sg, G.y0 + 1.0 + bob * 1.4, P.p[2] - sg * 0.2]; V.b.v = [0, 0, 0];
+    if (fwd > 450 || V.st > 7) tnServeShot(st, G, seat, clamp(0.5 + side / 1500, 0.05, 1), clamp((fwd - 400) / 1400, 0.15, 0.95)); return; }
+  if (tg && V.state !== 'serve') { tg[2] = sg > 0 ? clamp(tg[2] - G.zc, 0.6, TN.L / 2 + 6) + G.zc : -clamp(-(tg[2] - G.zc), 0.6, TN.L / 2 + 6) + G.zc; tg[0] = clamp(tg[0], -TN.Wd / 2 - 3, TN.Wd / 2 + 3);
+    const dx = tg[0] - P.p[0], dz = tg[2] - P.p[2], dl = Math.hypot(dx, dz), mx = 7.2 * dt, k = dl > mx ? mx / dl : 1; P.p[0] += dx * k; P.p[2] += dz * k; P.v = [dx * k / dt, 0, dz * k / dt]; } else P.v = [0, 0, 0];
+  if (V.state !== 'play' || V.last === team) return;
+  const okB = V.nb === 1 || (V.nb === 0 && !V.sv), hx = P.p[0] + 0.7 * sg, dxz = Math.hypot(b[0] - hx, b[2] - P.p[2]);
+  if (!okB || tnSide(V, G, b[2]) !== team || b[1] > G.y0 + 2.7 || dxz > 1.35) return;
+  if (sg * (b[2] - P.p[2]) < -0.2 && dxz > 0.5) return; /* on frappe quand la balle arrive au joueur */
+  const W = tnW(st), high = b[1] > G.y0 + 1.9; let T, w, depth, ef;
+  if (high && fwd > 1100) { T = 0.55; w = [0, 0, 0]; depth = rnd(0.55, 0.9); ef = 'smash'; }
+  else if (fwd > 450) { T = clamp(1.25 - (fwd - 450) / 2500, 0.75, 1.25); const s = clamp(80 + fwd / 9, 80, 260); w = [-sg * s, -side / 40, 0]; depth = clamp(0.55 + fwd / 4000, 0.55, 1.1); ef = 'top'; }
+  else { const back = fwd < 120; T = back ? 1.55 : 1.35; w = [sg * (back ? 120 : 20), -side / 50, 0]; depth = clamp(0.5 + fwd / 1500, 0.45, 0.85); ef = back ? 'back' : ''; }
+  if (Math.abs(side) > 900 && ef !== 'smash') ef = 'side';
+  const tx = clamp(b[0] * 0.2 + side / 160, -W / 2 * 1.2, W / 2 * 1.2), tz = G.zc - sg * depth * TN.L / 2;
+  if (tnShoot(st, G, seat, tx, tz, T, w)) { V.ef = ef; V.efT = 1.1; V.efAt = b.slice(); }
+}
+function tnStep(st, G, dt, touch) {
+  const V = st.t3; V.t += dt; V.cd = Math.max(0, V.cd - dt); V.efT = Math.max(0, (V.efT || 0) - dt);
+  if (st.phase !== 'play') return;
+  if (V.state === 'dead') { V.dt -= dt; if (V.dt <= 0 && !st.over) { const keep = V.fault; tnServe(st); V.fault = keep; if (V.fault) st.vmsg = '2e balle'; V.refault = 0; V.relet = 0; } }
+  for (const p of st.players) { if (p.bot) tnBotFrame(st, G, p.seat, dt); else tnHuman2D(st, G, p.seat, touch && touch[p.seat], dt); }
+  if (V.state !== 'serve' && dt > 0) { const N = 6; for (let i = 0; i < N; i++) tnPhys(V.b, dt / N, G, (ty, x, z) => tnEvent(st, G, ty, x, z)); }
+}
+function tnTo2D(st) { /* projection dans la représentation du tennis 2D (même dessin, même raquettes) */
+  const V = st.t3, fl = V.me === 0 ? 1 : -1, U = (x) => 500 + x * TN_U, Vv = (z) => tnZ2V(z * fl), b = V.b, G = tnG(st), sp = v3len(b.w);
+  V.rot += sp * 0.001;
+  st.ball = Object.assign(st.ball || {}, { x: U(b.p[0]), y: Vv(b.p[2] - G.zc), z: Math.max(0, b.p[1] - G.y0) * TN_H, vx: b.v[0] * TN_U, vy: b.v[2] * fl * 36, vz: b.v[1] * TN_H, s: 0, ef: V.state === 'play' ? V.ef || '' : '', rot: V.rot });
+  for (const p of st.players) { const P = V.pads[p.seat]; if (!P || !P.p) continue; const sg = tnSgn(V, TEAM(p.seat)); p.rx = U(P.p[0] + 0.7 * sg); p.ry = Vv(P.p[2] - G.zc); p.vx = P.v[0] * TN_U; p.vy = P.v[2] * fl * 36; }
+  st.state = V.state === 'serve' ? 'serve' : V.state === 'dead' ? 'dead' : 'play'; st.server = V.serverSeat;
+  st.efx = V.efT > 0 && V.ef ? { ef: V.ef, t: V.efT, x: U(V.efAt[0]), y: Vv(V.efAt[2] - G.zc) } : null;
+}
+
+/* ---------- VR : raquette dans la main, service de l'autre main, stick pour courir, placement auto en option ---------- */
+function tnRacketM(gm, a) { return ppvPadM(gm, a); }
+function tnRacketHit(b, P0, P1, h) { /* comme la palette de ping-pong, avec le tamis d'une raquette de tennis */
+  const R = TN.R, T1 = ppvCol(P1, 3), X1 = ppvCol(P1, 0), Y1 = ppvCol(P1, 1), Z1 = ppvCol(P1, 2), C1 = v3add(T1, Y1, TN.BL);
+  const rel = v3sub(b.p, C1), q1 = v3dot(rel, X1), q2 = v3dot(rel, Y1), dn1 = v3dot(rel, Z1);
+  if ((q1 / (TN.BW + R * 0.5)) ** 2 + (q2 / (TN.BH + R * 0.5)) ** 2 > 1) return 0;
+  const T0 = ppvCol(P0, 3), X0 = ppvCol(P0, 0), Y0 = ppvCol(P0, 1), Z0 = ppvCol(P0, 2), C0 = v3add(T0, Y0, TN.BL), dn0 = v3dot(v3sub(v3sub(b.p, v3k(b.v, h)), C0), Z0);
+  const lim = R + TN.TH / 2; if (!(Math.abs(dn1) < lim || dn0 * dn1 < 0)) return 0;
+  const sd = Math.abs(dn0) > 1e-5 ? Math.sign(dn0) : Math.sign(dn1) || 1, nf = v3k(Z1, sd);
+  const W1 = v3add(v3add(C1, X1, q1), Y1, q2), W0 = v3add(v3add(C0, X0, q1), Y0, q2), vp = v3k(v3sub(W1, W0), 1 / h);
+  const vr = v3sub(b.v, vp), vn = v3dot(vr, nf); if (vn >= 0) return 0;
+  const vrn = v3k(nf, vn), vrt = v3sub(vr, vrn), r = v3k(nf, -R), uc = v3add(vrt, v3x(b.w, r)), ul = v3len(uc); let vt2 = vrt;
+  if (ul > 1e-6) { let J = (2 / 7) * ul; J = Math.min(J, TN.muR * (1 + TN.eR) * -vn); const jt = v3k(uc, -J / ul); vt2 = v3add(vrt, jt); b.w = v3add(b.w, v3k(v3x(r, jt), 5 / (2 * R * R))); }
+  b.v = v3add(v3add(vp, vt2), nf, -TN.eR * vn); b.p = v3add(W1, nf, lim + 0.002); const ws = v3len(b.w); if (ws > 400) b.w = v3k(b.w, 400 / ws);
+  return -vn * (1 + TN.eR);
+}
+function tnFrame(frame, s, t) {
+  const st = E.st; if (!st || !tnVRSim(st)) { if (typeof VR !== 'undefined') { VR.hideRay = null; VR.noDot = 0; VR.vig = 0; } return false; }
+  if (!st.t3 || !st.t3.vr) tnInit(st, true);
+  const V = st.t3, G = tnGeoVR(), dt = clamp((t - (V.lt || t)) / 1000, 0, 0.05); V.lt = t; V.t += dt; V.cd = Math.max(0, V.cd - dt); V.efT = Math.max(0, (V.efT || 0) - dt);
+  const me = st.players.find((p) => !p.bot), meSeat = me.seat, P = tnPad(V, meSeat), sgm = tnSgn(V, V.me);
+  let pad = null, off = null, head = null; { const vp = frame.getViewerPose(VR.ref); if (vp) head = vp.transform ? vp.transform.matrix : vp.views && vp.views[0] && vp.views[0].transform.matrix; }
+  for (const src of s.inputSources) { if (!src.gamepad || !(src.gripSpace || src.targetRaySpace)) continue; const pose = frame.getPose(src.gripSpace || src.targetRaySpace, VR.ref); if (!pose) continue;
+    const gp = src.gamepad, bt = (i) => !!(gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > 0.5)), hand = src.handedness || 'right';
+    if (bt(3) && !V['st' + hand]) { V.hand = hand; DB.ppHand = hand; saveDB(); } V['st' + hand] = bt(3);
+    const o = { src, m: pose.transform.matrix, trig: bt(0), ax: gp.axes.length > 3 ? gp.axes[2] : gp.axes[0] || 0, ay: gp.axes.length > 3 ? gp.axes[3] : gp.axes[1] || 0, X: bt(4) };
+    if (hand === V.hand) pad = o; else off = o; }
+  VR.hideRay = V.hand; VR.noDot = 1;
+  /* X : placement automatique oui / non */
+  if (off && off.X && !V.btX) { DB.tnAuto = DB.tnAuto ? 0 : 1; saveDB(); V.autoMsg = 1.6; } V.btX = off && off.X; V.autoMsg = Math.max(0, (V.autoMsg || 0) - dt);
+  /* stick de la main libre : courir, dans la direction du regard */
+  let mvx = 0, mvz = 0; const stick = off ? [off.ax, off.ay] : [0, 0];
+  if (Math.hypot(stick[0], stick[1]) > 0.18 && head) { const fx2 = -head[8], fz2 = -head[10], fl = Math.hypot(fx2, fz2) || 1, fxn = fx2 / fl, fzn = fz2 / fl; mvx = (fxn * -stick[1] - fzn * stick[0]) * 5.2; mvz = (fzn * -stick[1] + fxn * stick[0]) * 5.2; }
+  else if (DB.tnAuto && V.state === 'play' && V.last !== V.me) { let pr = V.pred.me; if (!pr || pr.age > 0.15) { const q = tnPredict(st, G, V.me); pr = V.pred.me = { age: 0, p: q ? q.p : null }; } pr.age += dt;
+    if (pr.p && head) { const side = V.hand === 'left' ? -1 : 1, tx = pr.p[0] - side * 0.65 * sgm, tz = pr.p[2] + 0.35 * sgm, hx = head[12], hz = head[14], dx = tx - hx, dz = tz - hz, dl = Math.hypot(dx, dz); if (dl > 0.15) { const sp = Math.min(6, dl * 4); mvx = dx / dl * sp; mvz = dz / dl * sp; } } }
+  V.mv = [V.mv[0] + (mvx - V.mv[0]) * Math.min(1, dt * 8), V.mv[1] + (mvz - V.mv[1]) * Math.min(1, dt * 8)];
+  const spd = Math.hypot(V.mv[0], V.mv[1]); if (spd > 0.05) { const r = VR.rig || [0, 0]; vrSetRig(r[0] + V.mv[0] * dt, r[1] + V.mv[1] * dt); }
+  VR.vig = clamp(spd / 4, 0, 0.85) * (DB.tnVig === 0 ? 0 : 1);
+  if (head) { P.p = [head[12], G.y0, head[14]]; }
+  if (pad && Math.abs(pad.ay) > 0.6) { DB.tnA = clamp((DB.tnA ?? 0.1) - pad.ay * dt * 0.9, -0.8, 1.2); V.saveA = 1; } else if (V.saveA) { V.saveA = 0; saveDB(); }
+  const Pn = pad ? tnRacketM(pad.m, DB.tnA ?? 0.1) : V.P || null, Pp = V.P || Pn; V.P = Pn;
+  if (off) { const hp = v3add([off.m[12], off.m[13], off.m[14]], [off.m[4], off.m[5], off.m[6]], 0.05); V.hist.push([t, hp]); while (V.hist.length > 2 && t - V.hist[0][0] > 90) V.hist.shift(); V.hp = hp; V.trig = off.trig; }
+  st.vmsg = V.autoMsg > 0 ? (DB.tnAuto ? 'Placement automatique : oui' : 'Placement automatique : non') : st.vmsg && st.vmsg.startsWith('Placement') ? '' : st.vmsg;
+  if (st.phase !== 'play') return true;
+  if (V.state === 'dead') { V.dt -= dt; if (V.dt <= 0 && !st.over) { const keep = V.fault; tnServe(st); V.fault = keep; if (keep) st.vmsg = '2e balle'; } }
+  if (V.state === 'serve' && V.serverSeat === meSeat) {
+    if (V.held) { if (V.hp) V.b.p = V.hp.slice(); V.b.v = [0, 0, 0]; if (V.trig) V.grab = 1;
+      if (V.grab && !V.trig && V.hist.length > 1) { const [t0, p0] = V.hist[0], [t1, p1] = V.hist[V.hist.length - 1], k = 1000 / Math.max(1, t1 - t0); let hv = v3k(v3sub(p1, p0), k); const sp = v3len(hv); if (sp > 8) hv = v3k(hv, 8 / sp); V.b.v = hv; V.b.w = [0, 0, 0]; V.held = false; V.toss = 0; st.vmsg = ''; } }
+    else { V.toss += dt; if (V.toss > 4) tnServe(st); }
+  }
+  for (const p of st.players) if (p.bot) tnBotFrame(st, G, p.seat, dt);
+  const free = !(V.state === 'serve' && (V.held || V.serverSeat !== meSeat));
+  const N = 12, h = dt / N; let imp = 0;
+  if (free && dt > 0) for (let i = 1; i <= N; i++) {
+    tnPhys(V.b, h, G, (ty, x, z) => tnEvent(st, G, ty, x, z));
+    if (Pn && V.state !== 'dead') { const P0 = ppvLerpM(Pp, Pn, (i - 1) / N), P1 = ppvLerpM(Pp, Pn, i / N), j = tnRacketHit(V.b, P0, P1, h); if (j > 0) { if (tnOnHit(st, G, V.me, j)) imp = Math.max(imp, j); } }
+  }
+  if (imp && pad) { try { pad.src.gamepad.hapticActuators[0].pulse(clamp(0.3 + imp / 40, 0.3, 1), 35); } catch (e) {} }
+  return true;
+}
+
+/* ---------- dessin 3D : court, filet, joueurs, raquettes, balle ---------- */
+function tnDrawRacket(X, M, col) {
+  const { lit, mesh } = X, n = 28, a0 = TN.BW, b0 = TN.BH, cy = TN.BL;
+  for (let i = 0; i < n; i++) { const t0 = (i / n) * TAU, t1 = ((i + 1) / n) * TAU, x0 = Math.cos(t0) * a0, y0 = Math.sin(t0) * b0 + cy, x1 = Math.cos(t1) * a0, y1 = Math.sin(t1) * b0 + cy, mx = (x0 + x1) / 2, my = (y0 + y1) / 2, L = Math.hypot(x1 - x0, y1 - y0), ang = Math.atan2(y1 - y0, x1 - x0);
+    lit(X.M.box, M4.mul(M, M4.mul(M4.tr(mx, my, 0), M4.mul(M4.rz(ang), M4.sc(L * 1.08, 0.014, 0.022)))), col); }
+  for (let k = -5; k <= 5; k++) { const x = k * a0 / 6.2, hh = b0 * Math.sqrt(Math.max(0, 1 - (x / a0) ** 2)); lit(X.M.box, M4.mul(M, M4.mul(M4.tr(x, cy, 0), M4.sc(0.0018, hh * 2, 0.0018))), [0.95, 0.95, 0.9, 1]); }
+  for (let k = -6; k <= 6; k++) { const y = k * b0 / 7.2, ww = a0 * Math.sqrt(Math.max(0, 1 - (y / b0) ** 2)); lit(X.M.box, M4.mul(M, M4.mul(M4.tr(0, cy + y, 0), M4.sc(ww * 2, 0.0018, 0.0018))), [0.95, 0.95, 0.9, 1]); }
+  for (const sx of [-1, 1]) { const xa = sx * 0.012, ya = 0.2, xb = sx * a0 * 0.62, yb = cy - b0 * 0.8, L = Math.hypot(xb - xa, yb - ya); lit(X.M.box, M4.mul(M, M4.mul(M4.tr((xa + xb) / 2, (ya + yb) / 2, 0), M4.mul(M4.rz(Math.atan2(yb - ya, xb - xa)), M4.sc(L, 0.016, 0.02)))), col); } /* gorge en V */
+  const ov = (w, t) => Array.from({ length: 8 }, (_, i) => { const a = (i / 8) * TAU + Math.PI / 8; return [Math.cos(a) * w / 2, Math.sin(a) * t / 2]; });
+  lit(mesh('tnGrip', ov(0.032, 0.028), 1), M4.mul(M, M4.mul(M4.tr(0, 0.04, 0), M4.mul(M4.rx(-Math.PI / 2), M4.sc(1, 1, 0.24)))), [0.12, 0.12, 0.14, 1]); /* grip */
+  lit(mesh('tnShaft', ov(0.026, 0.022), 1), M4.mul(M, M4.mul(M4.tr(0, 0.19, 0), M4.mul(M4.rx(-Math.PI / 2), M4.sc(1, 1, 0.06)))), col);
+  lit(mesh('tnButt', ov(0.036, 0.031), 1), M4.mul(M, M4.mul(M4.tr(0, -0.085, 0), M4.mul(M4.rx(-Math.PI / 2), M4.sc(1, 1, 0.012)))), [0.85, 0.85, 0.88, 1]);
+}
+function tnBotRacketM(V, G, seat) { const P = V.pads[seat], sg = tnSgn(V, TEAM(seat)), sw = P.sw; return M4.mul(M4.mul(M4.tr(P.p[0] + 0.45 * sg, P.p[1] + 1.0, P.p[2]), M4.ry(sg > 0 ? Math.PI : 0)), M4.mul(M4.ry(-0.4 + sw * 1.6), M4.mul(M4.rz(-1.2), M4.tr(0, -0.1, 0)))); }
+function tnWorld(X) {
+  const st = E.st, V = st && st.t3; if (!V) return; const { lit, shadow } = X, Gv = tnGeoVR(), G = tnG(st), dz = V.vr ? 0 : Gv.zc - G.zc, dy = V.vr ? 0 : Gv.y0 - G.y0, y0 = Gv.y0, zc = Gv.zc, W = tnW(st);
+  const clay = [0.78, 0.42, 0.24, 1], clayD = [0.66, 0.34, 0.19, 1], line = [0.97, 0.96, 0.92, 1];
+  lit(X.M.box, M4.mul(M4.tr(0, y0 - 0.02, zc), M4.sc(TN.Wd + 7.3, 0.04, TN.L + 12.8)), clayD); /* zone de jeu */
+  lit(X.M.box, M4.mul(M4.tr(0, y0 - 0.015, zc), M4.sc(TN.Wd + 2, 0.04, TN.L + 2)), clay);
+  const ln = (x, z, w, d) => lit(X.M.box, M4.mul(M4.tr(x, y0 + 0.003, z), M4.sc(w, 0.006, d)), line);
+  for (const sx of [-1, 1]) { ln(sx * TN.Wd / 2, zc, 0.05, TN.L); ln(sx * TN.Ws / 2, zc, 0.05, TN.L); }
+  for (const sz of [-1, 1]) { ln(0, zc + sz * (TN.L / 2 - 0.05), TN.Wd, 0.1); ln(0, zc + sz * TN.SV, TN.Ws, 0.05); ln(0, zc + sz * (TN.L / 2 - 0.15), 0.05, 0.1); }
+  ln(0, zc, 0.05, TN.SV * 2);
+  /* filet : poteaux, câble, bande blanche, maille */
+  const nw = TN.Wd + 1.828; for (const sx of [-1, 1]) lit(X.M.cyl, M4.mul(M4.tr(sx * nw / 2, y0, zc), M4.sc(0.04, TN.NP + 0.03, 0.04)), [0.15, 0.3, 0.2, 1]);
+  for (const sx of [-1, 1]) { const x0 = sx * nw / 2, x1 = 0, y_0 = TN.NP, y_1 = TN.NC, L = Math.hypot(x1 - x0, y_1 - y_0); lit(X.M.box, M4.mul(M4.tr((x0 + x1) / 2, y0 + (y_0 + y_1) / 2 - 0.03, zc), M4.mul(M4.rz(Math.atan2(y_1 - y_0, x1 - x0)), M4.sc(L, 0.06, 0.012))), line); }
+  lit(X.M.box, M4.mul(M4.tr(0, y0 + TN.NC / 2, zc), M4.sc(0.05, TN.NC, 0.014)), line); /* sangle centrale */
+  if (VR.R && VR.R.netT) { const R = VR.R; for (const sx of [-1, 1]) { X.quad(R.netT, M4.mul(M4.tr(sx * nw / 4, y0 + (TN.NC + TN.NP) / 4 - 0.02, zc), M4.sc(nw / 2, (TN.NC + TN.NP) / 2 - 0.04, 1)), 1); } }
+  /* clôture verte et gradins discrets */
+  const fz = TN.L / 2 + 6.4, fx3 = TN.Wd / 2 + 3.66; for (const [x, z, w, d] of [[0, zc - fz, fx3 * 2, 0.06], [0, zc + fz, fx3 * 2, 0.06], [-fx3, zc, 0.06, fz * 2], [fx3, zc, 0.06, fz * 2]]) lit(X.M.box, M4.mul(M4.tr(x, y0 + 1.5, z), M4.sc(w, 3, d)), [0.1, 0.32, 0.2, 1]);
+  /* joueurs : silhouettes + raquettes */
+  for (const p of st.players) { const P = V.pads[p.seat]; if (!P || !P.p) continue; if (V.vr && !p.bot) continue; const c = vrHex(SEATS[p.seat].c), x = P.p[0], z = P.p[2] + dz, yb = P.p[1] + dy;
+    shadow(x, y0 + 0.004, z, 0.35, 0.35, 0.3);
+    for (const lx of [-0.1, 0.1]) lit(X.M.cyl, M4.mul(M4.tr(x + lx, yb, z), M4.sc(0.065, 0.85, 0.065)), [0.95, 0.95, 0.95, 1]);
+    lit(X.M.cyl, M4.mul(M4.tr(x, yb + 0.85, z), M4.sc(0.2, 0.6, 0.14)), [...c, 1]); lit(X.M.sph, M4.mul(M4.tr(x, yb + 1.62, z), M4.sc(0.12, 0.13, 0.12)), [0.92, 0.75, 0.6, 1]);
+    const Pd = { p: [x, yb, z], sw: P.sw }; const tmp = V.pads[p.seat]; V.pads[p.seat] = Pd; tnDrawRacket(X, tnBotRacketM(V, G, p.seat), [...c, 1]); V.pads[p.seat] = tmp; }
+  if (V.vr && V.P) tnDrawRacket(X, V.P, [0.85, 0.15, 0.2, 1]);
+  const b = V.b.p, show = !(V.state === 'serve' && V.held && !V.hp);
+  if (show) { const bx = b[0], by = b[1] + dy, bz = b[2] + dz; lit(X.M.sph, M4.mul(M4.tr(bx, by, bz), M4.sc(TN.R, TN.R, TN.R)), [0.85, 0.95, 0.2, 1]); const hh = by - y0; if (hh < 6) shadow(bx, y0 + 0.004, bz, TN.R * 1.3, TN.R * 1.3, 0.45 * Math.max(0.15, 1 - hh * 0.4)); }
+}
+
+/* ---------- branchement sur le tennis ---------- */
+(function () {
+  const TG = GMAP.tennis; if (!TG) return; const C = RK.tennis; C.court = [500 - TN.Ws / 2 * TN_U, 70, 500 + TN.Ws / 2 * TN_U, 930]; /* lignes de simple à la bonne largeur */
+  const br = TG.round;
+  TG.update = function (st, dt, pr, held, taps, sticks, flicks, touch) {
+    const want = tnVRSim(st); if (!st.t3 || st.t3.vr !== want) tnInit(st, want);
+    if (want) return;
+    tnStep(st, TN_G2, dt, touch); tnTo2D(st);
+  };
+  TG.round = function (st) { br.call(this, st); if (st.t3) { tnInit(st, st.t3.vr); if (!st.t3.vr) tnTo2D(st); } };
+  TG.vr3d = { outdoor: true, noSurface: true, noCabinet: true, width: 1.2, top: 0, onFrame: tnFrame, world: tnWorld,
+    pieces: () => [], area: (st) => [0, 0, 1000, (st.H || 1000)],
+    scoreM: () => { return M4.mul(M4.tr(0, VR.fy + 4.2, -0.5 - TN.L - 6.2), M4.sc(8, 2, 1)); },
+    help: (st) => (st && st.t3 && st.t3.vr ? ['🎾 Ta raquette est dans ta main', '🏃 Stick de la main libre : courir · X : placement automatique ' + (DB.tnAuto ? '(oui)' : '(non)'), '🎯 Service : gâchette de la main libre pour tenir la balle, relâche en levant la main pour la lancer, puis frappe', '🕹️ Joystick ↕ (raquette) : incliner le tamis · clic : changer de main'] : ['👆 Ton doigt place ton joueur ; doigt levé, il court tout seul vers la balle', '🎾 Glisse vers le filet pour frapper : vite = lift, très vite sur balle haute = smash, en reculant = slice']) };
+  TG.vrScore = (st) => [0, 1].map((t) => { const ms = st.players.filter((p) => TEAM(p.seat) === t); return { col: SEATS[ms.length ? ms[0].seat : t].c, emo: ms.map((p) => (p.bot ? '🤖' : p.emo)).join(''), score: st.games[t] + ' · ' + (TG.scoreText ? TG.scoreText(st, ms[0] || st.players[0]).split('(')[1]?.replace(')', '') || st.pts[t] : st.pts[t]), name: ms.map((p) => (p.bot ? 'Robot' : p.name)).join(' & ') }; });
+  TG.how = 'Ton doigt place ton joueur sur le court ; lève-le et ton joueur court tout seul vers la balle. La balle obéit à une vraie physique : air, lift, slice, rebond sur la terre battue. Glisse vers le filet quand la balle arrive : vite = lift, très vite sur une balle haute = SMASH, en reculant = slice. Glisse de côté pour viser. Service dans le carré en diagonale, deux balles. Volée autorisée (sauf au retour de service). Jeux en 15-30-40, le premier à 3 jeux gagne.';
+})();
