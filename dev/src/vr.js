@@ -162,9 +162,9 @@ async function vrStart() {
   if (VR.s || !navigator.xr) return;
   let s; try { s = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor'] }); } catch (e) { return; }
   VR.s = s;
-  const cv = document.createElement('canvas'), gl = cv.getContext('webgl', { xrCompatible: true, antialias: true, alpha: false }); VR.gl = gl;
+  const cv = document.createElement('canvas'), gl = cv.getContext('webgl', { xrCompatible: true, antialias: true, alpha: false, stencil: true }); VR.gl = gl;
   try { if (gl.makeXRCompatible) await gl.makeXRCompatible(); } catch (e) {}
-  s.updateRenderState({ baseLayer: new XRWebGLLayer(s, gl) });
+  s.updateRenderState({ baseLayer: new XRWebGLLayer(s, gl, { stencil: true }) });
   try { VR.ref = await s.requestReferenceSpace('local-floor'); VR.fy = 0; } catch (e) { VR.ref = await s.requestReferenceSpace('local'); VR.fy = -1.5; }
   vrInitGL(gl);
   const land = E.g && E.g.orient === 'landscape';
@@ -281,7 +281,7 @@ function XLc() { return E.xl || vrLayers(); }
 function vrRender(frame, P, rays, t) {
   if (!VR.t0) VR.t0 = t;
   const gl = VR.gl, R = VR.R, s = VR.s, layer = s.renderState.baseLayer, pose = frame.getViewerPose(VR.ref); if (!pose) return;
-  gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer); gl.clearColor(0.04, 0.05, 0.12, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer); gl.clearColor(0.04, 0.05, 0.12, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
   const X = XLc(); VR.fr = (VR.fr || 0) + 1; try { gl.bindTexture(gl.TEXTURE_2D, R.t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, X.mc); gl.bindTexture(gl.TEXTURE_2D, R.tf); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, E.cv); if (VR.fr % 3 === 1) { gl.bindTexture(gl.TEXTURE_2D, R.tb); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, X.bc); } } catch (e) {}
   const night = E.st && E.st.theme === 'nuit';
   for (const view of pose.views) {
@@ -328,24 +328,34 @@ function vrRender(frame, P, rays, t) {
       gl.bindTexture(gl.TEXTURE_2D, R.tb); draw(R.tex, { b: R.surf, n: 30 }, M4.id(), 5, (pr) => { gl.uniform1i(pr.u.uS, 0); gl.uniform1f(pr.u.uA, 1); });
       gl.bindTexture(gl.TEXTURE_2D, R.t); gl.depthMask(false); draw(R.tex, { b: R.surf, n: 30 }, M4.tr(0, 0.0015, 0), 5, (pr) => { gl.uniform1i(pr.u.uS, 0); gl.uniform1f(pr.u.uA, 1); }); gl.depthMask(true);
       /* pièces en volume, avec leur ombre */
-      for (const q of D.pieces(E.st) || []) { const [px, py] = vrB2S(q.u, q.v), w3 = vrS2W(m, px, py), r = q.mt ? q.r : q.r * k, h = q.hb ? q.hb * k : q.h || r * 2, y0 = top + (q.z || 0) * (q.zm ? k : 1), col = [...vrHex(q.c || '#000000'), q.a || 1];
+      const PCS = D.pieces(E.st) || [], casters = []; VR.cast = casters;
+      for (const q of PCS) { const [px, py] = vrB2S(q.u, q.v), w3 = vrS2W(m, px, py), r = q.mt ? q.r : q.r * k, h = q.hb ? q.hb * k : q.h || r * 2, y0 = top + (q.z || 0) * (q.zm ? k : 1), col = [...vrHex(q.c || '#000000'), q.a || 1];
         const W = q.w ? (q.mt ? q.w : q.w * k) : r * 2, Dd = q.d ? (q.mt ? q.d : q.d * k) : r * 2;
         if (q.sh !== false && y0 - top < 0.6) shadow(w3[0], top + 0.003, w3[2], W * 0.6, Dd * 0.6, 0.35 * Math.max(0.2, 1 - (y0 - top) * 2));
         if (q.t === 'shadow') continue;
         if (q.t === 'prism' && q.py === undefined) { const key = q.key; R.cache = R.cache || {}; if (!R.cache[key]) R.cache[key] = vrPrism(gl, q.pts, q.th); lit(R.cache[key], M4.tr(w3[0], top + (q.z || 0), w3[2]), col, q.wd); continue; }
         if (q.py !== undefined) { /* pièce qui pivote autour d'un axe (joueurs de baby-foot autour de leur barre) */
           const M = M4.mul(M4.mul(M4.tr(w3[0], top + q.py, w3[2]), M4.rz(q.rz || 0)), M4.tr(q.ox || 0, q.oy || 0, 0));
-          if (q.t === 'prism') { R.cache = R.cache || {}; if (!R.cache[q.key]) R.cache[q.key] = vrPrism(gl, q.pts, q.th); lit(R.cache[q.key], M, col, q.wd); continue; }
-          if (q.t === 'sph') { const sy = q.sy || 1; lit(R.M.sph, M4.mul(M, M4.sc(r * (q.sx || 1), r * sy, r * (q.sz || 1))), col); } else if (q.t === 'cyl') lit(R.M.cyl, M4.mul(M, q.vert ? M4.sc(r, q.h, r) : M4.mul(M4.rx(Math.PI / 2), M4.sc(r, q.h, r))), col, q.wd); else lit(R.M.box, M4.mul(M, M4.sc(W, q.h, Dd)), col, q.wd); continue; }
+          if (q.t === 'prism') { R.cache = R.cache || {}; if (!R.cache[q.key]) R.cache[q.key] = vrPrism(gl, q.pts, q.th); lit(R.cache[q.key], M, col, q.wd); if (q.cast !== false) casters.push([R.cache[q.key], M]); continue; }
+          if (q.t === 'sph') { const sy = q.sy || 1, MM = M4.mul(M, M4.sc(r * (q.sx || 1), r * sy, r * (q.sz || 1))); lit(R.M.sph, MM, col); casters.push([R.M.sph, MM]); continue; } else if (q.t === 'cyl') { const MM = M4.mul(M, q.vert ? M4.sc(r, q.h, r) : M4.mul(M4.rx(Math.PI / 2), M4.sc(r, q.h, r))); lit(R.M.cyl, MM, col, q.wd); casters.push([R.M.cyl, MM]); } else { const MM = M4.mul(M, M4.sc(W, q.h, Dd)); lit(R.M.box, MM, col, q.wd); casters.push([R.M.box, MM]); } continue; }
         let M = M4.tr(w3[0], y0, w3[2]); if (q.ry) M = M4.mul(M, M4.ry(q.ry)); if (q.rx) M = M4.mul(M, M4.rx(q.rx));
         if (q.grab !== undefined && VR.rodG && Object.values(VR.rodG).some((g2) => g2.rod === q.grab)) col.splice(0, 3, 1, 0.85, 0.3);
-        if (q.t === 'cyl') lit(R.M.cyl, M4.mul(M, M4.sc(r, h, r)), col, q.wd);
-        else if (q.t === 'sph') { const sy = q.sy || 1; lit(R.M.sph, M4.mul(M, M4.mul(M4.tr(0, r * sy, 0), M4.sc(r, r * sy, r))), col, q.cork); }
+        if (q.t === 'cyl') { const MM = M4.mul(M, M4.sc(r, h, r)); lit(R.M.cyl, MM, col, q.wd); if (q.cast) casters.push([R.M.cyl, MM]); }
+        else if (q.t === 'sph') { const sy = q.sy || 1, MM = M4.mul(M, M4.mul(M4.tr(0, r * sy, 0), M4.sc(r, r * sy, r))); lit(R.M.sph, MM, col, q.cork); if (q.cast) casters.push([R.M.sph, MM]); }
         else lit(R.M.box, M4.mul(M, M4.mul(M4.tr(0, h / 2, 0), M4.sc(W, h, Dd))), col, q.wd); }
       if (D.wallH && !D.noCabinet) { const wh = D.wallH, gw = (D.goalW || 0) * k, wc = [...vrHex(D.frame || '#5a3a1e'), 1]; /* bords hauts (baby-foot) avec ouverture des buts */
         for (const sz of [-1, 1]) lit(R.M.box, M4.mul(M4.tr(0, top + wh / 2, m.zc + sz * (m.d / 2 + 0.02)), M4.sc(m.w + 0.08, wh, 0.04)), wc);
         for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const len = (m.d - gw * 2) / 2; lit(R.M.box, M4.mul(M4.tr(sx * (m.w / 2 + 0.02), top + wh / 2, m.zc + sz * (gw + len / 2)), M4.sc(0.04, wh, len)), wc); }
         for (const sx of [-1, 1]) lit(R.M.box, M4.mul(M4.tr(sx * (m.w / 2 + 0.06), top + 0.05, m.zc), M4.sc(0.08, 0.1, gw * 2)), [0.05, 0.05, 0.06, 1]); }
+      if (D.castShadows && casters.length) { /* ombres portées : silhouettes projetées depuis la suspension sur le tapis, sans double assombrissement, bords adoucis */
+        const pr = R.col; gl.useProgram(pr.p); gl.enable(gl.STENCIL_TEST); gl.depthMask(false); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2);
+        const Lc = D.light || [0, top + 1.0, m.zc], hP = top + 0.0012;
+        for (const [jx, jz, al] of [[0, 0, 0.2], [0.07, 0.05, 0.1], [-0.07, -0.05, 0.1]]) {
+          const L = [Lc[0] + jx, Lc[1], Lc[2] + jz], SM = M4.id(); const dl = L[1] - hP; /* projection sur le plan y = hP depuis la lampe */
+          SM[0] = dl; SM[4] = -L[0]; SM[8] = 0; SM[12] = L[0] * hP; SM[1] = 0; SM[5] = -hP; SM[9] = 0; SM[13] = hP * L[1]; SM[2] = 0; SM[6] = -L[2]; SM[10] = dl; SM[14] = L[2] * hP; SM[3] = 0; SM[7] = -1; SM[11] = 0; SM[15] = L[1];
+          gl.clear(gl.STENCIL_BUFFER_BIT); gl.stencilFunc(gl.EQUAL, 0, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR); gl.uniform4fv(pr.u.uC, [0.02, 0.05, 0.04, al]);
+          for (const [mesh, MM] of casters) { gl.uniformMatrix4fv(pr.u.uM, false, M4.mul(VPm, M4.mul(SM, MM))); gl.bindBuffer(gl.ARRAY_BUFFER, mesh.b); gl.enableVertexAttribArray(pr.pos); gl.vertexAttribPointer(pr.pos, 3, gl.FLOAT, false, 24, 0); gl.drawArrays(gl.TRIANGLES, 0, mesh.n / 6); } }
+        gl.disable(gl.STENCIL_TEST); gl.disable(gl.POLYGON_OFFSET_FILL); gl.depthMask(true); }
       /* vraies raquettes : tenues par la manette (orientation complète), sinon tournées vers le filet */
       if (D.rackets) for (const q of D.rackets(E.st)) { const [px, py] = vrB2S(q.u, q.v), w3 = vrS2W(m, px, py), G = Object.values(VR.grab || {}).find((x) => x.seat === q.seat && x.mm);
         let Rm, y = top + 0.14;

@@ -38,7 +38,7 @@ defGame({
   tag: 'Le vrai baby-foot, à 1, 2 ou 4 (et en VR !)',
   how: 'Glisse le doigt vers le haut ou le bas pour faire coulisser tes barres, tape pour frapper (un glissé rapide vers le but adverse = tir puissant). À 2 dans une équipe : l’un tient la défense, l’autre l’attaque (moitié haute ou basse de ton côté). Appui long : ton joueur bascule en arrière et coince la balle sous son talon (la « pince »), relâche pour tirer. Manette : stick pour glisser, A pour frapper, B maintenu pour bloquer la balle (relâche = tir). En VR : serre le bouton latéral près d’une poignée pour attraper la barre, bouge le bras pour la faire coulisser et tourne le poignet pour frapper ; incline le joueur en arrière pour bloquer la balle sous le talon (pince) ou en avant pour la bloquer sous la pointe (marteau). Seul : chaque victoire débloque un adversaire plus fort.',
   vr3d: {
-    width: 1.2, top: 0.86, rails: false, noCabinet: true, /* meuble « bistrot » en hêtre massif, fourni par bfPieces */
+    width: 1.2, top: 0.86, rails: false, noCabinet: true, castShadows: true, /* meuble « bistrot » en hêtre massif, fourni par bfPieces */
     area() { return [BF.X0, BF.Y0, BF.X1, BF.Y1]; },
     pieces(st) { return bfPieces(st); },
     handles(st, seat) { const C = bfCtl(st)[seat] || []; return C.map((r) => ({ rod: r, u: BF_RX[r], v: bfTeam(seat) === 0 ? BF.Y1 + 95 : BF.Y0 - 95, off: st.rods[r].off, a: st.rods[r].a })); },
@@ -113,13 +113,13 @@ defGame({
       const a0 = rod.a; rod.cd = Math.max(0, rod.cd - dt);
       if (rod.vr > 0) { rod.vr -= dt; const d = bfNorm(rod.ta - rod.a); rod.a += clamp(d, -45 * dt, 45 * dt); } /* VR : le poignet tourne la barre */
       else if (rod.kick > 0) { rod.kick -= dt; rod.a += dir * (14 + 9 * (rod.pw || 1)) * dt; }
-      else { const tgt = rod.raise ? -1.45 * dir : rod.hold ? ((rod.hd || -1) < 0 ? -1.22 : 1.15) * dir : 0; /* pince : le joueur bascule en arrière, la balle sous le talon */ rod.a += (bfNorm(tgt - rod.a)) * Math.min(1, dt * 14); }
+      else { const tgt = rod.raise ? -1.45 * dir : rod.hold ? ((rod.hd || -1) < 0 ? -1.08 : 1.0) * dir : 0; /* pince : le joueur bascule en arrière, la balle sous le talon */ rod.a += (bfNorm(tgt - rod.a)) * Math.min(1, dt * 14); }
       rod.a = bfNorm(rod.a); rod.av = bfNorm(rod.a - a0) / dt; });
     if (st.wait > 0) { st.wait -= dt; if (st.wait > 0.4) return; }
     /* balle */
     const b = st.b, R = BF.BR, N = 3, h = dt / N;
     for (let it = 0; it < N; it++) {
-      if (st.pin) { const P = st.pin, rod = st.rods[P.r], an = bfNorm(rod.a), sg = Math.sign(an) || 1, tx = BF_RX[P.r] + sg * (sg === (BF_RODS[P.r][0] === 0 ? 1 : -1) ? 66 : 71), ty = bfMenY(P.r, P.k) + rod.off; /* la balle est coincée SOUS la chaussure (talon en pince, pointe en marteau) */
+      if (st.pin) { const P = st.pin, rod = st.rods[P.r], an = bfNorm(rod.a), sg = Math.sign(an) || 1, tx = BF_RX[P.r] + sg * (sg === (BF_RODS[P.r][0] === 0 ? 1 : -1) ? 62 : 67), ty = bfMenY(P.r, P.k) + rod.off; /* la balle est coincée SOUS la chaussure (talon en pince, pointe en marteau) */
         if (Math.abs(an) < 0.7 || Math.abs(an) > 1.28 || Math.abs(rod.av) > 13) { st.pin = null; b.vx = rod.av * Math.cos(an) * BF.FOOT * 0.8; b.vy = rod.vy * 0.6; } /* la pince s'ouvre (ou on tire) */
         else { b.vx = (tx - b.x) / h * 0.5; b.vy = (ty - b.y) / h * 0.5; b.x += b.vx * h; b.y += b.vy * h; st.pinT = (st.pinT || 0) + h; continue; } }
       b.x += b.vx * h; b.y += b.vy * h; { const sp = Math.hypot(b.vx, b.vy); if (sp > 1) { const dec = Math.min(sp, 260 * h), f = Math.exp(-0.35 * h) * (sp - dec) / sp; b.vx *= f; b.vy *= f; } } /* roulement sur le tapis : la balle ralentit vraiment */
@@ -130,8 +130,8 @@ defGame({
       if (b.x < BF.X0 + R && !mouth) { b.x = BF.X0 + R; b.vx = Math.abs(b.vx) * 0.6; fx('bounce'); } if (b.x > BF.X1 - R && !mouth) { b.x = BF.X1 - R; b.vx = -Math.abs(b.vx) * 0.6; fx('bounce'); }
       if (mouth && (b.x < BF.X0 - R * 0.6 || b.x > BF.X1 + R * 0.6)) { this.goal(st, b.x < BF.X0 ? 1 : 0); return; }
       /* joueurs : pied en bas (|angle| < 1,2) = contact ; le mouvement de la barre donne l'élan */
-      st.rods.forEach((rod, i) => { const a = bfNorm(rod.a), ca = Math.cos(a); if (ca < 0.28) return; const high = ca < 41 / 88; /* au-delà : jambes trop levées, la balle passe dessous (sauf pince/marteau) */
-        const rx = BF_RX[i], [team, n] = BF_RODS[i], ta = Math.tan(a), x1 = rx + ta * 41, x2 = rx + Math.sin(a) * Math.min(88, 75 / ca), mx = (x1 + x2) / 2, hx = Math.abs(x2 - x1) / 2 + 11, hy = 14; /* jambes et crampons à hauteur de balle */
+      st.rods.forEach((rod, i) => { const a = bfNorm(rod.a), ca = Math.cos(a); if (ca < 0.28) return; const high = ca < 41 / 80; /* au-delà : jambes trop levées, la balle passe dessous (sauf pince/marteau) */
+        const rx = BF_RX[i], [team, n] = BF_RODS[i], ta = Math.tan(a), x1 = rx + ta * 41, x2 = rx + Math.sin(a) * Math.min(80, 75 / ca), mx = (x1 + x2) / 2, hx = Math.abs(x2 - x1) / 2 + 11, hy = 14; /* jambes et crampons à hauteur de balle */
         if (Math.abs(b.x - mx) > hx + R + 4) return;
         for (let k = 0; k < n; k++) { const my = bfMenY(i, k) + rod.off, cx = clamp(b.x, mx - hx, mx + hx), cy = clamp(b.y, my - hy, my + hy); let dx = b.x - cx, dy = b.y - cy, d = Math.hypot(dx, dy);
           if (d >= R + 3) continue;
@@ -241,9 +241,9 @@ function bfPieces(st) {
   /* suspension au-dessus de la table */
   out.push({ t: 'cyl', u: mx, v: BF.CY, r: 0.004, mt: 1, h: 0.6, z: 1.15, c: '#222', sh: false }, { t: 'cyl', u: mx, v: BF.CY, r: 0.24, mt: 1, h: 0.13, z: 1.02, c: '#1e5a3a', sh: false }, { t: 'cyl', u: mx, v: BF.CY, r: 0.2, mt: 1, h: 0.01, z: 1.015, c: '#fff6d8', sh: false });
   /* balle en liège */
-  out.push({ t: 'sph', u: b.x, v: b.y, r: 0.017, mt: 1, c: '#c4905a', cork: 1 }); /* balle en liège */
+  out.push({ t: 'sph', u: b.x, v: b.y, r: 0.017, mt: 1, c: '#c4905a', cork: 1, sh: false, cast: 1 }); /* balle en liège */
   st.rods.forEach((rod, i) => { const [team, n] = BF_RODS[i], x = BF_RX[i], col = TH.t[team], a = rod.a, py = 0.075, T = bfTravel(i), dir = team === 0 ? 1 : -1;
-    out.push({ t: 'cyl', u: x, v: BF.Y0 - 190 + rod.off, r: 0.0078, mt: 1, hb: BF.Y1 - BF.Y0 + 380, z: py, rx: Math.PI / 2, c: CH, sh: false });
+    out.push({ t: 'cyl', u: x, v: BF.Y0 - 190 + rod.off, r: 0.0078, mt: 1, hb: BF.Y1 - BF.Y0 + 380, z: py, rx: Math.PI / 2, c: CH, sh: false, cast: 1 });
     /* trous dans les flancs, un peu plus grands que la barre, avec bague laiton */
     for (const pv of [BF.Y0 - 38, BF.Y0 - 7, BF.Y1 + 4, BF.Y1 + 35]) { out.push({ t: 'cyl', u: x, v: pv - 1, r: 0.017, mt: 1, h: 0.004, z: py, rx: Math.PI / 2, c: '#b89a52', sh: false }, { t: 'cyl', u: x, v: pv - 1.5, r: 0.0125, mt: 1, h: 0.005, z: py, rx: Math.PI / 2, c: '#0a0a0a', sh: false }); }
     /* butées caoutchouc et ressorts de fin de course (ils s'écrasent contre le flanc en bout de course) */
@@ -266,11 +266,11 @@ function bfPieces(st) {
       S({ t: 'box', w: 0.003, h: 0.03, d: 0.006, oy: -0.006, ox: dir * 0.0118, c: col[1] }); /* bande du maillot */
       for (const ez of [-15.5, 15.5]) { S({ t: 'sph', r: 0.0068, oy: 0.008, v: y + ez, c: col[0] }); S({ t: 'sph', r: 0.0052, sy: 2.1, oy: -0.006, v: y + ez * 1.18, c: col[0] }); S({ t: 'sph', r: 0.0044, sy: 1.6, oy: -0.022, v: y + ez * 1.2, c: SK }); } /* épaules, bras, avant-bras */
       S({ t: 'sph', r: 0.0128, sx: 0.95, sy: 0.85, sz: 1.3, oy: -0.031, c: SH }); /* short */
-      for (const ez of [-6.5, 6.5]) { S({ t: 'sph', r: 0.006, sy: 1.75, oy: -0.045, v: y + ez, c: SK }); /* cuisse + genou */
-        S({ t: 'cyl', vert: 1, r: 0.0056, h: 0.016, oy: -0.071, v: y + ez, c: col[1] }); S({ t: 'cyl', vert: 1, r: 0.0059, h: 0.003, oy: -0.058, v: y + ez, c: col[0] }); /* chaussettes rayées */
-        S({ t: 'prism', key: 'bfshoe' + dir, pts: BF_SHOE.map(([x, yy]) => [x * dir, yy]).sort ? (dir > 0 ? BF_SHOE : BF_SHOE.map(([x, yy]) => [-x, yy]).reverse()) : BF_SHOE, th: 0.0122, oy: -0.081, v: y + ez, c: '#0e0e12' });
-        S({ t: 'prism', key: 'bfsole' + dir, pts: dir > 0 ? BF_SOLE : BF_SOLE.map(([x, yy]) => [-x, yy]).reverse(), th: 0.0128, oy: -0.0815, v: y + ez, c: '#2a2a30' }); } /* chaussures galbées : talon, cou-de-pied, bout arrondi, semelle */
-      out.push({ t: 'shadow', u: x + Math.sin(a) * 30, v: y, r: 16 }); }
+      for (const ez of [-6.5, 6.5]) { S({ t: 'sph', r: 0.006, sy: 1.6, oy: -0.040, v: y + ez, c: SK }); /* cuisse + genou */
+        S({ t: 'cyl', vert: 1, r: 0.0056, h: 0.016, oy: -0.063, v: y + ez, c: col[1] }); S({ t: 'cyl', vert: 1, r: 0.0059, h: 0.003, oy: -0.051, v: y + ez, c: col[0] }); /* chaussettes rayées */
+        S({ t: 'prism', key: 'bfshoe' + dir, pts: BF_SHOE.map(([x, yy]) => [x * dir, yy]).sort ? (dir > 0 ? BF_SHOE : BF_SHOE.map(([x, yy]) => [-x, yy]).reverse()) : BF_SHOE, th: 0.0122, oy: -0.0712, v: y + ez, c: '#0e0e12' });
+        S({ t: 'prism', key: 'bfsole' + dir, pts: dir > 0 ? BF_SOLE : BF_SOLE.map(([x, yy]) => [-x, yy]).reverse(), th: 0.0128, oy: -0.0717, v: y + ez, c: '#2a2a30' }); } /* chaussures galbées : talon, cou-de-pied, bout arrondi, semelle */
+    }
   });
   return out;
 }
