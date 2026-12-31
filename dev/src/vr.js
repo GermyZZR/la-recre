@@ -1,0 +1,198 @@
+/* ---------- Manettes (Bluetooth / USB) et réalité virtuelle (Meta Quest, WebXR) ----------
+   Les manettes deviennent des entrées du moteur : joystick analogique pour les jeux « stick »,
+   touches du clavier émulées pour les autres, événement « pad » pour les jeux qui le lisent (g.padIn).
+   En VR, le jeu s'affiche sur un grand écran ou une table posée devant soi ; les rayons des
+   manettes servent de doigt pour toucher l'écran. */
+const GP = { prev: [{}, {}, {}, {}], kd: {}, ss: 0 };
+const GP_KEYS = [
+  { u: 'KeyW', l: 'KeyA', d: 'KeyS', r: 'KeyD', btn: 'Space', btn2: 'KeyE', act: 'KeyF', act2: 'KeyR' },
+  { u: 'ArrowUp', l: 'ArrowLeft', d: 'ArrowDown', r: 'ArrowRight', btn: 'Enter', btn2: 'NumpadEnter', act: 'ShiftRight', act2: 'ControlRight' },
+  { u: 'KeyI', l: 'KeyJ', d: 'KeyK', r: 'KeyL', btn: 'KeyH', btn2: 'KeyH', act: 'KeyU', act2: 'KeyU' },
+  { u: 'Numpad8', l: 'Numpad4', d: 'Numpad5', r: 'Numpad6', btn: 'Numpad0', btn2: 'Numpad0', act: 'NumpadDecimal', act2: 'NumpadDecimal' },
+];
+function gpSeat(i) { const h = KB.humans(); if (!h.length) return -1; if (E.mode !== 'local' || h.length === 1) return i === 0 ? h[0] : -1; return h[i] === undefined ? -1 : h[i]; }
+function gpKey(code, on) { on = on ? 1 : 0; if ((GP.kd[code] || 0) === on) return; GP.kd[code] = on; try { if (on) KB.down(code); else KB.up(code); } catch (e) {} }
+function gpRelease() { for (const c in GP.kd) gpKey(c, 0); GP.prev = [{}, {}, {}, {}]; }
+/* S : { lx, ly, a, b, x, y } — a = action principale, b = action secondaire */
+function gpApply(i, S) {
+  const g = E.g; if (!E.running || !g || !E.st) return;
+  if (E.paused) { gpRelease(); return; }
+  const P = GP.prev[i], s = gpSeat(i); if (s < 0) return;
+  const dz = (v) => (Math.abs(v || 0) < 0.18 ? 0 : clamp(v, -1, 1)), lx = dz(S.lx), ly = dz(S.ly);
+  if (lx || ly || S.a || S.b) GP.used = true;
+  if (g.padIn) { /* le jeu lit la manette directement (analogique) */
+    const sig = Math.round(lx * 20) + ',' + Math.round(ly * 20) + ',' + (S.a ? 1 : 0) + (S.b ? 1 : 0);
+    if (sig !== P.sig) { P.sig = sig; rawEv('pad', 'p' + i + (S.a ? 1 : 0) + (S.b ? 1 : 0), Math.round(lx * 100), Math.round(ly * 100), 1); }
+    return;
+  }
+  if (g.input === 'stick') {
+    const m = Math.min(1, Math.hypot(lx, ly));
+    if (m || P.st) { P.st = m > 0; E.stick[s] = { x: lx, y: ly, m }; if (E.mode === 'guest') { const now = performance.now(); if (!m || now - GP.ss > 35) { GP.ss = now; netSend({ t: 'in', k: 's', x: lx, y: ly }); } } }
+  } else { const K = GP_KEYS[i]; gpKey(K.l, lx < -0.5); gpKey(K.r, lx > 0.5); gpKey(K.u, ly < -0.5); gpKey(K.d, ly > 0.5); }
+  const K = GP_KEYS[i]; gpKey(K.btn, S.a); gpKey(K.act, S.b); gpKey(K.btn2, S.x); gpKey(K.act2, S.y);
+}
+/* manettes classiques (Xbox, PlayStation, Switch…) : appelé à chaque image hors VR */
+function gpFrame() {
+  if (E.xr || !navigator.getGamepads) return; let pads; try { pads = navigator.getGamepads(); } catch (e) { return; }
+  let i = 0;
+  for (const p of pads || []) {
+    if (!p || !p.connected || i > 3) continue; const b = (k) => !!(p.buttons[k] && (p.buttons[k].pressed || p.buttons[k].value > 0.5));
+    const dx = (b(15) ? 1 : 0) - (b(14) ? 1 : 0), dy = (b(13) ? 1 : 0) - (b(12) ? 1 : 0);
+    gpApply(i, { lx: dx || p.axes[0] || 0, ly: dy || p.axes[1] || 0, a: b(0) || b(7), b: b(2) || b(5), x: b(1), y: b(3) || b(6) });
+    if (b(9) && !GP.st9) { GP.st9 = 1; if (E.running) UI.pause(); } else if (!b(9)) GP.st9 = 0; i++;
+  }
+}
+
+/* ---------- VR (WebXR) ---------- */
+const VR = { ok: false, s: null };
+function vrCheck() { try { if (navigator.xr && navigator.xr.isSessionSupported) navigator.xr.isSessionSupported('immersive-vr').then((ok) => { VR.ok = !!ok; }).catch(() => {}); } catch (e) {} }
+function vrBtn() { const pb = pauseBtn(); return [pb[0] + 66, pb[1]]; }
+function vrDrawBtn(c) {
+  if (!VR.ok || E.xr) return; const [x, y] = vrBtn();
+  c.save(); c.shadowColor = 'rgba(0,0,0,.5)'; c.shadowBlur = 10; c.fillStyle = 'rgba(80,40,160,.92)'; c.beginPath(); c.arc(x, y, 26, 0, TAU); c.fill(); c.shadowBlur = 0; c.lineWidth = 3; c.strokeStyle = 'rgba(255,255,255,.85)'; c.stroke();
+  c.font = `900 15px ${FONT}`; c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('VR', x, y + 1); c.restore();
+}
+function vrHit(x, y) { if (!VR.ok || E.xr) return false; const [bx, by] = vrBtn(); if (dist(x, y, bx, by) < 30) { vrStart(); return true; } return false; }
+
+/* petites matrices 4×4 (colonnes) */
+const M4 = {
+  id() { const m = new Float32Array(16); m[0] = m[5] = m[10] = m[15] = 1; return m; },
+  mul(a, b) { const o = new Float32Array(16); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + j] * b[i * 4 + k]; o[i * 4 + j] = s; } return o; },
+  tr(x, y, z) { const m = M4.id(); m[12] = x; m[13] = y; m[14] = z; return m; },
+  rx(a) { const m = M4.id(), c = Math.cos(a), s = Math.sin(a); m[5] = c; m[6] = s; m[9] = -s; m[10] = c; return m; },
+  ry(a) { const m = M4.id(), c = Math.cos(a), s = Math.sin(a); m[0] = c; m[2] = -s; m[8] = s; m[10] = c; return m; },
+  sc(x, y, z) { const m = M4.id(); m[0] = x; m[5] = y; m[10] = z; return m; },
+  ap(m, v) { return [m[0] * v[0] + m[4] * v[1] + m[8] * v[2] + m[12], m[1] * v[0] + m[5] * v[1] + m[9] * v[2] + m[13], m[2] * v[0] + m[6] * v[1] + m[10] * v[2] + m[14]]; },
+};
+const V3 = { sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], add: (a, b, k) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k] };
+
+function vrProg(gl, vs, fs) {
+  const mk = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+  const p = gl.createProgram(); gl.attachShader(p, mk(gl.VERTEX_SHADER, vs)); gl.attachShader(p, mk(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p);
+  const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i); u[a.name] = gl.getUniformLocation(p, a.name); }
+  return { p, u, pos: gl.getAttribLocation(p, 'aP'), uv: gl.getAttribLocation(p, 'aT') };
+}
+function vrBuf(gl, arr) { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW); return { b, n: arr.length }; }
+function vrInitGL(gl) {
+  const R = (VR.R = {});
+  R.tex = vrProg(gl, 'attribute vec3 aP;attribute vec2 aT;uniform mat4 uM;varying vec2 vT;void main(){vT=aT;gl_Position=uM*vec4(aP,1.);}',
+    'precision mediump float;varying vec2 vT;uniform sampler2D uS;uniform float uA;void main(){vec4 c=texture2D(uS,vT);gl_FragColor=vec4(c.rgb,c.a*uA);}');
+  R.col = vrProg(gl, 'attribute vec3 aP;uniform mat4 uM;varying float vY;void main(){vY=aP.y;gl_Position=uM*vec4(aP,1.);}',
+    'precision mediump float;uniform vec4 uC;varying float vY;void main(){gl_FragColor=vec4(uC.rgb*(0.75+0.25*vY),uC.a);}');
+  R.floor = vrProg(gl, 'attribute vec3 aP;uniform mat4 uM;varying vec2 vW;void main(){vW=aP.xz;gl_Position=uM*vec4(aP,1.);}',
+    'precision mediump float;varying vec2 vW;uniform vec3 uC;void main(){vec2 g=abs(fract(vW)-.5);float l=smoothstep(.47,.5,max(g.x,g.y));float f=clamp(1.-length(vW)/14.,0.,1.);vec3 c=mix(uC*.35,uC,l*.8);gl_FragColor=vec4(c*(0.4+0.6*f)+vec3(.02,.02,.05),1.);}');
+  R.sky = vrProg(gl, 'attribute vec3 aP;uniform mat4 uM;varying vec3 vD;void main(){vD=aP;gl_Position=uM*vec4(aP,1.);}',
+    'precision mediump float;varying vec3 vD;uniform vec3 uT;uniform vec3 uB;void main(){vec3 d=normalize(vD);float h=clamp(d.y*.5+.5,0.,1.);vec3 c=mix(uB,uT,h);float s=fract(sin(dot(floor(d*180.),vec3(12.9,78.2,37.7)))*43758.5);if(s>.996&&d.y>0.)c+=vec3(.8);gl_FragColor=vec4(c,1.);}');
+  R.quad = vrBuf(gl, [-0.5, -0.5, 0, 0, 1, 0.5, -0.5, 0, 1, 1, 0.5, 0.5, 0, 1, 0, -0.5, -0.5, 0, 0, 1, 0.5, 0.5, 0, 1, 0, -0.5, 0.5, 0, 0, 0]);
+  const cube = []; const F = [[[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[-1, 0, 0], [0, 1, 0], [0, 0, -1]], [[0, 1, 0], [1, 0, 0], [0, 0, -1]], [[0, -1, 0], [1, 0, 0], [0, 0, 1]], [[0, 0, 1], [1, 0, 0], [0, 1, 0]], [[0, 0, -1], [-1, 0, 0], [0, 1, 0]]];
+  for (const [n, u, v] of F) { const p = (a, b) => [n[0] + u[0] * a + v[0] * b, n[1] + u[1] * a + v[1] * b, n[2] + u[2] * a + v[2] * b].map((q) => q * 0.5); for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) cube.push(...p(a, b)); }
+  R.cube = vrBuf(gl, cube);
+  R.floorB = vrBuf(gl, [-30, 0, -30, 30, 0, -30, 30, 0, 30, -30, 0, -30, 30, 0, 30, -30, 0, 30]);
+  R.line = gl.createBuffer();
+  R.t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, R.t); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  /* panneau d'aide */
+  const hc = document.createElement('canvas'); hc.width = 1024; hc.height = 200; const h = hc.getContext('2d');
+  h.fillStyle = 'rgba(14,16,36,.88)'; h.beginPath(); h.roundRect ? h.roundRect(0, 0, 1024, 200, 40) : h.rect(0, 0, 1024, 200); h.fill(); h.fillStyle = '#fff'; h.textAlign = 'center'; h.textBaseline = 'middle';
+  h.font = `800 34px ${FONT}`; h.fillText('🕹️ Stick gauche : bouger   🔫 Gâchette / A : action   B : action 2', 512, 58);
+  h.font = `700 28px ${FONT}`; h.fillStyle = '#c8d0ff'; h.fillText('Vise l’écran + gâchette = toucher   ·   Y : écran ↔ table   ·   ⏸ dans le jeu : quitter la VR', 512, 136);
+  R.help = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, R.help); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, hc); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  /* décor : cubes colorés qui flottent */
+  VR.deco = []; for (let i = 0; i < 26; i++) { const a = (i / 26) * TAU + Math.random() * 0.2, d = 5 + Math.random() * 7; VR.deco.push({ x: Math.cos(a) * d, y: 0.6 + Math.random() * 4.5, z: Math.sin(a) * d, s: 0.25 + Math.random() * 0.6, c: SEATS[i % 4].c, ph: Math.random() * 6 }); }
+}
+function vrHex(h) { return [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255); }
+
+async function vrStart() {
+  if (VR.s || !navigator.xr) return;
+  let s; try { s = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor'] }); } catch (e) { return; }
+  VR.s = s;
+  const cv = document.createElement('canvas'), gl = cv.getContext('webgl', { xrCompatible: true, antialias: true, alpha: false }); VR.gl = gl;
+  try { if (gl.makeXRCompatible) await gl.makeXRCompatible(); } catch (e) {}
+  s.updateRenderState({ baseLayer: new XRWebGLLayer(s, gl) });
+  try { VR.ref = await s.requestReferenceSpace('local-floor'); VR.fy = 0; } catch (e) { VR.ref = await s.requestReferenceSpace('local'); VR.fy = -1.5; }
+  vrInitGL(gl);
+  const land = E.g && E.g.orient === 'landscape';
+  E.xr = land ? { w: 1600, h: 900 } : { w: 1000, h: 1500 };
+  VR.mode = land ? 'screen' : 'table'; VR.ptr = {}; VR.btnY = 0;
+  resize();
+  s.addEventListener('end', vrEnd);
+  s.requestAnimationFrame(vrFrame);
+}
+function vrEnd() {
+  for (const id in VR.ptr || {}) if (VR.ptr[id]) { try { pUp(id); } catch (e) {} }
+  gpRelease(); VR.s = null; E.xr = null; VR.ptr = {}; try { resize(); } catch (e) {} E.lastT = performance.now();
+}
+/* position de l'écran virtuel : centre, axes, taille */
+function vrPanel() {
+  const w = E.xr.w, h = E.xr.h, fy = VR.fy;
+  if (VR.mode === 'table') { const W = 0.78, H = W * h / w, tilt = -1.15; const M = M4.mul(M4.tr(0, fy + 0.78, -0.62 - H * 0.35), M4.mul(M4.rx(tilt), M4.sc(W, H, 1))); return { M, W, H }; }
+  const H = w > h ? 1.8 : 2.3, W = H * w / h; return { M: M4.mul(M4.tr(0, fy + 1.55, -2.4), M4.sc(W, H, 1)), W, H };
+}
+function vrRayHit(pose, P) {
+  const m = pose.transform.matrix, o = [m[12], m[13], m[14]], d = [-m[8], -m[9], -m[10]];
+  const C = M4.ap(P.M, [0, 0, 0]), U = V3.sub(M4.ap(P.M, [0.5, 0, 0]), C), Vv = V3.sub(M4.ap(P.M, [0, 0.5, 0]), C);
+  const n = [U[1] * Vv[2] - U[2] * Vv[1], U[2] * Vv[0] - U[0] * Vv[2], U[0] * Vv[1] - U[1] * Vv[0]], dn = V3.dot(d, n); if (Math.abs(dn) < 1e-6) return { o, d, t: 3 };
+  const t = V3.dot(V3.sub(C, o), n) / dn; if (t < 0) return { o, d, t: 3 };
+  const p = V3.add(o, d, t), q = V3.sub(p, C), u = V3.dot(q, U) / V3.dot(U, U), v = V3.dot(q, Vv) / V3.dot(Vv, Vv);
+  const on = Math.abs(u) <= 1 && Math.abs(v) <= 1;
+  return { o, d, t: on ? t : Math.min(t, 3), on, x: (u + 1) / 2 * E.xr.w, y: (1 - v) / 2 * E.xr.h, p };
+}
+function vrFrame(t, frame) {
+  const s = VR.s; if (!s) return; s.requestAnimationFrame(vrFrame);
+  if (!E.running || E.paused) { s.end().catch(() => {}); return; } /* pause ou fin de partie : retour à l'écran normal */
+  try { loop(t); } catch (e) {}
+  const g = E.g, P = vrPanel(), rays = [];
+  const ctl = { lx: 0, ly: 0, rt: 0, rg: 0, A: 0, B: 0, lt: 0, lg: 0, X: 0, Y: 0 };
+  for (const src of s.inputSources) {
+    const gp = src.gamepad, hand = src.handedness; if (!gp) continue;
+    const b = (k) => !!(gp.buttons[k] && (gp.buttons[k].pressed || gp.buttons[k].value > 0.55));
+    const ax = gp.axes.length >= 4 ? [gp.axes[2], gp.axes[3]] : [gp.axes[0] || 0, gp.axes[1] || 0];
+    if (hand === 'left') { ctl.lx = ax[0]; ctl.ly = ax[1]; ctl.lt = b(0); ctl.lg = b(1); ctl.X = b(4); ctl.Y = b(5); }
+    else { ctl.rt = b(0); ctl.rg = b(1); ctl.A = b(4); ctl.B = b(5); if (!ctl.lx && !ctl.ly && Math.hypot(ax[0], ax[1]) > 0.3 && E.mode === 'local' && KB.humans().length > 1) { ctl.rx = ax[0]; ctl.ry = ax[1]; } }
+    const pose = src.targetRaySpace && frame.getPose(src.targetRaySpace, VR.ref); if (!pose) continue;
+    const H = vrRayHit(pose, P); H.hand = hand; H.gp = gp; rays.push(H);
+    /* doigt virtuel : gâchette gauche toujours, gâchette droite pour les jeux tactiles */
+    const touchGame = !(g.padIn || g.rawKeys || g.input === 'stick' || g.input === 'button');
+    const trig = b(0) && (hand === 'left' || touchGame), id = 'vr' + hand;
+    if (trig && H.on && !VR.ptr[id]) { VR.ptr[id] = 1; try { if (!vrHit(H.x, H.y)) pDown(H.x, H.y, id); } catch (e) {} try { gp.hapticActuators && gp.hapticActuators[0] && gp.hapticActuators[0].pulse(0.35, 25); } catch (e) {} }
+    else if (trig && VR.ptr[id] && H.on) { try { pMove(H.x, H.y, id); } catch (e) {} }
+    else if (!trig && VR.ptr[id]) { VR.ptr[id] = 0; try { pUp(id); } catch (e) {} }
+    H.down = !!VR.ptr[id];
+  }
+  if (ctl.Y && !VR.btnY) VR.mode = VR.mode === 'table' ? 'screen' : 'table'; VR.btnY = ctl.Y;
+  if (g.padIn) gpApply(0, { lx: ctl.lx, ly: ctl.ly, a: ctl.A || ctl.rg, b: ctl.rt || ctl.B });
+  else gpApply(0, { lx: ctl.lx, ly: ctl.ly, a: (ctl.rt && (g.input === 'stick' || g.input === 'button' || g.rawKeys)) || ctl.A, b: ctl.B || ctl.rg, x: ctl.X, y: ctl.lg });
+  if (ctl.rx !== undefined) gpApply(1, { lx: ctl.rx, ly: ctl.ry });
+  vrRender(frame, P, rays, t);
+}
+function vrRender(frame, P, rays, t) {
+  const gl = VR.gl, R = VR.R, s = VR.s, layer = s.renderState.baseLayer, pose = frame.getViewerPose(VR.ref); if (!pose) return;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer); gl.clearColor(0.04, 0.05, 0.12, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.bindTexture(gl.TEXTURE_2D, R.t); try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, E.cv); } catch (e) {}
+  const night = E.st && E.st.theme === 'nuit';
+  for (const view of pose.views) {
+    const vp = layer.getViewport(view); gl.viewport(vp.x, vp.y, vp.width, vp.height);
+    const VPm = M4.mul(view.projectionMatrix, view.transform.inverse.matrix);
+    const draw = (pr, buf, M, stride, setup) => { gl.useProgram(pr.p); gl.uniformMatrix4fv(pr.u.uM, false, M4.mul(VPm, M)); gl.bindBuffer(gl.ARRAY_BUFFER, buf.b); gl.enableVertexAttribArray(pr.pos); gl.vertexAttribPointer(pr.pos, 3, gl.FLOAT, false, stride * 4, 0); if (pr.uv >= 0) { if (stride === 5) { gl.enableVertexAttribArray(pr.uv); gl.vertexAttribPointer(pr.uv, 2, gl.FLOAT, false, 20, 12); } else gl.disableVertexAttribArray(pr.uv); } if (setup) setup(pr); gl.drawArrays(gl.TRIANGLES, 0, buf.n / stride); };
+    /* ciel + sol */
+    const cam = view.transform.position;
+    gl.depthMask(false); draw(R.sky, R.cube, M4.mul(M4.tr(cam.x, cam.y, cam.z), M4.sc(80, 80, 80)), 3, (pr) => { gl.uniform3fv(pr.u.uT, night ? [0.02, 0.03, 0.1] : [0.12, 0.16, 0.42]); gl.uniform3fv(pr.u.uB, night ? [0.1, 0.06, 0.2] : [0.55, 0.32, 0.6]); }); gl.depthMask(true);
+    draw(R.floor, R.floorB, M4.tr(0, VR.fy, 0), 3, (pr) => gl.uniform3fv(pr.u.uC, [0.45, 0.35, 0.95]));
+    for (const d of VR.deco) { const y = d.y + Math.sin(t / 1000 + d.ph) * 0.25; draw(R.col, R.cube, M4.mul(M4.tr(d.x, VR.fy + y, d.z), M4.mul(M4.ry(t / 1500 + d.ph), M4.sc(d.s, d.s, d.s))), 3, (pr) => gl.uniform4fv(pr.u.uC, [...vrHex(d.c), 1])); }
+    /* table (pied) en mode table */
+    if (VR.mode === 'table') { draw(R.col, R.cube, M4.mul(P.M, M4.mul(M4.tr(0, 0, -0.03), M4.sc(1.06, 1.06, 0.04))), 3, (pr) => gl.uniform4fv(pr.u.uC, [0.36, 0.24, 0.16, 1])); draw(R.col, R.cube, M4.mul(M4.tr(0, VR.fy + 0.38, -0.7), M4.sc(0.12, 0.76, 0.12)), 3, (pr) => gl.uniform4fv(pr.u.uC, [0.3, 0.2, 0.14, 1])); }
+    else draw(R.col, R.cube, M4.mul(P.M, M4.mul(M4.tr(0, 0, -0.02), M4.sc(1.04, 1.06, 0.03))), 3, (pr) => gl.uniform4fv(pr.u.uC, [0.06, 0.06, 0.1, 1]));
+    /* écran du jeu */
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, R.t); draw(R.tex, R.quad, P.M, 5, (pr) => { gl.uniform1i(pr.u.uS, 0); gl.uniform1f(pr.u.uA, 1); });
+    /* aide sous l'écran */
+    gl.bindTexture(gl.TEXTURE_2D, R.help); const HM = VR.mode === 'table' ? M4.mul(M4.tr(0, VR.fy + 0.55, -0.42), M4.mul(M4.rx(-0.5), M4.sc(0.6, 0.117, 1))) : M4.mul(M4.tr(0, VR.fy + 1.55 - P.H / 2 - 0.28, -2.35), M4.sc(1.6, 0.31, 1));
+    draw(R.tex, R.quad, HM, 5, (pr) => { gl.uniform1i(pr.u.uS, 0); gl.uniform1f(pr.u.uA, 0.95); });
+    /* rayons des manettes + curseur */
+    for (const H of rays) {
+      const e = V3.add(H.o, H.d, H.t), col = H.on ? (H.down ? [1, 0.85, 0.3, 1] : [0.6, 0.9, 1, 0.9]) : [1, 1, 1, 0.35];
+      gl.useProgram(R.col.p); gl.uniformMatrix4fv(R.col.u.uM, false, VPm); gl.uniform4fv(R.col.u.uC, col); gl.bindBuffer(gl.ARRAY_BUFFER, R.line); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([...H.o, ...e]), gl.DYNAMIC_DRAW); gl.enableVertexAttribArray(R.col.pos); gl.vertexAttribPointer(R.col.pos, 3, gl.FLOAT, false, 0, 0); gl.drawArrays(gl.LINES, 0, 2);
+      if (H.on) draw(R.col, R.cube, M4.mul(M4.tr(e[0], e[1], e[2]), M4.sc(0.025, 0.025, 0.025)), 3, (pr) => gl.uniform4fv(pr.u.uC, col));
+      draw(R.col, R.cube, M4.mul(M4.tr(H.o[0], H.o[1], H.o[2]), M4.sc(0.04, 0.04, 0.04)), 3, (pr) => gl.uniform4fv(pr.u.uC, [0.9, 0.9, 1, 1]));
+    }
+  }
+}
+vrCheck();

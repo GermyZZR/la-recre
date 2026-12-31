@@ -51,7 +51,7 @@ function ftFixKits(st) {
 function ftKit(st, t) { return (st.kits && st.kits[t]) || FT_KIT[t]; }
 function ftLocalHumans(st) { return st.players.filter((p) => !p.bot).map((p) => p.seat); }
 defGame({
-  id: 'foot', name: 'Foot', icon: '⚽', cat: 'sports', min: 1, max: 4, target: 1, input: 'raw', layout: 'full', orient: 'landscape', fit: true, board: [1600, 900], fixedView: true, noCorners: true, noCount: true, netHz: 40, music: 'sport', grad: ['#3fae4a', '#1d6b2a'],
+  id: 'foot', name: 'Foot', icon: '⚽', cat: 'sports', min: 1, max: 4, target: 1, input: 'raw', padIn: true, layout: 'full', orient: 'landscape', fit: true, board: [1600, 900], fixedView: true, noCorners: true, noCount: true, netHz: 40, music: 'sport', grad: ['#3fae4a', '#1d6b2a'],
   tag: 'Un vrai match à 4 contre 4 : passes, tirs, tacles',
   how: 'Le joystick fait courir ton joueur (entouré de ta couleur). Avec le ballon : Ⓐ passe vers le coéquipier dans ta direction, Ⓑ tire : garde le doigt appuyé, la jauge au-dessus du joueur se remplit, et plus elle est pleine, plus la frappe est forte. Une frappe à pleine charge 🔥 peut parfois transpercer le gardien ! Sans le ballon : Ⓐ change de joueur, Ⓑ fait un tacle glissé : le joueur touché reste au sol un moment, de quoi jouer en surnombre ! Joystick poussé à fond = sprint (attention à l’endurance). Double-tape Ⓑ = lob par-dessus le gardien ; Ⓑ quand le ballon arrive en l’air = reprise de volée ; juste après un tir, le joystick donne de l’effet au ballon. Passes réussies, tacles et arrêts remplissent la jauge ⚡ SUPER de ton équipe : pleine, Ⓑ déclenche un super-tir imparable ! Les gardiens jouent tout seuls. Match de 2 minutes ; en cas d’égalité, tirs au but (Ⓐ/Ⓑ pour tirer au bon moment, joystick ⬅ ➡ pour plonger). À plusieurs : les joueurs sont répartis dans les deux équipes, les robots complètent. Seul : mode carrière, 6 coupes de plus en plus dures (de la Coupe des Copains à la Coupe du Monde) contre 20 équipes au style différent (rapides, défensives, costaudes, techniques, tireurs de loin). Chaque match rapporte des pièces 🪙 pour acheter maillots, ballons et stades dans la boutique, avec un défi du jour à réussir. Si tu perds, tu rejoues le même match.',
   init(st) { st.solo = st.players.length === 1 && E.mode !== 'online' ? 1 : 0; if (st.solo) st.target = 1e9; st.evn = 0; st.ev = []; },
@@ -89,6 +89,11 @@ defGame({
   readInput(st, raw) {
     st._pt = st._pt || {};
     for (const ev of raw || []) {
+      if (ev.ty === 'pad') { /* manette (VR, Bluetooth) : joystick analogique + A (passe) + B (tir) */
+        const m = /p(\d)(\d)(\d)$/.exec(ev.id || ''); if (!m) continue; const s = ev.seat >= 0 ? ev.seat : ftLocalHumans(st)[+m[1]]; if (s === undefined) continue;
+        const I = (st.inp[s] = st.inp[s] || { dx: 0, dy: 0, a: 0, b: 0, bt: 0 }), a = m[2] === '1', b = m[3] === '1'; I.dx = clamp(ev.x / 100, -1, 1); I.dy = clamp(ev.y / 100, -1, 1);
+        if (a && !I.a) I.ap = 1; I.a = a ? 1 : 0;
+        if (b && !I.b) { I.bt = 0; const now = ev.tm || performance.now(); I.dbl = now - (I.lb || -1e9) < 320 ? 1 : 0; I.lb = now; } if (!b && I.b) I.br = 1; I.b = b ? 1 : 0; continue; }
       const hs = ev.seat >= 0 ? [ev.seat] : ftLocalHumans(st), pads = ftPads(hs.length, ev.vw || (ev.seat >= 0 ? 1600 : E.BW), ev.vh || (ev.seat >= 0 ? 900 : E.BH)), key = (ev.seat >= 0 ? ev.seat : 'l') + ':' + ev.id;
       if (ev.ty === 'd') { let best = null, bd = 1e9; pads.forEach((pd, i) => { for (const r of ['st', 'a', 'b']) { const d = dist(ev.x, ev.y, pd[r][0], pd[r][1]), lim = r === 'st' ? 240 : 95; if (d < lim && d < bd) { bd = d; best = { s: hs[i], r, pd }; } } }); if (!best) continue; st._pt[key] = best;
         const I = (st.inp[best.s] = st.inp[best.s] || { dx: 0, dy: 0, a: 0, b: 0, bt: 0 }); if (best.r === 'a') { I.a = 1; I.ap = 1; } if (best.r === 'b') { I.b = 1; I.bt = 0; const now = ev.tm || performance.now(); I.dbl = now - (I.lb || -1e9) < 320 ? 1 : 0; I.lb = now; } if (best.r === 'st') this.stickMove(I, best.pd, ev.x, ev.y); }
@@ -444,7 +449,7 @@ function ftStadium(c, st, FW, FH, T, SC, snowP) {
   const D = FTC.std, jump = FTC.goal > 0 ? Math.abs(Math.sin(T * 14)) * 5 : 0;
   c.drawImage(D.cv, -D.M, -D.M - jump, D.cv.width / D.sc, D.cv.height / D.sc);
 }
-function ftPads_draw(c, st, BW, BH) {
+function ftPads_draw(c, st, BW, BH) { if (E.xr || GP.used) return; /* manette : pas de boutons à l'écran */
   const B = st.B, T = performance.now() / 1000;
   const hs = E.mode === 'guest' || E.mode === 'host' ? [E.mySeat] : ftLocalHumans(st), pads = ftPads(hs.length, BW, BH);
   pads.forEach((pd, k) => { const s = hs[k], v = (st.inpV && st.inpV[s]) || [0, 0, 0, 0], col = SEATS[s] ? SEATS[s].c : '#fff', own = B.own >= 0 && st.ctl && st.ctl[B.own] === s;

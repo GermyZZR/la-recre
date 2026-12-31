@@ -123,7 +123,7 @@ function startEngine(g, st, mode, opts) {
   resize();
   E.lastT = performance.now();
   const id = (E.loopId = (E.loopId || 0) + 1);
-  const run = (now) => { if (!E.running || E.loopId !== id) return; requestAnimationFrame(run); loop(now); };
+  const run = (now) => { if (!E.running || E.loopId !== id) return; requestAnimationFrame(run); if (!E.xr) loop(now); }; /* en VR, c'est le casque qui cadence les images */
   requestAnimationFrame(run);
 }
 /* Pendant une partie, l'écran ne tourne plus (jeux à inclinaison, téléphone posé à plat…) */
@@ -137,7 +137,7 @@ function lockOrient(g) {
     E.ownFs = true; document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(go, go);
   } else go();
 }
-function stopEngine() { PERF.t = 0; PERF.acc = 0; PERF.n = 0; if (window._recreReload) { setTimeout(() => location.reload(), 50); } try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {} try { if (E.ownFs && document.fullscreenElement) document.exitFullscreen(); } catch (e) {} E.ownFs = false; E.running = false; document.body.classList.remove('playing'); try { AU.duck = 1; musicPlay(menuStyle()); auVolumes(); } catch (e) {} }
+function stopEngine() { try { if (VR.s) VR.s.end(); } catch (e) {} PERF.t = 0; PERF.acc = 0; PERF.n = 0; if (window._recreReload) { setTimeout(() => location.reload(), 50); } try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {} try { if (E.ownFs && document.fullscreenElement) document.exitFullscreen(); } catch (e) {} E.ownFs = false; E.running = false; document.body.classList.remove('playing'); try { AU.duck = 1; musicPlay(menuStyle()); auVolumes(); } catch (e) {} }
 
 function tick(dt) {
   const st = E.st, g = E.g;
@@ -191,6 +191,7 @@ function perfSample(raw) { /* en mode auto : si le jeu tourne sous ~40 images/s,
   else PERF.good = 0;
 }
 function loop(now) {
+  try { gpFrame(); } catch (e) {}
   perfSample((now - E.lastT) / 1000);
   let dt = (now - E.lastT) / 1000; E.lastT = now;
   if (dt > 0.05) dt = 0.05;
@@ -226,8 +227,8 @@ function stretchH(reserve, maxR) {
 }
 function resize() {
   const cv = E.cv; if (!cv) return;
-  const dpr = Math.min(window.devicePixelRatio || 1, [2.5, 1.5, 1][PERF.lvl] || 2.5);
-  const rw = window.innerWidth, rh = window.innerHeight, g = E.running ? E.g : null;
+  const dpr = E.xr ? 1 : Math.min(window.devicePixelRatio || 1, [2.5, 1.5, 1][PERF.lvl] || 2.5);
+  const rw = E.xr ? E.xr.w : window.innerWidth, rh = E.xr ? E.xr.h : window.innerHeight, g = E.running ? E.g : null; /* en VR : image de taille fixe, affichée sur l'écran virtuel */
   const land = g && g.orient === 'landscape';
   E.rot90 = !!(land && rh > rw * 1.05);
   const W = E.rot90 ? rh : rw, H = E.rot90 ? rw : rh;
@@ -335,6 +336,7 @@ function render() {
   if (E.mode === 'local') { c.fillRect(pb[0] - 8, pb[1] - 9, 6, 18); c.fillRect(pb[0] + 2, pb[1] - 9, 6, 18); }
   else { c.font = `900 22px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('✕', pb[0], pb[1] + 1); }
   c.restore();
+  try { vrDrawBtn(c); } catch (e) {}
 }
 function pauseBtn() { const L = E.L; if (E.g && E.g.layout === 'full') return [L.bx + 40, L.by + 40]; return L.land ? [Math.max(30, L.bx / 2), L.H / 2] : [L.W / 2, Math.max(30, L.by / 2)]; }
 
@@ -420,6 +422,7 @@ function pDown(x, y, id) {
   if (!E.running || !E.st) return;
   const pb = pauseBtn();
   if (dist(x, y, pb[0], pb[1]) < 30) { UI.pause(); return; }
+  if (vrHit(x, y)) return;
   if (E.paused) return;
   const g = E.g;
   if (g.input === 'raw') { const [bx, by] = toBoard(x, y); E.ptr[id] = 1; (E.lp = E.lp || {})[id] = [bx, by]; rawEv('d', id, bx, by); return; }
