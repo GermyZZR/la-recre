@@ -91,8 +91,14 @@ function vrInitGL(gl) {
   R.floorB = vrBuf(gl, [-4.5, 0, -4.5, 4.5, 0, -4.5, 4.5, 0, 4.5, -4.5, 0, -4.5, 4.5, 0, 4.5, -4.5, 0, 4.5]);
   R.line = gl.createBuffer(); R.M = vrMesh(gl);
   R.lit = vrProg(gl, 'attribute vec3 aP;attribute vec3 aN;uniform mat4 uM;uniform mat4 uW;varying vec3 vN;varying vec3 vP;void main(){vN=(uW*vec4(aN,0.)).xyz;vP=(uW*vec4(aP,1.)).xyz;gl_Position=uM*vec4(aP,1.);}',
-    'precision mediump float;varying vec3 vN;varying vec3 vP;uniform vec4 uC;uniform float uG;void main(){vec3 n=normalize(vN);float l=max(dot(n,normalize(vec3(.3,1.,.45))),0.);float r=pow(max(dot(n,normalize(vec3(-.2,.9,.6))),0.),24.);float g=.5+.5*sin(vP.x*55.+sin(vP.z*6.+vP.y*5.)*1.6+sin(vP.x*11.+vP.y*3.)*1.2);float k=mix(1.,.88+.13*g*g,uG);gl_FragColor=vec4(uC.rgb*k*(.38+.72*l)+vec3(r*(.35+uG*.1)),uC.a);}');
+    'precision highp float;varying vec3 vN;varying vec3 vP;uniform vec4 uC;uniform float uG;uniform sampler2D uWT;'+
+    'void main(){vec3 n=normalize(vN);vec3 col=uC.rgb;float gl2=24.;float sp=.35;'+
+    'if(uG>.5){vec3 a=abs(n);vec2 uv;vec3 T;vec3 B;if(a.y>a.x&&a.y>a.z){uv=vP.xz;T=vec3(1,0,0);B=vec3(0,0,1);}else if(a.z>a.x){uv=vP.xy;T=vec3(1,0,0);B=vec3(0,1,0);}else{uv=vP.zy;T=vec3(0,0,1);B=vec3(0,1,0);}'+
+    'uv=uv*vec2(.5,.9);float e=1./512.;float h=texture2D(uWT,uv).r;float hx=texture2D(uWT,uv+vec2(e,0.)).r;float hy=texture2D(uWT,uv+vec2(0.,e)).r;float t=texture2D(uWT,uv).g;'+
+    'n=normalize(n-(T*(hx-h)+B*(hy-h))*3.5);col=uC.rgb*mix(.72,1.08,h)*(.95+t*.1);gl2=48.;sp=.22+.2*h;}'+
+    'float l=max(dot(n,normalize(vec3(.3,1.,.45))),0.);float r=pow(max(dot(n,normalize(vec3(-.2,.9,.6))),0.),gl2);gl_FragColor=vec4(col*(.38+.72*l)+vec3(r*sp),uC.a);}');
   R.lit.nrm = gl.getAttribLocation(R.lit.p, 'aN');
+  R.woodT = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, R.woodT); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, woodCanvas()); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
   R.tb = gl.createTexture(); R.tf = gl.createTexture(); for (const tx of [R.tb, R.tf]) { gl.bindTexture(gl.TEXTURE_2D, tx); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); }
   R.surf = gl.createBuffer();
   { const nc = document.createElement('canvas'); nc.width = 512; nc.height = 64; const n = nc.getContext('2d'); n.strokeStyle = 'rgba(235,240,255,.75)'; n.lineWidth = 1.2; for (let x = 0; x <= 512; x += 6) { n.beginPath(); n.moveTo(x, 0); n.lineTo(x, 64); n.stroke(); } for (let y = 0; y <= 64; y += 6) { n.beginPath(); n.moveTo(0, y); n.lineTo(512, y); n.stroke(); } n.fillStyle = '#fafcff'; n.fillRect(0, 0, 512, 7);
@@ -118,6 +124,29 @@ function vrMesh(gl) { /* maillages éclairés (position + normale) */
   const sph = [], la = 10, lo = 16, P = (i, j) => { const t = (i / la) * Math.PI, f = (j / lo) * TAU; return [Math.sin(t) * Math.cos(f), Math.cos(t), Math.sin(t) * Math.sin(f)]; };
   for (let i = 0; i < la; i++) for (let j = 0; j < lo; j++) { const a = P(i, j), b = P(i + 1, j), c = P(i + 1, j + 1), d = P(i, j + 1); for (const q of [a, b, c, a, c, d]) sph.push(...q, ...q); }
   return { box: vrBuf(gl, box), cyl: vrBuf(gl, cyl), sph: vrBuf(gl, sph) };
+}
+/* bois procédural : cernes, fibres, pores (hauteur 0..1 dans le canal rouge ; le vert garde une variation de teinte) */
+function woodCanvas() {
+  if (woodCanvas.c) return woodCanvas.c; const W = 1024, H = 512, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d'), im = c.createImageData(W, H), d = im.data;
+  let sd = 7; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  const grid = (gw, gh) => { const g = new Float32Array(gw * gh); for (let i = 0; i < g.length; i++) g[i] = rnd(); return (x, y) => { x = ((x % gw) + gw) % gw; y = ((y % gh) + gh) % gh; const x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy), x1 = (x0 + 1) % gw, y1 = (y0 + 1) % gh;
+    const a = g[y0 * gw + x0], b = g[y0 * gw + x1], cc = g[y1 * gw + x0], dd = g[y1 * gw + x1]; return a + (b - a) * sx + (cc - a) * sy + (a - b - cc + dd) * sx * sy; }; };
+  const warp = grid(8, 8), warp2 = grid(32, 16), fib = grid(256, 512), tone = grid(4, 16), pore = grid(512, 256);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const u = x / W, v = y / H, w = warp(u * 8, v * 8) * 0.55 + warp2(u * 32, v * 16) * 0.18; /* les fibres ondulent doucement */
+    const ring = v * 6 + w * 0.8, rf = ring - Math.floor(ring), late = Math.pow(Math.max(0, Math.sin(rf * Math.PI)), 10); /* veines fines et espacées (hêtre) */
+    const f = fib(u * 128, v * 512 + w * 30), p = pore(u * 256, v * 256 + w * 40) > 0.94 ? 0.25 : 0; /* petites mailles du hêtre */
+    let h = 0.66 - late * 0.3 + (f - 0.5) * 0.1 - p * 0.35 + (tone(u * 4, v * 16) - 0.5) * 0.16; h = Math.max(0, Math.min(1, h));
+    const i = (y * W + x) * 4; d[i] = h * 255; d[i + 1] = tone(u * 4 + 2, v * 16) * 255; d[i + 2] = 0; d[i + 3] = 255; }
+  c.putImageData(im, 0, 0); woodCanvas.c = cv; return cv;
+}
+/* même bois en couleur, pour le dessin 2D (téléphone) */
+function woodColorCanvas(light, dark) {
+  const key = light + dark; woodColorCanvas.m = woodColorCanvas.m || {}; if (woodColorCanvas.m[key]) return woodColorCanvas.m[key];
+  const src = woodCanvas(), W = src.width, H = src.height, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d'), s2 = src.getContext('2d').getImageData(0, 0, W, H).data, im = c.createImageData(W, H), d = im.data;
+  const A = [1, 3, 5].map((i) => parseInt(light.slice(i, i + 2), 16)), B = [1, 3, 5].map((i) => parseInt(dark.slice(i, i + 2), 16));
+  for (let i = 0; i < W * H; i++) { const h = s2[i * 4] / 255, t = s2[i * 4 + 1] / 255; for (let k = 0; k < 3; k++) d[i * 4 + k] = (B[k] + (A[k] - B[k]) * h) * (0.94 + t * 0.12); d[i * 4 + 3] = 255; }
+  c.putImageData(im, 0, 0); woodColorCanvas.m[key] = cv; return cv;
 }
 function vrPrism(gl, pts, th) { /* profil convexe (x, y) extrudé sur l'épaisseur th (axe z), avec normales */
   const v = [], n = pts.length, z0 = -th / 2, z1 = th / 2;
@@ -274,7 +303,7 @@ function vrRender(frame, P, rays, t) {
       draw(R.col, R.cube, M4.mul(B, M4.mul(M4.tr(0, 1.66, 0.25), M4.sc(0.64, 0.12, 0.12))), 3, (pr) => gl.uniform4fv(pr.u.uC, [...vrHex(neon[i % 4]), 1]));
       draw(R.col, R.cube, M4.mul(B, M4.mul(M4.tr(0, 0.98, 0.36), M4.sc(0.6, 0.06, 0.25))), 3, (pr) => gl.uniform4fv(pr.u.uC, [0.2, 0.2, 0.3, 1])); });
     const quad = (tx, M, al) => { gl.bindTexture(gl.TEXTURE_2D, tx); draw(R.tex, R.quad, M, 5, (pr) => { gl.uniform1i(pr.u.uS, 0); gl.uniform1f(pr.u.uA, al); }); };
-    const lit = (mesh, M, col, wood) => { const pr = R.lit; gl.useProgram(pr.p); gl.uniform1f(pr.u.uG, wood ? 1 : 0); gl.uniformMatrix4fv(pr.u.uM, false, M4.mul(VPm, M)); gl.uniformMatrix4fv(pr.u.uW, false, M); gl.uniform4fv(pr.u.uC, col); gl.bindBuffer(gl.ARRAY_BUFFER, mesh.b); gl.enableVertexAttribArray(pr.pos); gl.vertexAttribPointer(pr.pos, 3, gl.FLOAT, false, 24, 0); gl.enableVertexAttribArray(pr.nrm); gl.vertexAttribPointer(pr.nrm, 3, gl.FLOAT, false, 24, 12); gl.drawArrays(gl.TRIANGLES, 0, mesh.n / 6); gl.disableVertexAttribArray(pr.nrm); };
+    const lit = (mesh, M, col, wood) => { const pr = R.lit; gl.useProgram(pr.p); gl.uniform1f(pr.u.uG, wood ? 1 : 0); if (wood) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, R.woodT); gl.uniform1i(pr.u.uWT, 1); gl.activeTexture(gl.TEXTURE0); } gl.uniformMatrix4fv(pr.u.uM, false, M4.mul(VPm, M)); gl.uniformMatrix4fv(pr.u.uW, false, M); gl.uniform4fv(pr.u.uC, col); gl.bindBuffer(gl.ARRAY_BUFFER, mesh.b); gl.enableVertexAttribArray(pr.pos); gl.vertexAttribPointer(pr.pos, 3, gl.FLOAT, false, 24, 0); gl.enableVertexAttribArray(pr.nrm); gl.vertexAttribPointer(pr.nrm, 3, gl.FLOAT, false, 24, 12); gl.drawArrays(gl.TRIANGLES, 0, mesh.n / 6); gl.disableVertexAttribArray(pr.nrm); };
     const shadow = (x, y, z, w, d, al) => { gl.depthMask(false); lit(R.M.cyl, M4.mul(M4.tr(x, y, z), M4.sc(w, 0.001, d)), [0, 0, 0, al]); gl.depthMask(true); };
     gl.activeTexture(gl.TEXTURE0);
     if (VR.mode === '3d' && E.g && E.g.vr3d) {

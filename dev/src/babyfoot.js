@@ -150,8 +150,9 @@ defGame({
     /* meuble en bois */
     /* meuble en hêtre massif façon bistrot : rebords arrondis, veinage, coins biseautés */
     c.fillStyle = 'rgba(0,0,0,.35)'; rr(c, BF.X0 - 58, BF.Y0 - 30, BF.L + 128, BF.W + 72, 30); c.fill();
-    const g = c.createLinearGradient(0, BF.Y0 - 40, 0, BF.Y1 + 40); g.addColorStop(0, '#e0aa6c'); g.addColorStop(0.5, '#c88f55'); g.addColorStop(1, '#a8723e'); c.fillStyle = g; rr(c, BF.X0 - 64, BF.Y0 - 38, BF.L + 128, BF.W + 76, 30); c.fill();
-    c.save(); rr(c, BF.X0 - 64, BF.Y0 - 38, BF.L + 128, BF.W + 76, 30); c.clip(); c.strokeStyle = 'rgba(110,60,20,.22)'; c.lineWidth = 2; for (let i = 0; i < 40; i++) { const y = BF.Y0 - 40 + i * ((BF.W + 80) / 40); c.beginPath(); c.moveTo(BF.X0 - 70, y); for (let x = BF.X0 - 70; x < BF.X1 + 80; x += 60) c.lineTo(x, y + Math.sin(x / 90 + i) * 4); c.stroke(); } c.restore();
+    if (!this._wp) { try { this._wp = c.createPattern(woodColorCanvas('#e8b47a', '#9a6232'), 'repeat'); } catch (e) {} }
+    c.save(); rr(c, BF.X0 - 64, BF.Y0 - 38, BF.L + 128, BF.W + 76, 30); c.clip(); c.fillStyle = this._wp || '#c88f55'; c.translate(BF.X0 - 64, BF.Y0 - 38); c.scale(0.9, 0.35); c.fillRect(0, 0, (BF.L + 128) / 0.9, (BF.W + 76) / 0.35); c.restore();
+    { const g = c.createLinearGradient(0, BF.Y0 - 40, 0, BF.Y1 + 40); g.addColorStop(0, 'rgba(255,255,255,.12)'); g.addColorStop(1, 'rgba(0,0,0,.18)'); c.fillStyle = g; rr(c, BF.X0 - 64, BF.Y0 - 38, BF.L + 128, BF.W + 76, 30); c.fill(); }
     c.strokeStyle = '#d42a2a'; c.lineWidth = 9; c.beginPath(); c.moveTo(BF.X0 - 40, BF.Y0 - 34); c.lineTo(BF.X1 + 40, BF.Y0 - 34); c.moveTo(BF.X0 - 40, BF.Y1 + 34); c.lineTo(BF.X1 + 40, BF.Y1 + 34); c.stroke(); /* liseré rouge des flancs */
     c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(BF.X0 - 6, BF.Y0 - 6, BF.L + 12, BF.W + 12);
     /* buts */
