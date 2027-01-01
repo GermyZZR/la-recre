@@ -59,13 +59,18 @@ const M4 = {
   id() { const m = new Float32Array(16); m[0] = m[5] = m[10] = m[15] = 1; return m; },
   mul(a, b) { const o = new Float32Array(16); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + j] * b[i * 4 + k]; o[i * 4 + j] = s; } return o; },
   tr(x, y, z) { const m = M4.id(); m[12] = x; m[13] = y; m[14] = z; return m; },
+  look(e, c, up) { const f = V3.nrm(V3.sub(c, e)), sv = V3.nrm(V3.cross(f, up)), u = V3.cross(sv, f), m = M4.id(); m[0] = sv[0]; m[4] = sv[1]; m[8] = sv[2]; m[1] = u[0]; m[5] = u[1]; m[9] = u[2]; m[2] = -f[0]; m[6] = -f[1]; m[10] = -f[2]; m[12] = -V3.dot(sv, e); m[13] = -V3.dot(u, e); m[14] = V3.dot(f, e); return m; },
+  ortho(h, n, f) { const m = M4.id(); m[0] = 1 / h; m[5] = 1 / h; m[10] = -2 / (f - n); m[14] = -(f + n) / (f - n); return m; },
   rx(a) { const m = M4.id(), c = Math.cos(a), s = Math.sin(a); m[5] = c; m[6] = s; m[9] = -s; m[10] = c; return m; },
   ry(a) { const m = M4.id(), c = Math.cos(a), s = Math.sin(a); m[0] = c; m[2] = -s; m[8] = s; m[10] = c; return m; },
   rz(a) { const m = M4.id(), c = Math.cos(a), s = Math.sin(a); m[0] = c; m[1] = s; m[4] = -s; m[5] = c; return m; },
   sc(x, y, z) { const m = M4.id(); m[0] = x; m[5] = y; m[10] = z; return m; },
   ap(m, v) { return [m[0] * v[0] + m[4] * v[1] + m[8] * v[2] + m[12], m[1] * v[0] + m[5] * v[1] + m[9] * v[2] + m[13], m[2] * v[0] + m[6] * v[1] + m[10] * v[2] + m[14]]; },
 };
-const V3 = { sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], add: (a, b, k) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k] };
+const V3 = { sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], add: (a, b, k) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k],
+  cross: (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], nrm: (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; } };
+/* ombres portées en temps réel : carte d'ombre de la lumière principale (profondeur codée en RGBA, filtrage 3×3) */
+const VR_SMF = 'uniform sampler2D uSM;uniform mat4 uLM;uniform float uSO;uniform float uSB;float upk(vec4 c){return dot(c,vec4(1.,1./255.,1./65025.,1./16581375.));}float shd(vec3 w){if(uSO<.5)return 1.;vec4 q=uLM*vec4(w,1.);vec3 p=q.xyz*.5+.5;if(p.x<.002||p.x>.998||p.y<.002||p.y>.998||p.z>1.)return 1.;float s=0.;float o=1./2048.;for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){s+=step(p.z-uSB,upk(texture2D(uSM,p.xy+vec2(float(i),float(j))*o*1.25)));}return s/9.;}';
 
 function vrProg(gl, vs, fs) {
   const mk = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); return s; };
@@ -76,14 +81,22 @@ function vrProg(gl, vs, fs) {
 function vrBuf(gl, arr) { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW); return { b, n: arr.length }; }
 function vrInitGL(gl) {
   const R = (VR.R = {});
-  R.tex = vrProg(gl, 'attribute vec3 aP;attribute vec2 aT;uniform mat4 uM;varying vec2 vT;void main(){vT=aT;gl_Position=uM*vec4(aP,1.);}',
-    'precision mediump float;varying vec2 vT;uniform sampler2D uS;uniform float uA;void main(){vec4 c=texture2D(uS,vT);gl_FragColor=vec4(c.rgb,c.a*uA);}');
+  R.tex = vrProg(gl, 'attribute vec3 aP;attribute vec2 aT;uniform mat4 uM;uniform mat4 uW;varying vec2 vT;varying vec3 vP;void main(){vT=aT;vP=(uW*vec4(aP,1.)).xyz;gl_Position=uM*vec4(aP,1.);}',
+    'precision highp float;varying vec2 vT;varying vec3 vP;uniform sampler2D uS;uniform float uA;uniform float uSh;uniform vec2 uUV;'+VR_SMF+'void main(){vec4 c=texture2D(uS,uUV.x>0.?vT*uUV:vT);if(uSh>.5)c.rgb*=.5+.5*shd(vP+vec3(0.,.004,0.));gl_FragColor=vec4(c.rgb,c.a*uA);}');
   R.col = vrProg(gl, 'attribute vec3 aP;uniform mat4 uM;varying float vY;void main(){vY=aP.y;gl_Position=uM*vec4(aP,1.);}',
     'precision mediump float;uniform vec4 uC;varying float vY;void main(){gl_FragColor=vec4(uC.rgb*(0.75+0.25*vY),uC.a);}');
-  R.floor = vrProg(gl, 'attribute vec3 aP;uniform mat4 uM;varying vec2 vW;void main(){vW=aP.xz;gl_Position=uM*vec4(aP,1.);}',
-    'precision mediump float;varying vec2 vW;uniform vec3 uC;float h(float n){return fract(sin(n)*43758.5);}void main(){vec2 p=vW*vec2(1.,6.);float row=floor(p.y);float x=p.x+h(row)*3.;float pl=floor(x/1.6);float n=h(row*7.+pl*3.);float gr=.5+.5*sin(vW.x*40.+n*20.+sin(vW.y*9.)*2.);vec3 c=uC*(.75+.25*n)*(.9+.1*gr);float e=smoothstep(.0,.04,fract(p.y))*smoothstep(.0,.02,fract(x/1.6));c*=.55+.45*e;float f=clamp(1.-length(vW)/9.,0.,1.);float spot=exp(-dot(vW-vec2(0.,-1.2),vW-vec2(0.,-1.2))*.35);gl_FragColor=vec4(c*(.35+.45*f+.5*spot),1.);}');
+  R.floor = vrProg(gl, 'attribute vec3 aP;uniform mat4 uM;uniform float uFy;varying vec2 vW;varying vec3 vP;void main(){vW=aP.xz;vP=vec3(aP.x,uFy,aP.z);gl_Position=uM*vec4(aP,1.);}',
+    'precision highp float;varying vec2 vW;varying vec3 vP;uniform vec3 uC;'+VR_SMF+'float h(float n){return fract(sin(n)*43758.5);}void main(){vec2 p=vW*vec2(1.,6.);float row=floor(p.y);float x=p.x+h(row)*3.;float pl=floor(x/1.6);float n=h(row*7.+pl*3.);float gr=.5+.5*sin(vW.x*40.+n*20.+sin(vW.y*9.)*2.);vec3 c=uC*(.75+.25*n)*(.9+.1*gr);float e=smoothstep(.0,.04,fract(p.y))*smoothstep(.0,.02,fract(x/1.6));c*=.55+.45*e;float f=clamp(1.-length(vW)/9.,0.,1.);float spot=exp(-dot(vW-vec2(0.,-1.2),vW-vec2(0.,-1.2))*.35);gl_FragColor=vec4(c*(.35+.45*f+.5*spot)*(.45+.55*shd(vP+vec3(0.,.01,0.))),1.);}');
+  R.wall = vrProg(gl, 'attribute vec3 aP;uniform mat4 uM;uniform mat4 uW;varying vec3 vP;void main(){vP=(uW*vec4(aP,1.)).xyz;gl_Position=uM*vec4(aP,1.);}',
+    'precision highp float;varying vec3 vP;uniform vec3 uC;uniform float uFy;uniform float uN;float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}'+
+    'void main(){float y=vP.y-uFy;float u=vP.x+vP.z;vec3 c;if(y<1.05){float pl=fract(u/.19);float g=smoothstep(0.,.03,pl)*smoothstep(1.,.97,pl);float n=n2(vec2(u*3.,y*40.))*.5+n2(vec2(u*40.,y*2.))*.3;c=vec3(.36,.22,.13)*(.75+.4*n)*(.55+.45*g);if(y>.97)c=vec3(.5,.33,.2)*(.9+.2*n);if(y<.13)c=vec3(.16,.1,.06);}'+
+    'else{float n=n2(vec2(u*7.,y*7.))*.6+n2(vec2(u*60.,y*60.))*.4;c=uC*(.88+.16*n);float wash=0.;for(int i=-3;i<=3;i++){float dx=u-float(i)*2.2;wash+=exp(-dx*dx*1.6)*smoothstep(1.2,3.2,y);}c*=.7+.55*wash*(1.-uN*.5);}'+
+    'float dist=length(vP.xz-vec2(0.,-1.));c*=.78+.3*exp(-dist*.18);gl_FragColor=vec4(c,1.);}');
+  R.grass = vrProg(gl, 'attribute vec3 aP;uniform mat4 uM;uniform mat4 uW;varying vec3 vP;void main(){vP=(uW*vec4(aP,1.)).xyz;gl_Position=uM*vec4(aP,1.);}',
+    'precision highp float;varying vec3 vP;uniform vec3 uC;'+VR_SMF+'float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}'+
+    'void main(){vec2 p=vP.xz;float st=step(.5,fract(p.y/3.));float n=n2(p*2.3)*.5+n2(p*9.)*.3+n2(p*40.)*.2;vec3 c=uC*(.82+.18*st)*(.8+.35*n);float d=length(p-vec2(0.,-12.));c*=1.-.25*smoothstep(25.,70.,d);gl_FragColor=vec4(c*(.5+.5*shd(vP+vec3(0.,.02,0.))),1.);}');
   R.sky = vrProg(gl, 'attribute vec3 aP;uniform mat4 uM;varying vec3 vD;void main(){vD=aP;gl_Position=uM*vec4(aP,1.);}',
-    'precision mediump float;varying vec3 vD;uniform vec3 uT;uniform vec3 uB;uniform float uDay;void main(){vec3 d=normalize(vD);float h=clamp(d.y*.5+.5,0.,1.);vec3 c=mix(uB,uT,h);float s=fract(sin(dot(floor(d*180.),vec3(12.9,78.2,37.7)))*43758.5);if(s>.996&&d.y>0.)c+=vec3(.8)*(1.-uDay);gl_FragColor=vec4(c,1.);}');
+    'precision mediump float;varying vec3 vD;uniform vec3 uT;uniform vec3 uB;uniform float uDay;void main(){vec3 d=normalize(vD);float h=clamp(d.y*.5+.5,0.,1.);vec3 c=mix(uB,uT,h);float s=fract(sin(dot(floor(d*180.),vec3(12.9,78.2,37.7)))*43758.5);if(s>.996&&d.y>0.)c+=vec3(.8)*(1.-uDay);if(uDay>.5&&d.y>0.){vec2 q=d.xz/(d.y+.25)*2.;float cl=0.;float a=1.;for(int i=0;i<4;i++){cl+=a*fract(sin(dot(floor(q),vec2(12.9,78.2)))*43758.5)*(1.-length(fract(q)-.5));q*=2.03;a*=.5;}cl=smoothstep(.55,1.05,cl);c=mix(c,vec3(1.),cl*.75*smoothstep(0.,.25,d.y));c=mix(c,vec3(.95,.95,1.),pow(1.-d.y,6.)*.5);}gl_FragColor=vec4(c,1.);}');
   R.quad = vrBuf(gl, [-0.5, -0.5, 0, 0, 1, 0.5, -0.5, 0, 1, 1, 0.5, 0.5, 0, 1, 0, -0.5, -0.5, 0, 0, 1, 0.5, 0.5, 0, 1, 0, -0.5, 0.5, 0, 0, 0]);
   const cube = []; const F = [[[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[-1, 0, 0], [0, 1, 0], [0, 0, -1]], [[0, 1, 0], [1, 0, 0], [0, 0, -1]], [[0, -1, 0], [1, 0, 0], [0, 0, 1]], [[0, 0, 1], [1, 0, 0], [0, 1, 0]], [[0, 0, -1], [-1, 0, 0], [0, 1, 0]]];
   for (const [n, u, v] of F) { const p = (a, b) => [n[0] + u[0] * a + v[0] * b, n[1] + u[1] * a + v[1] * b, n[2] + u[2] * a + v[2] * b].map((q) => q * 0.5); for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) cube.push(...p(a, b)); }
@@ -91,13 +104,16 @@ function vrInitGL(gl) {
   R.floorB = vrBuf(gl, [-4.5, 0, -4.5, 4.5, 0, -4.5, 4.5, 0, 4.5, -4.5, 0, -4.5, 4.5, 0, 4.5, -4.5, 0, 4.5]);
   R.line = gl.createBuffer(); R.M = vrMesh(gl);
   R.lit = vrProg(gl, 'attribute vec3 aP;attribute vec3 aN;uniform mat4 uM;uniform mat4 uW;varying vec3 vN;varying vec3 vP;void main(){vN=(uW*vec4(aN,0.)).xyz;vP=(uW*vec4(aP,1.)).xyz;gl_Position=uM*vec4(aP,1.);}',
-    'precision highp float;varying vec3 vN;varying vec3 vP;uniform vec4 uC;uniform float uG;uniform sampler2D uWT;'+
-    'void main(){vec3 n=normalize(vN);vec3 col=uC.rgb;float gl2=24.;float sp=.35;'+
+    'precision highp float;varying vec3 vN;varying vec3 vP;uniform vec4 uC;uniform float uG;uniform sampler2D uWT;uniform vec2 uMat;'+VR_SMF+
+    'void main(){vec3 n=normalize(vN);vec3 col=uC.rgb;float gl2=24.;float sp=.35;if(uMat.x>0.){sp=uMat.x;gl2=uMat.y;}'+
     'if(uG>.5){vec3 a=abs(n);vec2 uv;vec3 T;vec3 B;if(a.y>a.x&&a.y>a.z){uv=vP.xz;T=vec3(1,0,0);B=vec3(0,0,1);}else if(a.z>a.x){uv=vP.xy;T=vec3(1,0,0);B=vec3(0,1,0);}else{uv=vP.zy;T=vec3(0,0,1);B=vec3(0,1,0);}'+
     'uv=uv*vec2(.5,.9);float e=1./512.;float h=texture2D(uWT,uv).r;float hx=texture2D(uWT,uv+vec2(e,0.)).r;float hy=texture2D(uWT,uv+vec2(0.,e)).r;float t=texture2D(uWT,uv).g;'+
     'n=normalize(n-(T*(hx-h)+B*(hy-h))*3.5);col=uC.rgb*mix(.72,1.08,h)*(.95+t*.1);gl2=48.;sp=.22+.2*h;}'+
     'float l=max(dot(n,normalize(vec3(.3,1.,.45))),0.);float f=max(dot(n,normalize(vec3(-.35,.3,1.))),0.);float b=max(dot(n,normalize(vec3(.6,.2,-.8))),0.);float hemi=.5+.5*n.y;float r=pow(max(dot(n,normalize(vec3(-.2,.9,.6))),0.),gl2)+.5*pow(max(dot(n,normalize(vec3(-.3,.4,1.))),0.),gl2);'+
-    'gl_FragColor=vec4(col*(.26+.16*hemi+.62*l+.36*f+.14*b)+vec3(r*sp),uC.a);}' /* lumière principale + appoint de face + contre-jour léger */);
+    'float sh=shd(vP+n*.006);vec3 o=col*(.24+.17*hemi+.66*l*sh+.32*f+.13*b)+vec3(r*sp*(.25+.75*sh));o=o*1.06/(1.+o*.06);gl_FragColor=vec4(o,uC.a);}' /* lumière principale (ombrée) + appoint de face + contre-jour léger */);
+  R.dep = vrProg(gl, 'attribute vec3 aP;uniform mat4 uM;void main(){gl_Position=uM*vec4(aP,1.);}', 'precision highp float;vec4 pk(float d){vec4 e=fract(d*vec4(1.,255.,65025.,16581375.));e-=e.yzww*vec4(1./255.,1./255.,1./255.,0.);return e;}void main(){gl_FragColor=pk(gl_FragCoord.z);}');
+  R.smTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, R.smTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 2048, 2048, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  R.smFb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, R.smFb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, R.smTex, 0); const rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, 2048, 2048); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   R.lit.nrm = gl.getAttribLocation(R.lit.p, 'aN');
   R.woodT = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, R.woodT); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, woodCanvas()); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
   R.tb = gl.createTexture(); R.tf = gl.createTexture(); for (const tx of [R.tb, R.tf]) { gl.bindTexture(gl.TEXTURE_2D, tx); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); }
@@ -345,13 +361,33 @@ function vrScoreCanvas() { const st = E.st; if (!st) return null; const cv = VR.
   const msg = st.phase === 'count' ? String(Math.max(1, 3 - Math.floor(st.pt / 0.7))) : (st.phase === 'end' || st.phase === 'over') && st.banner ? st.banner : ''; if (msg) { c.fillStyle = '#ffd84a'; c.font = `900 36px ${FONT}`; c.fillText(msg.slice(0, 40), 512, 228); }
   return cv; }
 function XLc() { return E.xl || vrLayers(); }
+function vrShadowBox() { /* zone couverte par la carte d'ombre : la table du jeu (ou ce que le jeu demande) */
+  const D = E.g && E.g.vr3d; if (VR.mode !== '3d' || !D) return null; if (D.shadowBox) return D.shadowBox();
+  const m = vr3dMap(); return [0, m.top, m.zc, Math.max(m.w, m.d) * 0.62 + 0.55];
+}
+function vrShadowPass(gl, R) {
+  const B = vrShadowBox(); VR.smOn = !!B && !(DB.vrShadows === 0); const L = V3.nrm([0.3, 1, 0.45]);
+  if (!VR.smOn) { VR.castN = []; return; }
+  const [cx, cy, cz, h] = B, dist = Math.max(6, h * 2.2), e = [cx + L[0] * dist, cy + L[1] * dist, cz + L[2] * dist];
+  VR.LM = M4.mul(M4.ortho(h, 0.1, dist * 2), M4.look(e, [cx, cy, cz], [0, 0, -1])); VR.smBias = (h > 6 ? 0.05 : 0.009) / (dist * 2);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, R.smFb); gl.viewport(0, 0, 2048, 2048); gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+  const pr = R.dep; gl.useProgram(pr.p); gl.enableVertexAttribArray(pr.pos);
+  for (const [mesh, M] of VR.casters || []) { gl.uniformMatrix4fv(pr.u.uM, false, M4.mul(VR.LM, M)); gl.bindBuffer(gl.ARRAY_BUFFER, mesh.b); gl.vertexAttribPointer(pr.pos, 3, gl.FLOAT, false, 24, 0); gl.drawArrays(gl.TRIANGLES, 0, mesh.n / 6); }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.enable(gl.BLEND);
+  gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, R.smTex); gl.activeTexture(gl.TEXTURE0);
+  for (const P of [R.lit, R.floor, R.tex, R.grass]) { gl.useProgram(P.p); gl.uniform1i(P.u.uSM, 2); gl.uniformMatrix4fv(P.u.uLM, false, VR.LM); gl.uniform1f(P.u.uSO, 1); gl.uniform1f(P.u.uSB, VR.smBias); }
+  VR.castN = [];
+}
 function vrRender(frame, P, rays, t) {
   if (!VR.t0) VR.t0 = t;
   const gl = VR.gl, R = VR.R, s = VR.s, layer = s.renderState.baseLayer, pose = frame.getViewerPose(VR.ref); if (!pose) return;
+  vrShadowPass(gl, R);
   gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer); gl.clearColor(0.04, 0.05, 0.12, VR.pt ? 0 : 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   const X = XLc(); VR.fr = (VR.fr || 0) + 1; try { gl.bindTexture(gl.TEXTURE_2D, R.t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, X.mc); gl.bindTexture(gl.TEXTURE_2D, R.tf); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, E.cv); if (VR.fr % 3 === 1) { gl.bindTexture(gl.TEXTURE_2D, R.tb); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, X.bc); } } catch (e) {}
   const night = E.st && E.st.theme === 'nuit';
-  for (const view of pose.views) {
+  if (!VR.smOn) for (const P of [R.lit, R.floor, R.tex, R.grass]) { gl.useProgram(P.p); gl.uniform1f(P.u.uSO, 0); }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer);
+  for (const view of pose.views) { VR.rec = view === pose.views[0];
     const vp = layer.getViewport(view); gl.viewport(vp.x, vp.y, vp.width, vp.height);
     const VPm = M4.mul(view.projectionMatrix, view.transform.inverse.matrix);
     const draw = (pr, buf, M, stride, setup) => { gl.useProgram(pr.p); gl.uniformMatrix4fv(pr.u.uM, false, M4.mul(VPm, M)); gl.bindBuffer(gl.ARRAY_BUFFER, buf.b); gl.enableVertexAttribArray(pr.pos); gl.vertexAttribPointer(pr.pos, 3, gl.FLOAT, false, stride * 4, 0); if (pr.uv >= 0) { if (stride === 5) { gl.enableVertexAttribArray(pr.uv); gl.vertexAttribPointer(pr.uv, 2, gl.FLOAT, false, 20, 12); } else gl.disableVertexAttribArray(pr.uv); } if (setup) setup(pr); gl.drawArrays(gl.TRIANGLES, 0, buf.n / stride); };
@@ -363,24 +399,22 @@ function vrRender(frame, P, rays, t) {
     const outdoor = VR.mode === '3d' && E.g && E.g.vr3d && E.g.vr3d.outdoor;
     if (!VR.pt && outdoor) { /* stade en plein air : ciel et herbe autour */
       gl.depthMask(false); draw(R.sky, R.cube, M4.mul(M4.tr(cam.x, cam.y, cam.z), M4.sc(150, 150, 150)), 3, (pr) => { gl.uniform3fv(pr.u.uT, [0.32, 0.55, 0.9]); gl.uniform3fv(pr.u.uB, [0.78, 0.86, 0.95]); gl.uniform1f(pr.u.uDay, 1); }); gl.depthMask(true);
-      draw(R.col, R.cube, M4.mul(M4.tr(0, fy - 0.16, -12), M4.sc(160, 0.1, 160)), 3, (pr) => gl.uniform4fv(pr.u.uC, [0.3, 0.5, 0.22, 1]));
+      { const Mg = M4.mul(M4.tr(0, fy - 0.11, -12), M4.sc(160, 0.1, 160)); draw(R.grass, R.cube, Mg, 3, (pr) => { gl.uniform3fv(pr.u.uC, [0.3, 0.52, 0.2]); gl.uniformMatrix4fv(pr.u.uW, false, Mg); }); }
     }
     if (!VR.pt && !outdoor) {
     gl.depthMask(false); draw(R.sky, R.cube, M4.mul(M4.tr(cam.x, cam.y, cam.z), M4.sc(80, 80, 80)), 3, (pr) => { gl.uniform3fv(pr.u.uT, [0.05, 0.05, 0.12]); gl.uniform3fv(pr.u.uB, [0.12, 0.08, 0.2]); gl.uniform1f(pr.u.uDay, 0); }); gl.depthMask(true);
-    for (const [x, z, w, d] of [[0, -RD / 2, RW, 0.1], [0, RD / 2, RW, 0.1], [-RW / 2, 0, 0.1, RD], [RW / 2, 0, 0.1, RD]]) draw(R.col, R.cube, M4.mul(M4.tr(x, fy + RH / 2, z), M4.sc(w, RH, d)), 3, (pr) => gl.uniform4fv(pr.u.uC, night ? [0.1, 0.09, 0.2, 1] : [0.26, 0.2, 0.36, 1]));
-    draw(R.col, R.cube, M4.mul(M4.tr(0, fy + RH, 0), M4.sc(RW, 0.08, RD)), 3, (pr) => gl.uniform4fv(pr.u.uC, [0.1, 0.09, 0.16, 1]));
-    draw(R.floor, R.floorB, M4.tr(0, fy, 0), 3, (pr) => gl.uniform3fv(pr.u.uC, [0.62, 0.42, 0.26]));
-    for (let i = 0; i < 4; i++) { const [x, z, w, d] = [[0, -RD / 2 + 0.07, RW - 0.2, 0.03], [0, RD / 2 - 0.07, RW - 0.2, 0.03], [-RW / 2 + 0.07, 0, 0.03, RD - 0.2], [RW / 2 - 0.07, 0, 0.03, RD - 0.2]][i]; draw(R.col, R.cube, M4.mul(M4.tr(x, fy + 2.7, z), M4.sc(w, 0.05, d)), 3, (pr) => gl.uniform4fv(pr.u.uC, [...vrHex(neon[i]), 1])); }
-    for (const lx of [-1.2, 1.2]) draw(R.col, R.cube, M4.mul(M4.tr(lx, fy + RH - 0.06, -1.2), M4.sc(1.2, 0.04, 0.3)), 3, (pr) => gl.uniform4fv(pr.u.uC, [1, 0.96, 0.85, 1]));
-    VR.deco.slice(0, 7).forEach((d, i) => { const a = -Math.PI * 0.85 + i * (Math.PI * 1.7 / 6), x = Math.sin(a) * 4, z = -Math.cos(a) * 4 * 0.98, ry = -a; const B = M4.mul(M4.tr(x, fy, z), M4.ry(ry));
-      draw(R.col, R.cube, M4.mul(B, M4.mul(M4.tr(0, 0.85, 0), M4.sc(0.7, 1.7, 0.6))), 3, (pr) => gl.uniform4fv(pr.u.uC, [0.12, 0.12, 0.2, 1]));
-      draw(R.col, R.cube, M4.mul(B, M4.mul(M4.tr(0, 1.32, 0.29), M4.sc(0.56, 0.42, 0.03))), 3, (pr) => gl.uniform4fv(pr.u.uC, [...vrHex(d.c).map((v) => v * (0.75 + 0.25 * Math.sin(t / 400 + i))), 1]));
-      draw(R.col, R.cube, M4.mul(B, M4.mul(M4.tr(0, 1.66, 0.25), M4.sc(0.64, 0.12, 0.12))), 3, (pr) => gl.uniform4fv(pr.u.uC, [...vrHex(neon[i % 4]), 1]));
-      draw(R.col, R.cube, M4.mul(B, M4.mul(M4.tr(0, 0.98, 0.36), M4.sc(0.6, 0.06, 0.25))), 3, (pr) => gl.uniform4fv(pr.u.uC, [0.2, 0.2, 0.3, 1])); });
+    /* murs : lambris en bois, enduit mat, halos des appliques */
+    for (const [x, z, w, d] of [[0, -RD / 2, RW, 0.1], [0, RD / 2, RW, 0.1], [-RW / 2, 0, 0.1, RD], [RW / 2, 0, 0.1, RD]]) { const Mw = M4.mul(M4.tr(x, fy + RH / 2, z), M4.sc(w, RH, d)); draw(R.wall, R.cube, Mw, 3, (pr) => { gl.uniform3fv(pr.u.uC, night ? [0.2, 0.2, 0.32] : [0.42, 0.44, 0.52]); gl.uniform1f(pr.u.uFy, fy); gl.uniform1f(pr.u.uN, night ? 1 : 0); gl.uniformMatrix4fv(pr.u.uW, false, Mw); }); }
+    draw(R.col, R.cube, M4.mul(M4.tr(0, fy + RH, 0), M4.sc(RW, 0.08, RD)), 3, (pr) => gl.uniform4fv(pr.u.uC, [0.13, 0.12, 0.17, 1]));
+    draw(R.floor, R.floorB, M4.tr(0, fy, 0), 3, (pr) => { gl.uniform3fv(pr.u.uC, [0.62, 0.42, 0.26]); gl.uniform1f(pr.u.uFy, fy); });
+    for (let i = 0; i < 4; i++) { const [x, z, w, d] = [[0, -RD / 2 + 0.07, RW - 0.2, 0.03], [0, RD / 2 - 0.07, RW - 0.2, 0.03], [-RW / 2 + 0.07, 0, 0.03, RD - 0.2], [RW / 2 - 0.07, 0, 0.03, RD - 0.2]][i]; draw(R.col, R.cube, M4.mul(M4.tr(x, fy + RH - 0.12, z), M4.sc(w, 0.035, d)), 3, (pr) => gl.uniform4fv(pr.u.uC, [...vrHex(neon[i]), 1])); }
+    for (const lx of [-1.5, 0, 1.5]) for (const lz of [-2.6, 0.4]) { draw(R.col, R.cube, M4.mul(M4.tr(lx, fy + RH - 0.05, lz - 0.6), M4.sc(0.6, 0.03, 0.6)), 3, (pr) => gl.uniform4fv(pr.u.uC, [1, 0.97, 0.9, 1])); draw(R.col, R.cube, M4.mul(M4.tr(lx, fy + RH - 0.035, lz - 0.6), M4.sc(0.66, 0.02, 0.66)), 3, (pr) => gl.uniform4fv(pr.u.uC, [0.25, 0.25, 0.28, 1])); } /* dalles lumineuses */
+    VR.roomX = { fy, RW, RD, RH, night, t };
     } /* fin de la salle de jeux (cachée en mode « vraie pièce ») */
-    const quad = (tx, M, al) => { gl.bindTexture(gl.TEXTURE_2D, tx); draw(R.tex, R.quad, M, 5, (pr) => { gl.uniform1i(pr.u.uS, 0); gl.uniform1f(pr.u.uA, al); }); };
-    const lit = (mesh, M, col, wood) => { const pr = R.lit; gl.useProgram(pr.p); gl.uniform1f(pr.u.uG, wood ? 1 : 0); if (wood) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, R.woodT); gl.uniform1i(pr.u.uWT, 1); gl.activeTexture(gl.TEXTURE0); } gl.uniformMatrix4fv(pr.u.uM, false, M4.mul(VPm, M)); gl.uniformMatrix4fv(pr.u.uW, false, M); gl.uniform4fv(pr.u.uC, col); gl.bindBuffer(gl.ARRAY_BUFFER, mesh.b); gl.enableVertexAttribArray(pr.pos); gl.vertexAttribPointer(pr.pos, 3, gl.FLOAT, false, 24, 0); gl.enableVertexAttribArray(pr.nrm); gl.vertexAttribPointer(pr.nrm, 3, gl.FLOAT, false, 24, 12); gl.drawArrays(gl.TRIANGLES, 0, mesh.n / 6); gl.disableVertexAttribArray(pr.nrm); };
-    const shadow = (x, y, z, w, d, al) => { gl.depthMask(false); lit(R.M.cyl, M4.mul(M4.tr(x, y, z), M4.sc(w, 0.001, d)), [0, 0, 0, al]); gl.depthMask(true); };
+    const quad = (tx, M, al, sh, uv) => { gl.bindTexture(gl.TEXTURE_2D, tx); draw(R.tex, R.quad, M, 5, (pr) => { gl.uniform1i(pr.u.uS, 0); gl.uniform1f(pr.u.uA, al); gl.uniform1f(pr.u.uSh, sh ? 1 : 0); gl.uniform2fv(pr.u.uUV, uv || [0, 0]); if (sh) gl.uniformMatrix4fv(pr.u.uW, false, M); }); if (sh || uv) { gl.useProgram(R.tex.p); gl.uniform1f(R.tex.u.uSh, 0); gl.uniform2fv(R.tex.u.uUV, [0, 0]); } };
+    const lit = (mesh, M, col, wood, mat) => { const pr = R.lit; gl.useProgram(pr.p); gl.uniform1f(pr.u.uG, wood ? 1 : 0); gl.uniform2fv(pr.u.uMat, mat || [0, 0]); if (VR.rec && VR.smOn && col[3] > 0.9 && !VR.noCast && VR.castN.length < 1500) VR.castN.push([mesh, M]); if (wood) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, R.woodT); gl.uniform1i(pr.u.uWT, 1); gl.activeTexture(gl.TEXTURE0); } gl.uniformMatrix4fv(pr.u.uM, false, M4.mul(VPm, M)); gl.uniformMatrix4fv(pr.u.uW, false, M); gl.uniform4fv(pr.u.uC, col); gl.bindBuffer(gl.ARRAY_BUFFER, mesh.b); gl.enableVertexAttribArray(pr.pos); gl.vertexAttribPointer(pr.pos, 3, gl.FLOAT, false, 24, 0); gl.enableVertexAttribArray(pr.nrm); gl.vertexAttribPointer(pr.nrm, 3, gl.FLOAT, false, 24, 12); gl.drawArrays(gl.TRIANGLES, 0, mesh.n / 6); gl.disableVertexAttribArray(pr.nrm); };
+    if (!VR.pt && !outdoor) { VR.noCast = 1; vrRoomProps(lit, quad, t, night, fy); VR.noCast = 0; } /* mobilier de la salle (hors ombres pour alléger) */
+    const shadow = (x, y, z, w, d, al) => { if (VR.smOn) al *= 0.35; /* avec les vraies ombres : juste un léger contact */ gl.depthMask(false); lit(R.M.cyl, M4.mul(M4.tr(x, y, z), M4.sc(w, 0.001, d)), [0, 0, 0, al]); gl.depthMask(true); };
     gl.activeTexture(gl.TEXTURE0);
     if (VR.mode === '3d' && E.g && E.g.vr3d) {
       const m = vr3dMap(), D = E.g.vr3d, top = m.top, k = E.L.k * m.S, frameC = vrHex(D.frame || '#1c2a4a'), rimC = vrHex(D.rim || '#e8eef8');
@@ -404,8 +438,8 @@ function vrRender(frame, P, rays, t) {
       /* surface : le dessin du jeu (sans les pièces), seulement la zone de la table */
       const cw = XLc().w, ch = XLc().h, cs = m.P.map(([px, py]) => { const w3 = vrS2W(m, px, py); return [w3[0], top + 0.001, w3[2], px / cw, py / ch]; });
       const sv = [...cs[0], ...cs[1], ...cs[2], ...cs[0], ...cs[2], ...cs[3]]; gl.bindBuffer(gl.ARRAY_BUFFER, R.surf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(sv), gl.DYNAMIC_DRAW);
-      gl.bindTexture(gl.TEXTURE_2D, R.tb); draw(R.tex, { b: R.surf, n: 30 }, M4.id(), 5, (pr) => { gl.uniform1i(pr.u.uS, 0); gl.uniform1f(pr.u.uA, 1); });
-      gl.bindTexture(gl.TEXTURE_2D, R.t); gl.depthMask(false); draw(R.tex, { b: R.surf, n: 30 }, M4.tr(0, 0.0015, 0), 5, (pr) => { gl.uniform1i(pr.u.uS, 0); gl.uniform1f(pr.u.uA, 1); }); gl.depthMask(true);
+      gl.bindTexture(gl.TEXTURE_2D, R.tb); draw(R.tex, { b: R.surf, n: 30 }, M4.id(), 5, (pr) => { gl.uniform1i(pr.u.uS, 0); gl.uniform1f(pr.u.uA, 1); gl.uniform1f(pr.u.uSh, 1); gl.uniformMatrix4fv(pr.u.uW, false, M4.id()); }); gl.useProgram(R.tex.p); gl.uniform1f(R.tex.u.uSh, 0);
+      gl.bindTexture(gl.TEXTURE_2D, R.t); gl.depthMask(false); draw(R.tex, { b: R.surf, n: 30 }, M4.tr(0, 0.0015, 0), 5, (pr) => { gl.uniform1i(pr.u.uS, 0); gl.uniform1f(pr.u.uA, 1); gl.uniform1f(pr.u.uSh, 1); gl.uniformMatrix4fv(pr.u.uW, false, M4.tr(0, 0.0015, 0)); }); gl.useProgram(R.tex.p); gl.uniform1f(R.tex.u.uSh, 0); gl.depthMask(true);
       }
       /* pièces en volume, avec leur ombre */
       const PCS = D.pieces(E.st) || [], casters = []; VR.cast = casters;
@@ -428,7 +462,7 @@ function vrRender(frame, P, rays, t) {
         for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const len = (m.d - gw * 2) / 2; lit(R.M.box, M4.mul(M4.tr(sx * (m.w / 2 + 0.02), top + wh / 2, m.zc + sz * (gw + len / 2)), M4.sc(0.04, wh, len)), wc); }
         for (const sx of [-1, 1]) lit(R.M.box, M4.mul(M4.tr(sx * (m.w / 2 + 0.06), top + 0.05, m.zc), M4.sc(0.08, 0.1, gw * 2)), [0.05, 0.05, 0.06, 1]); }
       if (D.world) D.world({ lit, shadow, mesh: (key, pts, th) => { R.cache = R.cache || {}; return R.cache[key] || (R.cache[key] = vrPrism(gl, pts, th)); }, M: R.M, top, m, casters, quad });
-      if (D.castShadows && casters.length) { /* ombres portées : silhouettes projetées depuis la suspension sur le tapis, sans double assombrissement, bords adoucis */
+      if (D.castShadows && casters.length && !VR.smOn) { /* ombres portées : silhouettes projetées depuis la suspension sur le tapis, sans double assombrissement, bords adoucis */
         const pr = R.col; gl.useProgram(pr.p); gl.enable(gl.STENCIL_TEST); gl.depthMask(false); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2);
         const Lc = D.light || [0, top + 1.0, m.zc], hP = top + 0.0012;
         for (const [jx, jz, al] of [[0, 0, 0.2], [0.07, 0.05, 0.1], [-0.07, -0.05, 0.1]]) {
@@ -475,5 +509,6 @@ function vrRender(frame, P, rays, t) {
         R.vigT = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, R.vigT); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, vc); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); }
       gl.disable(gl.DEPTH_TEST); quad(R.vigT, M4.mul(view.transform.matrix, M4.mul(M4.tr(0, 0, -0.12), M4.sc(0.5 - VR.vig * 0.12, 0.5 - VR.vig * 0.12, 1))), clamp(VR.vig, 0, 1)); gl.enable(gl.DEPTH_TEST); }
   }
+  VR.casters = VR.castN;
 }
 vrCheck();

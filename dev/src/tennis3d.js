@@ -5,7 +5,7 @@
    VR (un seul humain, en simple ou en double avec un robot partenaire) : raquette dans la main, frappe physique,
    service lancé de l'autre main, déplacement au stick (vision resserrée pendant la course), placement automatique en option.
    2D : la même physique ; ton doigt place ton joueur (doigt levé : il court tout seul vers la balle), le geste choisit le coup. */
-const TN = { R: 0.0335, g: 9.81, kd: 0.0201, kM: 0.00037, eG: 0.74, muG: 0.62, eR: 0.42, muR: 0.4, BW: 0.125, BH: 0.158, BL: 0.5, TH: 0.016,
+const TN = { R: 0.0335, g: 9.81, kd: 0.0201, kM: 0.00037, eG: 0.74, muG: 0.62, eR: 0.42, muR: 0.4, BW: 0.135, BH: 0.165, BL: 0.435, TH: 0.016,
   L: 23.77, Ws: 8.23, Wd: 10.97, SV: 6.4, NC: 0.914, NP: 1.07 };
 const TN_G2 = { y0: 0, zc: 0 };
 const TN_SPEED2D = 1.4; /* en 2D le court est vu de loin et tassé en longueur : le jeu tourne 1,4 × plus vite pour garder du rythme (la VR reste en temps réel) */
@@ -151,7 +151,7 @@ function tnBotFrame(st, G, seat, dt) {
   }
   if (!tgt) { const two = st.players.filter((q) => TEAM(q.seat) === team).length > 1; tgt = V.state === 'play' ? [two ? (tnMine(st, seat, -3) ? -2.2 : 2.2) : 0, G.y0, G.zc + sg * (TN.L / 2 + 0.8)] : P.p; }
   const vmax = [0, 4.8, 6.2, 7.6][L], dx = tgt[0] - P.p[0], dz = tgt[2] - P.p[2], dl = Math.hypot(dx, dz), s2 = Math.min(dl, vmax * dt);
-  P.v = dl > 1e-3 ? [dx / dl * s2 / dt, 0, dz / dl * s2 / dt] : [0, 0, 0]; if (dl > 1e-3) { P.p[0] += dx / dl * s2; P.p[2] += dz / dl * s2; }
+  P.v = dl > 1e-3 ? [dx / dl * s2 / dt, 0, dz / dl * s2 / dt] : [0, 0, 0]; if (dl > 1e-3) { P.p[0] += dx / dl * s2; P.p[2] += dz / dl * s2; } P.ph = (P.ph || 0) + s2 * 2.6;
 }
 
 /* ---------- joueur au doigt (2D) : le doigt place le joueur ; doigt levé, il court tout seul vers la balle ---------- */
@@ -167,7 +167,7 @@ function tnHuman2D(st, G, seat, t, dt) {
   if (V.state === 'serve' && V.serverSeat === seat) { V.st += dt; const bob = Math.abs(Math.sin(V.st * 2.5)); V.b.p = [P.p[0] + 0.2 * sg, G.y0 + 1.0 + bob * 1.4, P.p[2] - sg * 0.2]; V.b.v = [0, 0, 0];
     if (fwd > 450 || V.st > 7) tnServeShot(st, G, seat, clamp(0.5 + side / 1500, 0.05, 1), clamp((fwd - 400) / 1400, 0.15, 0.95)); return; }
   if (tg && V.state !== 'serve') { tg[2] = sg > 0 ? clamp(tg[2] - G.zc, 0.6, TN.L / 2 + 6) + G.zc : -clamp(-(tg[2] - G.zc), 0.6, TN.L / 2 + 6) + G.zc; tg[0] = clamp(tg[0], -TN.Wd / 2 - 3, TN.Wd / 2 + 3);
-    const dx = tg[0] - P.p[0], dz = tg[2] - P.p[2], dl = Math.hypot(dx, dz), mx = 7.2 * dt, k = dl > mx ? mx / dl : 1; P.p[0] += dx * k; P.p[2] += dz * k; P.v = [dx * k / dt, 0, dz * k / dt]; } else P.v = [0, 0, 0];
+    const dx = tg[0] - P.p[0], dz = tg[2] - P.p[2], dl = Math.hypot(dx, dz), mx = 7.2 * dt, k = dl > mx ? mx / dl : 1; P.p[0] += dx * k; P.p[2] += dz * k; P.v = [dx * k / dt, 0, dz * k / dt]; P.ph = (P.ph || 0) + dl * k * 2.6; } else P.v = [0, 0, 0];
   if (V.state !== 'play' || V.last === team) return;
   if (t && t.on) P.bh = Math.abs(b[0] - (P.p[0] - 0.7 * sg)) < Math.abs(b[0] - (P.p[0] + 0.7 * sg)); /* au doigt : le côté le plus proche de la balle */
   const okB = V.nb === 1 || (V.nb === 0 && !V.sv), hx = tnHitX(P, sg), dxz = Math.hypot(b[0] - hx, b[2] - P.p[2]);
@@ -255,8 +255,8 @@ function tnFrame(frame, s, t) {
   const spd = Math.hypot(V.mv[0], V.mv[1]); if (spd > 0.05) { const r = VR.rig || [0, 0]; vrSetRig(r[0] + V.mv[0] * dt, r[1] + V.mv[1] * dt); }
   VR.vig = clamp(spd / 4, 0, 0.85) * (DB.tnVig === 0 ? 0 : 1);
   if (head) { P.p = [head[12], G.y0, head[14]]; }
-  if (pad && Math.abs(pad.ay) > 0.6) { DB.tnA = clamp((DB.tnA ?? 0.1) - pad.ay * dt * 0.9, -0.8, 1.2); V.saveA = 1; } else if (V.saveA) { V.saveA = 0; saveDB(); }
-  const Pn = pad ? tnRacketM(pad.m, DB.tnA ?? 0.1) : V.P || null, Pp = V.P || Pn; V.P = Pn;
+  if (pad && Math.abs(pad.ay) > 0.6) { DB.tnA = clamp((DB.tnA ?? 0.3) - pad.ay * dt * 0.9, -0.8, 1.2); V.saveA = 1; } else if (V.saveA) { V.saveA = 0; saveDB(); }
+  const Pn = pad ? tnRacketM(pad.m, DB.tnA ?? 0.3) : V.P || null, Pp = V.P || Pn; V.P = Pn;
   if (off) { const hp = v3add([off.m[12], off.m[13], off.m[14]], [off.m[4], off.m[5], off.m[6]], 0.05); V.hist.push([t, hp]); while (V.hist.length > 2 && t - V.hist[0][0] > 160) V.hist.shift(); V.hp = hp; V.trig = off.trig; }
   st.vmsg = V.asMsg > 0 ? ((DB.tnAssist ?? 1) ? 'Aide à la frappe : oui' : 'Aide à la frappe : non') : V.autoMsg > 0 ? ((DB.tnAuto ?? 1) ? 'Placement automatique : oui' : 'Placement automatique : non') : st.vmsg && (st.vmsg.startsWith('Placement') || st.vmsg.startsWith('Aide')) ? '' : st.vmsg;
   if (st.phase !== 'play') return true;
@@ -278,44 +278,48 @@ function tnFrame(frame, s, t) {
 }
 
 /* ---------- dessin 3D : court, filet, joueurs, raquettes, balle ---------- */
-function tnDrawRacket(X, M, col) {
-  const { lit, mesh } = X, n = 28, a0 = TN.BW, b0 = TN.BH, cy = TN.BL;
-  for (let i = 0; i < n; i++) { const t0 = (i / n) * TAU, t1 = ((i + 1) / n) * TAU, x0 = Math.cos(t0) * a0, y0 = Math.sin(t0) * b0 + cy, x1 = Math.cos(t1) * a0, y1 = Math.sin(t1) * b0 + cy, mx = (x0 + x1) / 2, my = (y0 + y1) / 2, L = Math.hypot(x1 - x0, y1 - y0), ang = Math.atan2(y1 - y0, x1 - x0);
-    lit(X.M.box, M4.mul(M, M4.mul(M4.tr(mx, my, 0), M4.mul(M4.rz(ang), M4.sc(L * 1.08, 0.014, 0.022)))), col); }
-  for (let k = -5; k <= 5; k++) { const x = k * a0 / 6.2, hh = b0 * Math.sqrt(Math.max(0, 1 - (x / a0) ** 2)); lit(X.M.box, M4.mul(M, M4.mul(M4.tr(x, cy, 0), M4.sc(0.0018, hh * 2, 0.0018))), [0.95, 0.95, 0.9, 1]); }
-  for (let k = -6; k <= 6; k++) { const y = k * b0 / 7.2, ww = a0 * Math.sqrt(Math.max(0, 1 - (y / b0) ** 2)); lit(X.M.box, M4.mul(M, M4.mul(M4.tr(0, cy + y, 0), M4.sc(ww * 2, 0.0018, 0.0018))), [0.95, 0.95, 0.9, 1]); }
-  for (const sx of [-1, 1]) { const xa = sx * 0.012, ya = 0.2, xb = sx * a0 * 0.62, yb = cy - b0 * 0.8, L = Math.hypot(xb - xa, yb - ya); lit(X.M.box, M4.mul(M, M4.mul(M4.tr((xa + xb) / 2, (ya + yb) / 2, 0), M4.mul(M4.rz(Math.atan2(yb - ya, xb - xa)), M4.sc(L, 0.016, 0.02)))), col); } /* gorge en V */
-  const ov = (w, t) => Array.from({ length: 8 }, (_, i) => { const a = (i / 8) * TAU + Math.PI / 8; return [Math.cos(a) * w / 2, Math.sin(a) * t / 2]; });
-  lit(mesh('tnGrip', ov(0.032, 0.028), 1), M4.mul(M, M4.mul(M4.tr(0, 0.04, 0), M4.mul(M4.rx(-Math.PI / 2), M4.sc(1, 1, 0.24)))), [0.12, 0.12, 0.14, 1]); /* grip */
-  lit(mesh('tnShaft', ov(0.026, 0.022), 1), M4.mul(M, M4.mul(M4.tr(0, 0.19, 0), M4.mul(M4.rx(-Math.PI / 2), M4.sc(1, 1, 0.06)))), col);
-  lit(mesh('tnButt', ov(0.036, 0.031), 1), M4.mul(M, M4.mul(M4.tr(0, -0.085, 0), M4.mul(M4.rx(-Math.PI / 2), M4.sc(1, 1, 0.012)))), [0.85, 0.85, 0.88, 1]);
-}
-function tnBotRacketM(V, G, seat) { const P = V.pads[seat], sg = tnSgn(V, TEAM(seat)), sw = P.sw; return M4.mul(M4.mul(M4.tr(P.p[0] + 0.45 * sg * (P.bh ? -1 : 1), P.p[1] + 1.0, P.p[2]), M4.ry(sg > 0 ? Math.PI : 0)), M4.mul(M4.ry(-0.4 + sw * 1.6), M4.mul(M4.rz(-1.2), M4.tr(0, -0.1, 0)))); }
+function tnDrawRacket(X, M, col) { vrTennisRacket(X, M, col, [0.95, 0.95, 0.97, 1]); }
+function tnClayTex() { return vrTexOnce('tnClay', 512, 512, (c, w, h) => { c.fillStyle = '#c2693c'; c.fillRect(0, 0, w, h); vrNoise(c, w, h, 9000, '120,50,25', 0.05, 0.25, 1, 3, 5); vrNoise(c, w, h, 6000, '235,150,100', 0.05, 0.2, 1, 2, 9); for (let y = 0; y < h; y += 3) { c.fillStyle = `rgba(90,40,20,${0.03 + 0.03 * Math.sin(y * 0.7)})`; c.fillRect(0, y, w, 1); } }, true); }
+function tnCrowdTex() { return vrTexOnce('tnCrowd', 1024, 256, (c, w, h) => { c.fillStyle = '#2b3340'; c.fillRect(0, 0, w, h); let sd = 11; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  const tops = ['#e63946', '#f1faee', '#a8dadc', '#457b9d', '#1d3557', '#ffb703', '#fb8500', '#8ecae6', '#2a9d8f', '#e9c46a', '#f4a261', '#ffffff', '#6a4c93'], skins = ['#f1c27d', '#e0ac69', '#c68642', '#8d5524', '#ffdbac'];
+  for (let row = 0; row < 8; row++) for (let i = 0; i < 64; i++) { const x = i * 16 + (row % 2) * 8 + r() * 4, y = 20 + row * 30 + r() * 3; c.fillStyle = tops[Math.floor(r() * tops.length)]; c.fillRect(x, y + 9, 12, 16); c.fillStyle = skins[Math.floor(r() * skins.length)]; c.beginPath(); c.arc(x + 6, y + 5, 5, 0, TAU); c.fill(); if (r() < 0.2) { c.fillStyle = tops[Math.floor(r() * tops.length)]; c.fillRect(x + 1, y - 1, 10, 3); } } }); }
+function tnBannerTex() { return vrTexOnce('tnBanner', 1024, 128, (c, w, h) => { c.fillStyle = '#0f4d32'; c.fillRect(0, 0, w, h); c.fillStyle = 'rgba(255,255,255,.92)'; c.font = `900 64px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; for (let k = 0; k < 2; k++) c.fillText('LA RÉCRÉ OPEN', 256 + k * 512, 66); }, true); }
+const TN_SKIN = [[0.93, 0.76, 0.62, 1], [0.78, 0.57, 0.42, 1], [0.55, 0.38, 0.26, 1], [0.98, 0.84, 0.72, 1]], TN_HAIR = [[0.2, 0.13, 0.08, 1], [0.08, 0.06, 0.05, 1], [0.6, 0.45, 0.2, 1], [0.35, 0.2, 0.1, 1]];
 function tnWorld(X) {
-  const st = E.st, V = st && st.t3; if (!V) return; const { lit, shadow } = X, Gv = tnGeoVR(), G = tnG(st), dz = V.vr ? 0 : Gv.zc - G.zc, dy = V.vr ? 0 : Gv.y0 - G.y0, y0 = Gv.y0, zc = Gv.zc, W = tnW(st);
-  const clay = [0.78, 0.42, 0.24, 1], clayD = [0.66, 0.34, 0.19, 1], line = [0.97, 0.96, 0.92, 1];
-  lit(X.M.box, M4.mul(M4.tr(0, y0 - 0.02, zc), M4.sc(TN.Wd + 7.3, 0.04, TN.L + 12.8)), clayD); /* zone de jeu */
-  lit(X.M.box, M4.mul(M4.tr(0, y0 - 0.015, zc), M4.sc(TN.Wd + 2, 0.04, TN.L + 2)), clay);
-  const ln = (x, z, w, d) => lit(X.M.box, M4.mul(M4.tr(x, y0 + 0.003, z), M4.sc(w, 0.006, d)), line);
+  const st = E.st, V = st && st.t3; if (!V) return; const { lit, shadow, quad } = X, Gv = tnGeoVR(), G = tnG(st), dz = V.vr ? 0 : Gv.zc - G.zc, dy = V.vr ? 0 : Gv.y0 - G.y0, y0 = Gv.y0, zc = Gv.zc;
+  const line = [0.97, 0.96, 0.92, 1], PW = TN.Wd + 7.3, PL = TN.L + 12.8;
+  /* terre battue texturée (reçoit les ombres), bordure de la zone de jeu */
+  quad(tnClayTex(), M4.mul(M4.tr(0, y0 + 0.001, zc), M4.mul(M4.rx(-Math.PI / 2), M4.sc(PW, PL, 1))), 1, 1, [PW / 2.2, PL / 2.2]);
+  lit(X.M.box, M4.mul(M4.tr(0, y0 - 0.03, zc), M4.sc(PW + 0.3, 0.06, PL + 0.3)), [0.55, 0.28, 0.15, 1]);
+  const ln = (x, z, w, d) => lit(X.M.box, M4.mul(M4.tr(x, y0 + 0.002, z), M4.sc(w, 0.004, d)), line, 0, [0.05, 4]);
   for (const sx of [-1, 1]) { ln(sx * TN.Wd / 2, zc, 0.05, TN.L); ln(sx * TN.Ws / 2, zc, 0.05, TN.L); }
   for (const sz of [-1, 1]) { ln(0, zc + sz * (TN.L / 2 - 0.05), TN.Wd, 0.1); ln(0, zc + sz * TN.SV, TN.Ws, 0.05); ln(0, zc + sz * (TN.L / 2 - 0.15), 0.05, 0.1); }
   ln(0, zc, 0.05, TN.SV * 2);
-  /* filet : poteaux, câble, bande blanche, maille */
-  const nw = TN.Wd + 1.828; for (const sx of [-1, 1]) lit(X.M.cyl, M4.mul(M4.tr(sx * nw / 2, y0, zc), M4.sc(0.04, TN.NP + 0.03, 0.04)), [0.15, 0.3, 0.2, 1]);
-  for (const sx of [-1, 1]) { const x0 = sx * nw / 2, x1 = 0, y_0 = TN.NP, y_1 = TN.NC, L = Math.hypot(x1 - x0, y_1 - y_0); lit(X.M.box, M4.mul(M4.tr((x0 + x1) / 2, y0 + (y_0 + y_1) / 2 - 0.03, zc), M4.mul(M4.rz(Math.atan2(y_1 - y_0, x1 - x0)), M4.sc(L, 0.06, 0.012))), line); }
-  lit(X.M.box, M4.mul(M4.tr(0, y0 + TN.NC / 2, zc), M4.sc(0.05, TN.NC, 0.014)), line); /* sangle centrale */
-  if (VR.R && VR.R.netT) { const R = VR.R; for (const sx of [-1, 1]) { X.quad(R.netT, M4.mul(M4.tr(sx * nw / 4, y0 + (TN.NC + TN.NP) / 4 - 0.02, zc), M4.sc(nw / 2, (TN.NC + TN.NP) / 2 - 0.04, 1)), 1); } }
-  /* clôture verte et gradins discrets */
-  const fz = TN.L / 2 + 6.4, fx3 = TN.Wd / 2 + 3.66; for (const [x, z, w, d] of [[0, zc - fz, fx3 * 2, 0.06], [0, zc + fz, fx3 * 2, 0.06], [-fx3, zc, 0.06, fz * 2], [fx3, zc, 0.06, fz * 2]]) lit(X.M.box, M4.mul(M4.tr(x, y0 + 1.5, z), M4.sc(w, 3, d)), [0.1, 0.32, 0.2, 1]);
-  /* joueurs : silhouettes + raquettes */
-  for (const p of st.players) { const P = V.pads[p.seat]; if (!P || !P.p) continue; if (V.vr && !p.bot) continue; const c = vrHex(SEATS[p.seat].c), x = P.p[0], z = P.p[2] + dz, yb = P.p[1] + dy;
-    shadow(x, y0 + 0.004, z, 0.35, 0.35, 0.3);
-    for (const lx of [-0.1, 0.1]) lit(X.M.cyl, M4.mul(M4.tr(x + lx, yb, z), M4.sc(0.065, 0.85, 0.065)), [0.95, 0.95, 0.95, 1]);
-    lit(X.M.cyl, M4.mul(M4.tr(x, yb + 0.85, z), M4.sc(0.2, 0.6, 0.14)), [...c, 1]); lit(X.M.sph, M4.mul(M4.tr(x, yb + 1.62, z), M4.sc(0.12, 0.13, 0.12)), [0.92, 0.75, 0.6, 1]);
-    const Pd = { p: [x, yb, z], sw: P.sw, bh: P.bh }; const tmp = V.pads[p.seat]; V.pads[p.seat] = Pd; tnDrawRacket(X, tnBotRacketM(V, G, p.seat), [...c, 1]); V.pads[p.seat] = tmp; }
-  if (V.vr && V.P) tnDrawRacket(X, V.P, [0.85, 0.15, 0.2, 1]);
+  /* filet : poteaux verts, câble, bande blanche, sangle, maille */
+  const nw = TN.Wd + 1.828; for (const sx of [-1, 1]) { lit(X.M.cyl, M4.mul(M4.tr(sx * nw / 2, y0, zc), M4.sc(0.045, TN.NP + 0.03, 0.045)), [0.1, 0.32, 0.2, 1], 0, [0.4, 30]); lit(X.M.box, M4.mul(M4.tr(sx * nw / 2, y0 + TN.NP - 0.1, zc + 0.05), M4.sc(0.05, 0.08, 0.06)), [0.1, 0.1, 0.1, 1]); }
+  for (const sx of [-1, 1]) { const x0 = sx * nw / 2, y_0 = TN.NP, y_1 = TN.NC, L = Math.hypot(x0, y_0 - y_1); lit(X.M.box, M4.mul(M4.tr(x0 / 2, y0 + (y_0 + y_1) / 2 - 0.03, zc), M4.mul(M4.rz(Math.atan2(y_1 - y_0, -x0)), M4.sc(L, 0.06, 0.012))), line); }
+  lit(X.M.box, M4.mul(M4.tr(0, y0 + TN.NC / 2, zc), M4.sc(0.05, TN.NC, 0.014)), line);
+  if (VR.R && VR.R.netT) { const R = VR.R; for (const sx of [-1, 1]) quad(R.netT, M4.mul(M4.tr(sx * nw / 4, y0 + (TN.NC + TN.NP) / 4 - 0.02, zc), M4.sc(nw / 2, (TN.NC + TN.NP) / 2 - 0.04, 1)), 1); }
+  /* bâches vertes avec le nom du tournoi, tribunes et public, chaise d'arbitre */
+  const fz = PL / 2, fx3 = PW / 2;
+  for (const [x, z, w, ry] of [[0, zc - fz, PW, 0], [0, zc + fz, PW, Math.PI], [-fx3, zc, PL, Math.PI / 2], [fx3, zc, PL, -Math.PI / 2]]) {
+    lit(X.M.box, M4.mul(M4.tr(x, y0 + 1.1, z), M4.mul(M4.ry(ry), M4.sc(w, 2.2, 0.05))), [0.06, 0.3, 0.19, 1]);
+    quad(tnBannerTex(), M4.mul(M4.tr(x, y0 + 0.55, z), M4.mul(M4.ry(ry), M4.mul(M4.tr(0, 0, 0.03), M4.sc(w * 0.98, 0.7, 1)))), 1, 0, [-Math.round(w / 8), 1]); }
+  for (const side of [-1, 1]) { /* tribunes sur les côtés : gradins en béton, public */
+    for (let r = 0; r < 8; r++) { const x = side * (fx3 + 0.6 + r * 0.8), y = y0 + 0.5 + r * 0.42; lit(X.M.box, M4.mul(M4.tr(x, y / 2 + y0 / 2, zc), M4.sc(0.8, y - y0 + 0.02, PL * 0.92)), [0.55, 0.56, 0.6, 1]); }
+    quad(tnCrowdTex(), M4.mul(M4.tr(side * (fx3 + 3.4), y0 + 2.45, zc), M4.mul(M4.ry(-side * Math.PI / 2), M4.mul(M4.rx(side * 0 - 0.48), M4.sc(PL * 0.9, 3.9, 1)))), 1); }
+  { const cx = -(nw / 2 + 0.9); /* chaise d'arbitre */
+    for (const [ox, oz] of [[-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3]]) lit(X.M.cyl, M4.mul(M4.tr(cx + ox, y0, zc + oz), M4.sc(0.025, 1.8, 0.025)), [0.12, 0.35, 0.22, 1]);
+    lit(X.M.box, M4.mul(M4.tr(cx, y0 + 1.85, zc), M4.sc(0.7, 0.08, 0.7)), [0.12, 0.35, 0.22, 1]); lit(X.M.box, M4.mul(M4.tr(cx - 0.32, y0 + 2.2, zc), M4.sc(0.06, 0.7, 0.7)), [0.12, 0.35, 0.22, 1]);
+    vrHuman(X, { x: cx, y: y0 + 1.0, z: zc, yaw: Math.PI / 2, shirt: [0.15, 0.2, 0.35, 1], shorts: [0.2, 0.22, 0.28, 1], skin: TN_SKIN[1], run: 0 }); }
+  /* joueurs */
+  for (const p of st.players) { const P = V.pads[p.seat]; if (!P || !P.p) continue; if (V.vr && !p.bot) continue; const sg = tnSgn(V, TEAM(p.seat)), c = vrHex(SEATS[p.seat].c);
+    const x = P.p[0], z = P.p[2] + dz, yb = P.p[1] + dy, run = Math.hypot(P.v[0], P.v[2]) / 5;
+    const hand = vrHuman(X, { x, y: yb, z, yaw: sg > 0 ? Math.PI : 0, shirt: [...c, 1], shorts: [0.96, 0.96, 0.98, 1], skin: TN_SKIN[p.seat % 4], hair: TN_HAIR[p.seat % 4], run, ph: P.ph || 0, sw: P.sw, bh: P.bh });
+    if (hand) tnDrawRacket(X, M4.mul(hand, M4.tr(0, -0.02, 0)), [...c.map((v) => v * 0.6), 1]); }
+  if (V.vr && V.P) tnDrawRacket(X, V.P, [0.75, 0.1, 0.16, 1]);
   const b = V.b.p, show = !(V.state === 'serve' && V.held && !V.hp);
-  if (show) { const bx = b[0], by = b[1] + dy, bz = b[2] + dz; lit(X.M.sph, M4.mul(M4.tr(bx, by, bz), M4.sc(TN.R, TN.R, TN.R)), [0.85, 0.95, 0.2, 1]); const hh = by - y0; if (hh < 6) shadow(bx, y0 + 0.004, bz, TN.R * 1.3, TN.R * 1.3, 0.45 * Math.max(0.15, 1 - hh * 0.4)); }
+  if (show) { const bx = b[0], by = b[1] + dy, bz = b[2] + dz; lit(X.M.sph, M4.mul(M4.tr(bx, by, bz), M4.sc(TN.R, TN.R, TN.R)), [0.86, 0.95, 0.22, 1], 0, [0.05, 6]); const hh = by - y0; if (hh < 6) shadow(bx, y0 + 0.004, bz, TN.R * 1.3, TN.R * 1.3, 0.45 * Math.max(0.15, 1 - hh * 0.4)); }
 }
 
 /* ---------- branchement sur le tennis ---------- */
@@ -328,7 +332,7 @@ function tnWorld(X) {
     st.t3.ts = TN_SPEED2D; tnStep(st, TN_G2, dt * TN_SPEED2D, touch); tnTo2D(st);
   };
   TG.round = function (st) { br.call(this, st); if (st.t3) { tnInit(st, st.t3.vr); if (!st.t3.vr) tnTo2D(st); } };
-  TG.vr3d = { outdoor: true, noSurface: true, noCabinet: true, width: 1.2, top: 0, onFrame: tnFrame, world: tnWorld,
+  TG.vr3d = { outdoor: true, noSurface: true, noCabinet: true, width: 1.2, top: 0, onFrame: tnFrame, world: tnWorld, shadowBox: () => { const st = E.st, V = st && st.t3, zc = tnGeoVR().zc; return [0, VR.fy, zc, TN.L / 2 + 4]; },
     pieces: () => [], area: (st) => [0, 0, 1000, (st.H || 1000)],
     scoreM: () => { return M4.mul(M4.tr(0, VR.fy + 4.2, -0.5 - TN.L - 6.2), M4.sc(8, 2, 1)); },
     help: (st) => (st && st.t3 && st.t3.vr ? ['🎾 Ta raquette est dans ta main', '🏃 Stick de la main libre : courir · X : placement automatique ' + ((DB.tnAuto ?? 1) ? '(oui)' : '(non)'), '🎯 Service : serre le grip de la main libre pour tenir la balle, lâche-le en levant le bras : la balle monte, frappe-la en haut', '🕹️ Joystick ↕ (raquette) : incliner le tamis · clic : changer de main · B : aide à la frappe ' + ((DB.tnAssist ?? 1) ? '(oui)' : '(non)')] : ['👆 Ton doigt place ton joueur ; doigt levé, il court tout seul vers la balle', '🎾 Glisse vers le filet pour frapper : vite = lift, très vite sur balle haute = smash · doigt immobile = slice · doigt tiré vers toi = amorti · geste de côté = balle courte croisée']) };
