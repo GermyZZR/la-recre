@@ -8,41 +8,50 @@ function ctvSim(st) { return !!(E.xr && typeof VR !== 'undefined' && VR.mode ===
 function ctvW(x, y, l) { return [(l || 0) * CTV.K, VR.fy + (CTV.PY - y) * CTV.K, -(x - CTV.PX) * CTV.K]; }
 const ctvSL = () => ctvW(SL.x, SL.y, 0);
 
+/* lance-pierre tenu dans la main faible (gauche) : le manche suit le poing, la fourche pointe vers le haut et l'avant */
+const CTS = { C: [0, 0.165, -0.035], TIP: 0.058, PULL: 0.55, GRAB: 0.14 };
+function ctvLocal(M, p) { return [M[0] * p[0] + M[4] * p[1] + M[8] * p[2] + M[12], M[1] * p[0] + M[5] * p[1] + M[9] * p[2] + M[13], M[2] * p[0] + M[6] * p[1] + M[10] * p[2] + M[14]]; }
+function ctvStandM() { const S = ctvSL(); return new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, S[0], S[1] - CTS.C[1], S[2] - CTS.C[2], 1]); }
+function ctvToGame(w) { return { x: CTV.PX - w[2] / CTV.K, y: CTV.PY - (w[1] - VR.fy) / CTV.K, l: w[0] / CTV.K }; }
 function ctvFrame(frame, s, t) {
-  const st = E.st; if (!st || !ctvSim(st)) { if (typeof VR !== 'undefined') VR.noDot = 0; return false; }
-  const V = (st.cv = st.cv || {}), dt = clamp((t - (V.lt || t)) / 1000, 0, 0.05); V.lt = t; VR.noDot = 1;
-  const p = st.players[st.turn], mine = p && !p.bot, armed = mine && !st.shooting && st.n < st.Q.length && st.phase === 'play', S = ctvSL();
-  let grab = null, trig = false;
+  const st = E.st; if (!st || !ctvSim(st)) { if (typeof VR !== 'undefined') { VR.noDot = 0; VR.hideRay = null; } return false; }
+  const V = (st.cv = st.cv || {}), dt = clamp((t - (V.lt || t)) / 1000, 0, 0.05); V.lt = t; VR.noDot = 1; VR.hideRay = 'left';
+  const p = st.players[st.turn], mine = p && !p.bot, armed = mine && !st.shooting && st.n < st.Q.length && st.phase === 'play';
+  let L = null, R = null;
   for (const src of s.inputSources) { if (!src.gamepad || !(src.gripSpace || src.targetRaySpace)) continue; const pose = frame.getPose(src.gripSpace || src.targetRaySpace, VR.ref); if (!pose) continue;
-    const gp = src.gamepad, bt = (i) => !!(gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > 0.5)), hd = src.handedness || 'right', m = pose.transform.matrix, hp = [m[12], m[13], m[14]];
-    if (bt(0)) trig = trig || !V['t' + hd]; V['t' + hd] = bt(0);
-    const g = bt(1); if (armed && g && (V.hand === hd || (!V.hand && v3len(v3sub(hp, S)) < 0.35))) { V.hand = hd; grab = { hp, src }; } else if (V.hand === hd && !g) V.rel = { hp: V.last || hp, src }; }
-  if (trig && st.shooting && mine) GMAP.chamboule.power(st); /* gâchette en vol : pouvoir */
-  V.pull = null;
-  if (grab) { let d = v3sub(grab.hp, S); const L = v3len(d); if (L > CTV.PULL) d = v3k(d, CTV.PULL / L); V.pull = v3add(S, d, 1); V.last = V.pull;
-    V.buzz = (V.buzz || 0) + dt; if (V.buzz > 0.07) { V.buzz = 0; try { grab.src.gamepad.hapticActuators[0].pulse(0.1 + 0.6 * Math.min(1, L / CTV.PULL), 40); } catch (e) {} }
-    /* traction convertie en unités du jeu 2D : main vers soi (+z) = vers l'arrière (−x) ; main vers le bas (−y) = vers le bas (+y) */
-    st.pull = { id: 'vr', x: SL.x - (d[2] / CTV.PULL) * SL.max, y: SL.y - (d[1] / CTV.PULL) * SL.max }; }
-  else if (V.rel) { /* lâcher : on tire */
-    const d = v3sub(V.rel.hp, S), L = v3len(d); if (L > 0.08) { const px = SL.x - (d[2] / CTV.PULL) * SL.max, py = SL.y - (d[1] / CTV.PULL) * SL.max; GMAP.chamboule.launch(st, ((SL.x - px) / SL.max) * 40, ((SL.y - py) / SL.max) * 40); try { V.rel.src.gamepad.hapticActuators[0].pulse(1, 60); } catch (e) {} }
-    st.pull = null; V.rel = null; V.hand = null; V.last = null; }
-  else if (st.pull && st.pull.id === 'vr') st.pull = null;
+    const gp = src.gamepad, bt = (i) => !!(gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > 0.5)), o = { src, m: pose.transform.matrix, trig: bt(0), grip: bt(1) };
+    if ((src.handedness || 'right') === 'left') L = o; else R = o; }
+  V.M = L ? L.m : ctvStandM(); V.held = !!L; /* sans manette gauche : lance-pierre sur un piquet */
+  const C = ctvLocal(V.M, CTS.C), tl = ctvLocal(V.M, [-CTS.TIP, CTS.C[1] + 0.02, CTS.C[2]]), tr = ctvLocal(V.M, [CTS.TIP, CTS.C[1] + 0.02, CTS.C[2]]); V.C = C; V.tips = [tl, tr];
+  const rp = R ? [R.m[12], R.m[13], R.m[14]] : null, rt = R && (R.trig || R.grip);
+  if (R && R.trig && !V.rtPrev && st.shooting && mine) GMAP.chamboule.power(st); /* gâchette en vol : pouvoir */
+  V.rtPrev = R && R.trig;
+  if (armed && rp && rt && (V.pulling || (!V.rtHeld && v3len(v3sub(rp, C)) < CTS.GRAB))) V.pulling = true;
+  if (V.pulling && armed && rp && rt) { let d = v3sub(rp, C); const Ln = v3len(d); if (Ln > CTS.PULL) d = v3k(d, CTS.PULL / Ln); V.pouch = v3add(C, d, 1); V.pw = Math.min(1, v3len(d) / CTS.PULL);
+    const dir = v3k(d, -1 / (v3len(d) || 1)), sp = V.pw * 40; V.aim = { v: [-dir[2] * sp, -dir[1] * sp, dir[0] * sp], g: ctvToGame(C) };
+    V.buzz = (V.buzz || 0) + dt; if (V.buzz > 0.06) { V.buzz = 0; try { R.src.gamepad.hapticActuators[0].pulse(0.08 + 0.55 * V.pw, 30); } catch (e) {} try { L.src.gamepad.hapticActuators[0].pulse(0.05 + 0.3 * V.pw, 30); } catch (e) {} } }
+  else if (V.pulling) { /* on lâche l'élastique */
+    if (armed && V.aim && V.pw > 0.12) { const G = GMAP.chamboule, a = V.aim, gx = clamp(a.g.x, 150, 340), gy = clamp(a.g.y, 430, 685); G.launch(st, a.v[0], a.v[1]); const b = st._balls[0]; if (b) MT.Body.setPosition(b, { x: gx, y: gy }); st.cl = { l: a.g.l, vl: a.v[2] };
+      try { R.src.gamepad.hapticActuators[0].pulse(1, 50); L.src.gamepad.hapticActuators[0].pulse(0.8, 70); } catch (e) {} }
+    V.pulling = false; V.pouch = null; V.aim = null; V.pw = 0; }
+  V.rtHeld = !!rt; if (!V.pulling) { V.pouch = null; V.aim = null; }
   const left = st.Q.length - st.n;
-  st.vmsg = !mine ? 'Au tour de ' + pname(st, p ? p.seat : 0) : st.shooting ? '🐑 En vol ! Gâchette : pouvoir' : armed ? (V.pull ? 'Vise… et lâche !' : 'Attrape la poche du lance-pierre au grip') : '';
+  st.vmsg = !mine ? 'Au tour de ' + pname(st, p ? p.seat : 0) : st.shooting ? '🐑 En vol ! Gâchette : pouvoir' : armed ? (V.pulling ? 'Vise avec le lance-pierre… et lâche !' : V.held ? 'Main droite : attrape l’élastique (gâchette ou grip)' : 'Prends le lance-pierre dans la main gauche') : '';
   if (mine) st.vmsg += '  ·  🐑 ×' + left + '  ·  🐺 ×' + (st.kg ? st.kg.length : 0);
   return true;
 }
-
 function ctvSeg(X, a, b, r, col, wood) { /* cylindre entre deux points */ const d = v3sub(b, a), L = v3len(d) || 1e-6, y = v3k(d, 1 / L), t = Math.abs(y[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
   let x = [y[1] * t[2] - y[2] * t[1], y[2] * t[0] - y[0] * t[2], y[0] * t[1] - y[1] * t[0]]; const xl = v3len(x); x = v3k(x, 1 / xl); const z = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]];
   X.lit(X.M.cyl, new Float32Array([x[0] * r, x[1] * r, x[2] * r, 0, d[0], d[1], d[2], 0, z[0] * r, z[1] * r, z[2] * r, 0, a[0], a[1], a[2], 1]), col, wood); }
-function ctvSheep(X, x, y, a, kind, r, at) { const { lit } = X, w = at || ctvW(x, y, 0), M = M4.mul(M4.tr(w[0], w[1], w[2]), M4.rx(-a)), R = r * CTV.K;
+function ctvSheep(X, x, y, a, kind, r, at, Mo) { const { lit } = X, w = at || ctvW(x, y, 0), M = Mo ? new Float32Array([Mo[0], Mo[1], Mo[2], 0, Mo[4], Mo[5], Mo[6], 0, Mo[8], Mo[9], Mo[10], 0, w[0], w[1], w[2], 1]) : M4.mul(M4.tr(w[0], w[1], w[2]), M4.rx(-a)), R = r * CTV.K;
   if (kind === 'petard') { lit(X.M.cyl, M4.mul(M, M4.mul(M4.tr(0, -R * 0.9, 0), M4.sc(R * 0.6, R * 1.8, R * 0.6))), [0.85, 0.12, 0.1, 1], 0, [0.4, 30]); lit(X.M.cyl, M4.mul(M, M4.mul(M4.tr(0, R * 0.9, 0), M4.sc(R * 0.08, R * 0.5, R * 0.08))), [0.2, 0.15, 0.1, 1]); return; }
   const wool = kind === 'belier' ? [0.78, 0.74, 0.68, 1] : [0.97, 0.97, 0.95, 1]; let sd = 5; const rr = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
   lit(X.M.sph, M4.mul(M, M4.sc(R, R * 0.92, R)), wool, 0, [0.05, 6]); for (let i = 0; i < 9; i++) { const u = rr() * TAU, v = rr() * Math.PI - Math.PI / 2; lit(X.M.sph, M4.mul(M, M4.mul(M4.tr(Math.cos(u) * Math.cos(v) * R * 0.75, Math.sin(v) * R * 0.7, Math.sin(u) * Math.cos(v) * R * 0.75), M4.sc(R * 0.45, R * 0.45, R * 0.45))), wool, 0, [0.05, 6]); }
   const Hd = M4.mul(M, M4.tr(0, R * 0.1, -R * 0.85)); lit(X.M.sph, M4.mul(Hd, M4.sc(R * 0.42, R * 0.48, R * 0.4)), [0.15, 0.13, 0.13, 1], 0, [0.2, 20]);
   for (const sx of [-1, 1]) { lit(X.M.sph, M4.mul(Hd, M4.mul(M4.tr(sx * R * 0.17, R * 0.1, -R * 0.33), M4.sc(R * 0.11, R * 0.13, R * 0.05))), [1, 1, 1, 1]); lit(X.M.sph, M4.mul(Hd, M4.mul(M4.tr(sx * R * 0.17, R * 0.08, -R * 0.37), M4.sc(R * 0.05, R * 0.06, R * 0.03))), [0.05, 0.05, 0.05, 1]); lit(X.M.sph, M4.mul(Hd, M4.mul(M4.tr(sx * R * 0.42, R * 0.15, 0), M4.mul(M4.rz(sx * 0.6), M4.sc(R * 0.24, R * 0.09, R * 0.12)))), [0.15, 0.13, 0.13, 1]);
     if (kind === 'belier') lit(X.M.sph, M4.mul(Hd, M4.mul(M4.tr(sx * R * 0.38, R * 0.35, R * 0.1), M4.sc(R * 0.2, R * 0.28, R * 0.28))), [0.55, 0.42, 0.25, 1], 0, [0.3, 20]); }
+  for (const lx of [-1, 1]) for (const lz of [-1, 1]) lit(X.M.cyl, M4.mul(M, M4.mul(M4.tr(lx * R * 0.4, -R * 1.25, lz * R * 0.4), M4.sc(R * 0.11, R * 0.5, R * 0.11))), [0.15, 0.13, 0.13, 1]);
+  lit(X.M.sph, M4.mul(M, M4.mul(M4.tr(0, R * 0.15, R * 0.95), M4.sc(R * 0.22, R * 0.2, R * 0.2))), wool, 0, [0.05, 6]);
   if (kind === 'rebond') lit(X.M.cyl, M4.mul(M, M4.sc(R * 1.15, R * 0.08, R * 1.15)), [0.3, 0.6, 1, 1], 0, [0.6, 40]);
 }
 function ctvWolf(X, x, y, a, helm, r) { const { lit } = X, w = ctvW(x, y, 0), M = M4.mul(M4.tr(w[0], w[1], w[2]), M4.rx(-a)), R = r * CTV.K, fur = [0.45, 0.45, 0.5, 1];
@@ -72,16 +81,19 @@ function ctvWorld(X) {
     else if (m === 'v') { VR.noCast = 1; lit(X.M.box, M4.mul(M, sc), [0.7, 0.88, 0.98, 0.45], 0, [0.9, 90]); VR.noCast = 0; }
     else { lit(X.M.box, M4.mul(M, sc), [0.8, 0.12, 0.1, 1], 0, [0.4, 30]); lit(X.M.box, M4.mul(M, M4.mul(M4.tr(0, 0, 0), M4.sc(D * CTV.K * 1.01, bh * CTV.K * 0.3, bw * CTV.K * 1.01))), [1, 0.85, 0.2, 1]); } }
   for (const k of st.kg || []) ctvWolf(X, k[0], k[1], k[2], k[3], 27);
-  for (const b of st.balls || []) { const R0 = b[3] === 'belier' ? 34 : 30, d = Math.hypot(b[0] - SL.x, b[1] - SL.y); ctvSheep(X, b[0], b[1], b[2], b[3], 5 + (R0 - 5) * clamp(d / 400, 0, 1)); } /* il grossit en s'éloignant : petit dans la main, taille réelle à l'impact */
+  const cl = st.cl ? st.cl.l : 0; for (const b of st.balls || []) { const R0 = b[3] === 'belier' ? 34 : 30, d = Math.hypot(b[0] - SL.x, b[1] - SL.y); ctvSheep(X, b[0], b[1], b[2], b[3], 1.6 + (R0 - 1.6) * clamp(d / 450, 0, 1), ctvW(b[0], b[1], cl)); } /* il grossit en s'éloignant : petit dans la main, taille réelle à l'impact */
   /* lance-pierre : fourche en bois, élastiques, poche (avec le mouton prêt) */
-  const S = ctvSL(), wood = [0.5, 0.32, 0.16, 1], fk = [S[0], S[1] - 0.2, S[2] - 0.02], tips = [[S[0] - 0.13, S[1] + 0.06, S[2] - 0.04], [S[0] + 0.13, S[1] + 0.06, S[2] - 0.04]];
-  ctvSeg(X, [S[0], gY, S[2] - 0.02], fk, 0.035, wood, 1); for (const tp of tips) { ctvSeg(X, fk, tp, 0.028, wood, 1); lit(X.M.sph, M4.mul(M4.tr(tp[0], tp[1], tp[2]), M4.sc(0.03, 0.03, 0.03)), [0.35, 0.22, 0.12, 1]); }
-  const armed = !st.shooting && st.n < st.Q.length, pouch = V.pull || S;
-  for (const tp of tips) ctvSeg(X, tp, [pouch[0] + (tp[0] - S[0]) * 0.35, pouch[1], pouch[2]], 0.009, [0.55, 0.18, 0.14, 1]);
-  lit(X.M.box, M4.mul(M4.tr(pouch[0], pouch[1] - 0.02, pouch[2] + 0.02), M4.sc(0.11, 0.05, 0.07)), [0.35, 0.22, 0.12, 1]);
-  if (armed && st.Q[st.n]) { const P = st.pull || { x: SL.x, y: SL.y }; const q = V.pull || S; ctvSheep(X, 0, 0, 0, st.Q[st.n], 5, q); }
-  /* pointillés de trajectoire (même calcul que le jeu 2D) */
-  if (st.pull) { const P = st.pull; let x = SL.x, y = SL.y, ux = ((SL.x - P.x) / SL.max) * 40, uy = ((SL.y - P.y) / SL.max) * 40; for (let i = 0; i < 26; i++) { for (let k = 0; k < 2; k++) { x += ux; y += uy; uy += 0.55; } const q = ctvW(x, y, 0), rr = 0.07 - i * 0.002; lit(X.M.sph, M4.mul(M4.tr(q[0], q[1], q[2]), M4.sc(rr, rr, rr)), [1, 1, 1, 0.95], 0, [1, 4]); } }
+  const S = ctvSL(), wood = [0.5, 0.32, 0.16, 1], Mh = V.M || ctvStandM(), Lp = (q) => ctvLocal(Mh, q), armed = !st.shooting && st.n < st.Q.length;
+  if (!V.held) ctvSeg(X, [S[0], gY, S[2] - CTS.C[2]], Lp([0, -0.07, 0]), 0.03, wood, 1); /* piquet quand personne ne le tient */
+  const fk = Lp([0, 0.07, -0.01]), tips = V.tips || [Lp([-CTS.TIP, CTS.C[1] + 0.02, CTS.C[2]]), Lp([CTS.TIP, CTS.C[1] + 0.02, CTS.C[2]])];
+  ctvSeg(X, Lp([0, -0.075, 0.005]), fk, 0.017, wood, 1); ctvSeg(X, Lp([0, -0.05, 0.005]), Lp([0, 0.03, 0]), 0.02, [0.3, 0.18, 0.1, 1]); /* manche + poignée cuir */
+  for (const tp of tips) { ctvSeg(X, fk, tp, 0.012, wood, 1); lit(X.M.sph, M4.mul(M4.tr(tp[0], tp[1], tp[2]), M4.sc(0.013, 0.013, 0.013)), [0.42, 0.27, 0.13, 1]); }
+  const C = V.C || Lp(CTS.C), pouch = V.pouch || Lp([0, CTS.C[1], CTS.C[2] + 0.012]), side = v3sub(tips[1], tips[0]), sl = v3len(side) || 1, sdir = v3k(side, 1 / sl);
+  const pl = v3add(pouch, sdir, -0.018), pr = v3add(pouch, sdir, 0.018);
+  ctvSeg(X, tips[0], pl, 0.0045, [0.7, 0.2, 0.15, 1]); ctvSeg(X, tips[1], pr, 0.0045, [0.7, 0.2, 0.15, 1]); ctvSeg(X, pl, pr, 0.008, [0.35, 0.22, 0.12, 1]);
+  if (armed && st.Q[st.n]) ctvSheep(X, 0, 0, 0, st.Q[st.n], 1.6, v3add(pouch, v3sub(C, pouch), 0.01), Mh); /* notre mouton, en détail, posé dans la poche */
+  /* pointillés de trajectoire en 3D (même pas de temps que le jeu 2D) */
+  if (V.aim) { let { x, y, l } = V.aim.g, [ux, uy, ul] = V.aim.v; for (let i = 0; i < 30; i++) { for (let k = 0; k < 2; k++) { x += ux; y += uy; l += ul; uy += 0.55; } if (y > CAT_GY) break; const q = ctvW(x, y, l), rr = 0.06 - i * 0.0015; lit(X.M.sph, M4.mul(M4.tr(q[0], q[1], q[2]), M4.sc(rr, rr, rr)), [1, 1, 1, 0.95], 0, [1, 4]); } }
   /* moutons en attente, robot qui tire à son tour */
   for (let i = st.n + 1; i < st.Q.length; i++) { const j = i - st.n - 1; ctvSheep(X, 0, 0, 0, st.Q[i], 5, [S[0] - 0.35 - j * 0.24, fy + 0.02 + 0.1, S[2] + 0.35]); }
   const p = st.players[st.turn]; if (p && p.bot) vrOpponent(X, p.seat, 0.9, fy, 0.2, 0, { arms: 'forward' });
@@ -89,8 +101,11 @@ function ctvWorld(X) {
 }
 (function () {
   const G = GMAP.chamboule; if (!G) return; const bu = G.update;
-  G.update = function (st, dt, pr, held, taps, sticks, flicks, touch, raw) { if (ctvSim(st)) raw = []; return bu.call(this, st, dt, pr, held, taps, sticks, flicks, touch, raw); };
+  G.update = function (st, dt, pr, held, taps, sticks, flicks, touch, raw) { const vr = ctvSim(st); if (vr) raw = [];
+    if (vr && st.cl && st._balls && st._balls.length) { st.cl.l += st.cl.vl * dt * 60; const off = Math.abs(st.cl.l) > CTV.DEPTH / 2 + 26; /* à côté de la construction : le mouton passe sans rien toucher */
+      for (const b of st._balls) b.collisionFilter.mask = off ? 0 : 0xFFFFFFFF; if (off && st._balls.every((b) => Math.abs(st.cl.l) > 900)) for (const b of st._balls) MT.Body.setPosition(b, { x: b.position.x, y: 2000 }); }
+    const r = bu.call(this, st, dt, pr, held, taps, sticks, flicks, touch, raw); if (vr && !st.shooting && st.cl && !(st._balls || []).length) st.cl = null; return r; };
   G.vr3d = { outdoor: true, noGrass: true, noSurface: true, noCabinet: true, width: 1.2, top: 0, pieces: () => [], area: () => [0, 0, 1600, 900], onFrame: ctvFrame, world: ctvWorld,
     shadowBox: () => [0, VR.fy - 3, -18, 18], scoreM: () => M4.mul(M4.tr(0, VR.fy + 3.2, -8), M4.sc(3, 0.75, 1)),
-    help: (st) => (st && ctvSim(st) ? ['🐑 Serre le grip sur la poche du lance-pierre, tire vers toi', '🎯 Vise avec les pointillés et lâche le grip pour tirer', '⚡ Gâchette pendant le vol : pouvoir du mouton (trio, bélier, pétard, rebond)'] : null) };
+    help: (st) => (st && ctvSim(st) ? ['🪵 Main gauche : tiens le lance-pierre au grip, tourne-le pour voir ton mouton', '🐑 Main droite : attrape l’élastique (gâchette ou grip) et tire vers toi', '🎯 Vise avec le lance-pierre (pointillés), lâche pour tirer', '⚡ Gâchette pendant le vol : pouvoir du mouton (trio, bélier, pétard, rebond)'] : null) };
 })();
