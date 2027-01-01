@@ -398,8 +398,9 @@ function vrRender(frame, P, rays, t) {
     const neon = ['#ff4d6d', '#4dd2ff', '#ffd84a', '#7dff8a'];
     const outdoor = VR.mode === '3d' && E.g && E.g.vr3d && E.g.vr3d.outdoor;
     if (!VR.pt && outdoor) { /* stade en plein air : ciel et herbe autour */
-      gl.depthMask(false); draw(R.sky, R.cube, M4.mul(M4.tr(cam.x, cam.y, cam.z), M4.sc(150, 150, 150)), 3, (pr) => { gl.uniform3fv(pr.u.uT, [0.32, 0.55, 0.9]); gl.uniform3fv(pr.u.uB, [0.78, 0.86, 0.95]); gl.uniform1f(pr.u.uDay, 1); }); gl.depthMask(true);
-      { const Mg = M4.mul(M4.tr(0, fy - 0.11, -12), M4.sc(160, 0.1, 160)); draw(R.grass, R.cube, Mg, 3, (pr) => { gl.uniform3fv(pr.u.uC, [0.3, 0.52, 0.2]); gl.uniformMatrix4fv(pr.u.uW, false, Mg); }); }
+      const SK = E.g.vr3d.sky ? E.g.vr3d.sky() : [[0.32, 0.55, 0.9], [0.78, 0.86, 0.95], 1]; /* un jeu peut choisir son ciel (paysages du duel d'archers) */
+      gl.depthMask(false); draw(R.sky, R.cube, M4.mul(M4.tr(cam.x, cam.y, cam.z), M4.sc(150, 150, 150)), 3, (pr) => { gl.uniform3fv(pr.u.uT, SK[0]); gl.uniform3fv(pr.u.uB, SK[1]); gl.uniform1f(pr.u.uDay, SK[2]); }); gl.depthMask(true);
+      if (!E.g.vr3d.noGrass) { const Mg = M4.mul(M4.tr(0, fy - 0.11, -12), M4.sc(160, 0.1, 160)); draw(R.grass, R.cube, Mg, 3, (pr) => { gl.uniform3fv(pr.u.uC, [0.3, 0.52, 0.2]); gl.uniformMatrix4fv(pr.u.uW, false, Mg); }); }
     }
     if (!VR.pt && !outdoor) {
     gl.depthMask(false); draw(R.sky, R.cube, M4.mul(M4.tr(cam.x, cam.y, cam.z), M4.sc(80, 80, 80)), 3, (pr) => { gl.uniform3fv(pr.u.uT, [0.05, 0.05, 0.12]); gl.uniform3fv(pr.u.uB, [0.12, 0.08, 0.2]); gl.uniform1f(pr.u.uDay, 0); }); gl.depthMask(true);

@@ -37,20 +37,21 @@ function arGen(seed, n, lvl, solo) {
 function arH(st, x) { const h = st.h, i = clamp(x / 40, 0, h.length - 1.001), k = Math.floor(i); return lerp(h[k], h[k + 1], i - k); }
 function arObsY(o, T) { return o.y + (o.m ? Math.sin(T * 0.9 + o.ph) * o.m : 0); }
 /* collision d'un point avec le décor : 'g' sol, objet, ou null */
-function arHitWorld(st, x, y, T) {
+function arHitWorld(st, x, y, T, l = 0) { /* l : écart latéral (VR) ; les obstacles ont une épaisseur */
   if (y >= arH(st, x)) return 'g';
   for (const a of st.A) if (a.plat && Math.abs(x - a.x) < 60 && y > a.y && y < a.y + a.plat + 20) return 'p';
   for (const o of st.ob) {
     const gy = arH(st, o.x);
-    if (o.k === 'wall' && Math.abs(x - o.x) < o.w / 2 && y > gy - o.h) return o;
-    if (o.k === 'tree' && ((x - o.x) ** 2 + (y - (gy - o.h)) ** 2 < o.r * o.r || (Math.abs(x - o.x) < 16 && y > gy - o.h))) return o;
-    if (o.k === 'float') { const oy = arObsY(o, T); if (((x - o.x) / (o.w / 2)) ** 2 + ((y - oy) / 38) ** 2 < 1) return o; }
+    if (o.k === 'wall' && Math.abs(x - o.x) < o.w / 2 && y > gy - o.h && Math.abs(l) < 110) return o;
+    if (o.k === 'tree' && ((x - o.x) ** 2 + (y - (gy - o.h)) ** 2 + l * l < o.r * o.r || (Math.abs(x - o.x) < 16 && Math.abs(l) < 16 && y > gy - o.h))) return o;
+    if (o.k === 'float') { const oy = arObsY(o, T); if (((x - o.x) / (o.w / 2)) ** 2 + ((y - oy) / 38) ** 2 + (l / 90) ** 2 < 1) return o; }
   }
   return null;
 }
-function arHitArcher(st, x, y, skip) {
+function arHitArcher(st, x, y, skip, l = 0) {
   for (const a of st.A) { if (a.dead || a.seat === skip) continue;
-    if ((x - a.x) ** 2 + (y - (a.y - 104)) ** 2 < 22 * 22) return [a, 'tete'];
+    if ((x - a.x) ** 2 + (y - (a.y - 104)) ** 2 + l * l < 22 * 22) return [a, 'tete'];
+    if (Math.abs(l) > 22) continue;
     if (Math.abs(x - a.x) < 20 && y > a.y - 88 && y < a.y - 34) return [a, 'corps'];
     if (Math.abs(x - a.x) < 16 && y > a.y - 34 && y < a.y) return [a, 'jambes']; }
   return null;
@@ -76,14 +77,14 @@ defGame({
   /* vitesse de départ à partir du geste (tiré vers l'arrière) */
   vel(dx, dy) { const L = Math.hypot(dx, dy) || 1, p = clamp(L / 380, 0.08, 1); return [(-dx / L) * p * AR.VMAX, (-dy / L) * p * AR.VMAX, p]; },
   launchPt(a, vx, vy) { const L = Math.hypot(vx, vy) || 1; return [a.x + (vx / L) * 30, a.y - 80 + (vy / L) * 30]; },
-  fire(st, vx, vy) { const a = st.A[st.turn], [x, y] = this.launchPt(a, vx, vy); st.arrow = { x, y, vx, vy, t: 0, by: a.seat }; a.aim = Math.atan2(vy, vx); a.pw = 0; a.face = vx >= 0 ? 1 : -1; st.drag = null; fx('twang'); },
+  fire(st, vx, vy, vl, from) { const a = st.A[st.turn], [x, y] = from ? [from[0], from[1]] : this.launchPt(a, vx, vy); st.arrow = { x, y, vx, vy, t: 0, by: a.seat, l: from ? from[2] : 0, vl: vl || 0 }; a.aim = Math.atan2(vy, vx); a.pw = 0; a.face = vx >= 0 ? 1 : -1; st.drag = null; fx('twang'); },
   /* simulation (robots et pointillés) */
-  sim(st, x, y, vx, vy, tMax, skip, onPt) {
+  sim(st, x, y, vx, vy, tMax, skip, onPt, l = 0, vl = 0) {
     let T = st.T;
-    for (let t = 0; t < tMax; t += 1 / 60) { vx += st.wind * AR.WIND / 60; vy += AR.G / 60; x += vx / 60; y += vy / 60; T += 1 / 60; if (onPt) onPt(x, y, t);
+    for (let t = 0; t < tMax; t += 1 / 60) { vx += st.wind * AR.WIND / 60; vy += AR.G / 60; x += vx / 60; y += vy / 60; l += vl / 60; T += 1 / 60; if (onPt) onPt(x, y, t, l);
       if (x < -200 || x > st.W + 200 || y > 1000) return { x, y, t, end: 'out' };
-      const ha = arHitArcher(st, x, y, skip); if (ha) return { x, y, t, end: 'a', a: ha[0], z: ha[1] };
-      if (y > -200 && arHitWorld(st, x, y, T)) return { x, y, t, end: 'w' }; }
+      const ha = arHitArcher(st, x, y, skip, l); if (ha) return { x, y, t, end: 'a', a: ha[0], z: ha[1] };
+      if (y > -200 && arHitWorld(st, x, y, T, l)) return { x, y, t, end: 'w' }; }
     return { x, y, t: tMax, end: 'time' };
   },
   enemyOf(st, s) { return st.A.filter((a) => !a.dead && a.seat !== s && a.team !== st.A[s].team); },
@@ -108,16 +109,16 @@ defGame({
     /* flèche en vol */
     if (st.arrow) {
       const w = st.arrow;
-      for (let k = 0; k < 4; k++) { const h = dt / 4; w.vx += st.wind * AR.WIND * h; w.vy += AR.G * h; w.x += w.vx * h; w.y += w.vy * h; w.t += h;
-        if (w.x < -200 || w.x > st.W + 200 || w.y > 1000 || w.t > 4) { st.arrow = null; this.ev(st, 'miss', {}); st.wait = 0.3; st._after = 1; break; }
-        const ha = arHitArcher(st, w.x, w.y, w.t < 0.15 ? w.by : -1);
+      for (let k = 0; k < 4; k++) { const h = dt / 4; w.vx += st.wind * AR.WIND * h; w.vy += AR.G * h; w.x += w.vx * h; w.y += w.vy * h; w.l = (w.l || 0) + (w.vl || 0) * h; w.t += h;
+        if (w.x < -200 || w.x > st.W + 200 || w.y > 1000 || w.t > 4 || Math.abs(w.l || 0) > 2500) { st.arrow = null; this.ev(st, 'miss', {}); st.wait = 0.3; st._after = 1; break; }
+        const ha = arHitArcher(st, w.x, w.y, w.t < 0.15 ? w.by : -1, w.l || 0);
         if (ha) { const [tg, z] = ha, ally = st.teams && tg.team === st.A[w.by].team && tg.seat !== w.by, dmg = ally ? 0 : z === 'tete' ? 50 : z === 'corps' ? 34 : 20;
-          tg.hp = Math.max(0, tg.hp - dmg); tg.hit = 0.5; st.stuck.push({ s: tg.seat, dx: w.x - tg.x, dy: w.y - tg.y, a: Math.atan2(w.vy, w.vx) }); if (st.stuck.length > 30) st.stuck.shift();
+          tg.hp = Math.max(0, tg.hp - dmg); tg.hit = 0.5; st.stuck.push({ s: tg.seat, dx: w.x - tg.x, dy: w.y - tg.y, a: Math.atan2(w.vy, w.vx), l: w.l || 0, vl: w.vl || 0, vx: w.vx, vy: w.vy }); if (st.stuck.length > 30) st.stuck.shift();
           st.txt.push({ x: tg.x, y: tg.y - 150, s: ally ? 'Coéquipier !' : (z === 'tete' ? '🎯 TÊTE ! −' : '−') + dmg, c: z === 'tete' ? '#ffd84a' : '#fff', t: 1.6 });
           fx(dmg ? 'hit' : 'thunk'); if (tg.hp <= 0 && !tg.dead) { tg.dead = 1; fx('boom'); this.ev(st, 'ko', { s: tg.seat }); }
           st.arrow = null; st.wait = 0.55; st._after = 1; break; }
-        const hw = w.y > -200 ? arHitWorld(st, w.x, w.y, st.T) : null;
-        if (hw) { st.stuck.push({ s: -1, x: w.x, y: w.y, a: Math.atan2(w.vy, w.vx), o: hw.k === 'float' ? st.ob.indexOf(hw) : -1, oy: hw.k === 'float' ? w.y - arObsY(hw, st.T) : 0 }); if (st.stuck.length > 30) st.stuck.shift(); fx('thunk'); st.arrow = null; st.wait = 0.35; st._after = 1; break; } }
+        const hw = w.y > -200 ? arHitWorld(st, w.x, w.y, st.T, w.l || 0) : null;
+        if (hw) { st.stuck.push({ s: -1, x: w.x, y: w.y, l: w.l || 0, vl: w.vl || 0, vx: w.vx, vy: w.vy, a: Math.atan2(w.vy, w.vx), o: hw.k === 'float' ? st.ob.indexOf(hw) : -1, oy: hw.k === 'float' ? w.y - arObsY(hw, st.T) : 0 }); if (st.stuck.length > 30) st.stuck.shift(); fx('thunk'); st.arrow = null; st.wait = 0.35; st._after = 1; break; } }
       if (st.arrow) st.camX += (clamp(st.arrow.x - 800, 0, Math.max(0, st.W - 1600)) - st.camX) * Math.min(1, dt * 6);
       return;
     }
