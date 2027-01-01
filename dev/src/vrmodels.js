@@ -140,3 +140,59 @@ function vrRoomProps(lit, quad, t, night, fy) {
 function vrOpponent(X, seat, x, y, z, yaw, o) { const c = vrHex(SEATS[seat].c), sk = [[0.93, 0.76, 0.62, 1], [0.78, 0.57, 0.42, 1], [0.55, 0.38, 0.26, 1], [0.98, 0.84, 0.72, 1]][seat % 4], hr = [[0.2, 0.13, 0.08, 1], [0.08, 0.06, 0.05, 1], [0.6, 0.45, 0.2, 1], [0.35, 0.2, 0.1, 1]][seat % 4];
   return vrHuman(X, Object.assign({ x, y, z, yaw, shirt: [...c, 1], shorts: [0.18, 0.2, 0.28, 1], skin: sk, hair: hr, shoe: [0.92, 0.92, 0.94, 1], run: 0 }, o || {})); }
 function vrHolesTex() { return vrTexOnce('holes', 64, 64, (c, w, h) => { c.clearRect(0, 0, w, h); c.fillStyle = 'rgba(40,60,90,.55)'; c.beginPath(); c.arc(32, 32, 5, 0, TAU); c.fill(); c.fillStyle = 'rgba(255,255,255,.35)'; c.beginPath(); c.arc(30, 30, 2, 0, TAU); c.fill(); }, true); }
+
+/* main robotique fidèle à la référence — proportions humaines, phalanges en coques blanches laquées,
+   charnières sombres à chaque articulation, paume en coque avec dessous sombre, disque articulé sur le dos, poignet à rotule, avant-bras segmenté */
+function vrRobotHand(X, m, side, pose, col) {
+  const L = side === 'left' ? -1 : 1, lit = X.lit;
+  const gX = [m[0], m[1], m[2]], gY = [m[4], m[5], m[6]], gZ = [m[8], m[9], m[10]], O = [m[12], m[13], m[14]];
+  const A = gY, B = [-gZ[0], -gZ[1], -gZ[2]], C = [gX[0] * L, gX[1] * L, gX[2] * L]; /* a : vers le pouce, b : vers le bout des doigts, c : dos de la main */
+  const W = (p) => [O[0] + A[0] * p[0] + B[0] * p[1] + C[0] * p[2], O[1] + A[1] * p[0] + B[1] * p[1] + C[1] * p[2], O[2] + A[2] * p[0] + B[2] * p[1] + C[2] * p[2]];
+  const shell = [0.95, 0.96, 0.98, 1], dark = [0.16, 0.17, 0.2, 1], steel = [0.42, 0.45, 0.52, 1], glowC = [0.3, 0.8, 1, 1], band = col || (side === 'left' ? [0.25, 0.55, 1, 1] : [1, 0.33, 0.33, 1]);
+  const GL = [0.95, 120], MT = [0.7, 70], GW = [1, 4];
+  const ell = (p, s, c, mat, ax) => { const q = W(p), [u, v, w] = ax || [A, B, C]; lit(X.M.sph, new Float32Array([u[0] * s[0], u[1] * s[0], u[2] * s[0], 0, v[0] * s[1], v[1] * s[1], v[2] * s[1], 0, w[0] * s[2], w[1] * s[2], w[2] * s[2], 0, q[0], q[1], q[2], 1]), c, 0, mat); };
+  const cap = (p0, p1, r, c, mat) => { const a = W(p0), b = W(p1); ctvSeg(X, a, b, r, c, 0); for (const q of [a, b]) lit(X.M.sph, M4.mul(M4.tr(q[0], q[1], q[2]), M4.sc(r, r, r)), c, 0, mat); };
+  const hinge = (p, r, len, c) => { const a = W([p[0] - len / 2, p[1], p[2]]), b = W([p[0] + len / 2, p[1], p[2]]); ctvSeg(X, a, b, r, c || dark, 0); for (const q of [a, b]) lit(X.M.sph, M4.mul(M4.tr(q[0], q[1], q[2]), M4.sc(r * 0.55, r * 0.55, r * 0.55)), steel, 0, MT); };
+  const add = (p, d, k) => [p[0] + d[0] * k, p[1] + d[1] * k, p[2] + d[2] * k];
+  /* --- avant-bras court et poignet --- */
+  cap([0, -0.1, 0], [0, -0.074, 0], 0.0205, shell, GL);
+  for (const [y, c, r, h] of [[-0.092, band, 0.021, 0.0045], [-0.085, glowC, 0.0208, 0.0012], [-0.079, dark, 0.0207, 0.002]]) ctvSeg(X, W([0, y - h, 0]), W([0, y + h, 0]), r, c, 0);
+  ell([0, -0.058, 0], [0.021, 0.016, 0.017], dark, MT); ell([0, -0.058, 0.0], [0.013, 0.02, 0.019], steel, MT); /* rotule du poignet */
+  /* --- paume : coque dorsale blanche, dessous sombre, charnière des métacarpes --- */
+  ell([0, 0.004, 0.003], [0.042, 0.052, 0.017], shell, GL); ell([0, 0.006, -0.007], [0.035, 0.045, 0.01], steel, MT);
+  ell([0.03, -0.018, -0.002], [0.016, 0.026, 0.016], shell, GL); /* éminence du pouce */
+  hinge([0, 0.05, 0.004], 0.0075, 0.066, dark);
+  /* disque articulé sur le dos de la main (anneau sombre, centre blanc, liseré lumineux) */
+  ell([0.004, -0.02, 0.0175], [0.0125, 0.0125, 0.0022], dark, MT); ell([0.004, -0.02, 0.0192], [0.0088, 0.0088, 0.0018], glowC, GW); ell([0.004, -0.02, 0.0205], [0.0068, 0.0068, 0.0018], shell, GL);
+  for (const x of [-0.02, 0.02]) cap([x, 0.012, 0.0182], [x, 0.038, 0.0175], 0.0014, dark, MT); /* lignes de carrosserie */
+  /* --- 4 doigts : phalanges proximale, moyenne, distale, charnières sombres --- */
+  const F = [[0.026, [0.045, 0.027, 0.022], 0.0101, 0.05], [0.0075, [0.049, 0.03, 0.023], 0.0106, 0.0], [-0.011, [0.046, 0.028, 0.022], 0.0101, -0.045], [-0.028, [0.037, 0.022, 0.019], 0.009, -0.1]];
+  const cu = pose.c || [pose.curl, pose.curl, pose.curl, pose.curl];
+  F.forEach(([ax, lens, r, spl], i) => {
+    const cv = cu[i] || 0, angs = [cv * 1.25 + 0.05, cv * 1.65 + 0.08, cv * 1.05 + 0.06], dirS = [Math.sin(spl), Math.cos(spl), 0];
+    let p = [ax, 0.05 + (i === 1 ? 0.004 : i === 3 ? -0.006 : 0), 0.004], phi = 0;
+    hinge(p, r * 0.78, r * 1.9);
+    for (let k = 0; k < 3; k++) { phi += angs[k]; const d = [dirS[0] * Math.cos(phi), dirS[1] * Math.cos(phi), -Math.sin(phi)], rr = r * (1 - k * 0.07), q = add(p, d, lens[k]);
+      cap(add(p, d, rr * 0.95), add(q, d, -rr * (k === 2 ? 0.2 : 0.95)), rr, shell, GL);
+      const nrm = [dirS[0] * Math.sin(phi), dirS[1] * Math.sin(phi), Math.cos(phi)];
+      cap(add(add(p, d, rr * 1.1), nrm, -rr * 0.42), add(add(q, d, -rr * 1.1), nrm, -rr * 0.42), rr * 0.7, steel, MT); /* coussinet métal dessous */
+      if (k < 2) hinge(q, rr * 0.72, rr * 1.85); else if (i === 0) ell(add(q, d, -rr * 0.15), [rr * 0.55, rr * 0.55, rr * 0.55], glowC, GW);
+      p = q; } });
+  /* --- pouce : métacarpe + 2 phalanges --- */
+  { const t = pose.thumb || 0; let p = [0.034, -0.026, -0.002]; const base = [0.42 - t * 0.15, 0.88, -0.1 - t * 0.3], bl = Math.hypot(...base); let d = base.map((v) => v / bl);
+    ell(p, [0.012, 0.012, 0.012], dark, MT);
+    const lens = [0.03, 0.027, 0.022]; for (let k = 0; k < 3; k++) { if (k > 0) { const bend = (k === 1 ? 0.35 : 0.5) * t + 0.1; d = [d[0] * Math.cos(bend), d[1] * Math.cos(bend), d[2] * Math.cos(bend) - Math.sin(bend) * 0.9]; const dl = Math.hypot(...d); d = d.map((v) => v / dl); }
+      const rr = 0.0105 - k * 0.0008, q = add(p, d, lens[k]); cap(add(p, d, rr), add(q, d, -rr * (k === 2 ? 0.2 : 0.95)), rr, shell, GL);
+      if (k < 2) ell(q, [rr * 0.85, rr * 0.85, rr * 0.85], dark, MT); p = q; } }
+}
+
+/* mains des joueurs dans tous les jeux 3D : pose selon les boutons (grip = poing, gâchette = index/pince), chaque jeu peut imposer sa prise */
+function vrDrawHands(X) {
+  const g = E.g, D = g && g.vr3d, st = E.st; if (!D || D.noHands || !VR.hands) return; const me = st && st.players && st.players.find((p) => !p.bot), col = me ? [...vrHex(SEATS[me.seat].c), 1] : null;
+  VR.noCast = 1; /* pas d'ombre portée calculée pour les doigts (coût) */
+  for (const side of ['left', 'right']) { const H = VR.hands[side]; if (!H) continue;
+    const gv = H.g, tv = H.tr; let pose = { c: [Math.max(tv * 0.85, gv * 0.92), gv * 0.95, gv, gv], thumb: Math.max(gv * 0.85, tv * 0.6) };
+    if (D.handPose) { const o = D.handPose(st, side, H); if (o === false) continue; if (o) pose = { ...pose, ...o }; }
+    try { vrRobotHand(X, H.m, side, pose, col); } catch (e) {} }
+  VR.noCast = 0;
+}

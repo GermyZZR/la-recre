@@ -60,7 +60,7 @@ function stvFrame(frame, s, t) {
   V.empty = Math.max(0, (V.empty || 0) - dt);
   V.guns = [];
   if (V.w && R) { const W = STV_W.find((w) => w.id === V.w); VR.hideRay = V.w === 'duo' ? 'both' : 'right';
-    const mk = (h, side) => { let fw = h.fw; if (V.w === 'carabine' && L && L.grip) { const d = v3sub(L.p, R.p); if (v3len(d) > 0.15) fw = v3k(d, 1 / v3len(d)); } const M = stvGunM(h.m, fw), muz = v3add(h.p, fw, V.w === 'carabine' ? 0.62 : 0.17); return { side, M, muz: [muz[0], muz[1] + (V.w === 'carabine' ? 0.04 : 0.035), muz[2]], fw }; };
+    const mk = (h, side) => { let fw = h.fw; if (V.w === 'carabine' && L && L.grip) { const d = v3sub(L.p, R.p); if (v3len(d) > 0.15) fw = v3k(d, 1 / v3len(d)); } const M0 = stvGunM(h.m, fw), M = M4.mul(M0, V.w === 'carabine' ? M4.tr(0, 0.03, -0.03) : M4.tr(0, 0.032, 0)), muz = M4.ap(M, [0, V.w === 'carabine' ? 0.04 : 0.04, V.w === 'carabine' ? -0.71 : -0.17]); return { side, M, muz, fw }; }; /* la crosse / poignée dans la paume de la main robotique */
     V.guns.push(mk(R, 'right')); if (V.w === 'duo' && L && L.grip) { V.duoL = 1; V.guns.push(mk(L, 'left')); }
     for (const g of V.guns) { const h = H[g.side]; V.cd[g.side] = Math.max(0, (V.cd[g.side] || 0) - dt); V.kick[g.side] = Math.max(0, (V.kick[g.side] || 0) - dt * 6);
       g.aim = stvAim(st, g.muz, g.fw);

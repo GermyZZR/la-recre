@@ -268,8 +268,10 @@ function vrFrame(t, frame) {
   try { loop(t); } catch (e) {}
   const g = E.g, P = vrPanel(), rays = [];
   const ctl = { lx: 0, ly: 0, rt: 0, rg: 0, A: 0, B: 0, lt: 0, lg: 0, X: 0, Y: 0 }; let hovN = 0;
+  VR.hands = {};
   for (const src of s.inputSources) {
     const gp = src.gamepad, hand = src.handedness; if (!gp) continue;
+    { const gps = src.gripSpace && frame.getPose(src.gripSpace, VR.ref); const bv = (k) => (gp.buttons[k] ? Math.max(gp.buttons[k].value || 0, gp.buttons[k].pressed ? 1 : 0) : 0); if (gps) VR.hands[hand || 'right'] = { m: gps.transform.matrix, g: bv(1), tr: bv(0) }; } /* pour dessiner les mains */
     const b = (k) => !!(gp.buttons[k] && (gp.buttons[k].pressed || gp.buttons[k].value > 0.55));
     const ax = gp.axes.length >= 4 ? [gp.axes[2], gp.axes[3]] : [gp.axes[0] || 0, gp.axes[1] || 0];
     if (hand === 'left') { ctl.lx = ax[0]; ctl.ly = ax[1]; ctl.lt = b(0); ctl.lg = b(1); ctl.X = b(4); ctl.Y = b(5); }
@@ -489,7 +491,7 @@ function vrRender(frame, P, rays, t) {
         for (const sz of [-1, 1]) lit(R.M.box, M4.mul(M4.tr(0, top + wh / 2, m.zc + sz * (m.d / 2 + 0.02)), M4.sc(m.w + 0.08, wh, 0.04)), wc);
         for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const len = (m.d - gw * 2) / 2; lit(R.M.box, M4.mul(M4.tr(sx * (m.w / 2 + 0.02), top + wh / 2, m.zc + sz * (gw + len / 2)), M4.sc(0.04, wh, len)), wc); }
         for (const sx of [-1, 1]) lit(R.M.box, M4.mul(M4.tr(sx * (m.w / 2 + 0.06), top + 0.05, m.zc), M4.sc(0.08, 0.1, gw * 2)), [0.05, 0.05, 0.06, 1]); }
-      if (D.world) D.world({ lit, shadow, mesh: (key, pts, th) => { R.cache = R.cache || {}; return R.cache[key] || (R.cache[key] = vrPrism(gl, pts, th)); }, M: R.M, top, m, casters, quad });
+      { const XW = { lit, shadow, mesh: (key, pts, th) => { R.cache = R.cache || {}; return R.cache[key] || (R.cache[key] = vrPrism(gl, pts, th)); }, M: R.M, top, m, casters, quad }; if (D.world) D.world(XW); if (VR.mode === '3d') vrDrawHands(XW); }
       if (D.castShadows && casters.length && !VR.smOn) { /* ombres portées : silhouettes projetées depuis la suspension sur le tapis, sans double assombrissement, bords adoucis */
         const pr = R.col; gl.useProgram(pr.p); gl.enable(gl.STENCIL_TEST); gl.depthMask(false); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2);
         const Lc = D.light || [0, top + 1.0, m.zc], hP = top + 0.0012;
