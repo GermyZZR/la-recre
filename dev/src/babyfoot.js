@@ -40,7 +40,7 @@ defGame({
   vr3d: {
     world(X) { /* adversaire(s) debout de l'autre côté, mains sur les poignées */
       const st = E.st; if (!st || !st.players) return; const hum = st.players.find((p) => !p.bot); if (!hum) return; const m = vr3dMap(); let opp = st.players.filter((p) => TEAM(p.seat) !== TEAM(hum.seat)); if (!opp.length) opp = [{ seat: 1 }]; /* en solo : le robot du niveau */
-      opp.forEach((p, i) => vrOpponent(X, p.seat, opp.length > 1 ? (i ? 0.42 : -0.42) : 0, VR.fy, m.zc - m.d / 2 - 0.55, 0, { arms: 'forward', armL: Math.sin(E.st.t || 0) * 0.05 })); },
+      /* pas de personnage en face */ },
     help: ['✊ Grip sur une poignée : prendre la barre', '💪 Bras : faire glisser · poignet : tourner', '🦶 Pied incliné sur la balle : pince ou marteau'],
     width: 1.2, top: 0.86, rails: false, noCabinet: true, castShadows: true, /* meuble « bistrot » en hêtre massif, fourni par bfPieces */
     area() { return [BF.X0, BF.Y0, BF.X1, BF.Y1]; },
