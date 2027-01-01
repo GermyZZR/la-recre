@@ -296,7 +296,9 @@ function vrFrame(t, frame) {
   if (ctl.Y && !VR.btnY) { VR.yT = t; VR.yDone = 0; } /* Y court : changer de vue · Y long (0,6 s) : salle de jeux ⇄ vraie pièce */
   if (ctl.Y && !VR.yDone && VR.isAR && t - VR.yT > 600) { VR.yDone = 1; vrPtToggle(); }
   if (!ctl.Y && VR.btnY && !VR.yDone) { const L = g.vr3d ? ['3d', 'table', 'screen'] : ['table', 'screen']; VR.mode = L[(L.indexOf(VR.mode) + 1) % L.length]; } VR.btnY = ctl.Y;
-  if (VR.mode === '3d' && g.vr3d) { if (g.vr3d.onFrame && g.vr3d.onFrame(frame, s, t)) {} else vr3dHand(frame, s); } /* un jeu peut gérer lui-même les manettes (ping-pong en vraie 3D) */
+  try { vrConDrag(frame, s); } catch (e) {}
+  if (VR.conDrag) {} /* on déplace le panneau : le jeu ne reçoit pas ce geste */
+  else if (VR.mode === '3d' && g.vr3d) { if (g.vr3d.onFrame && g.vr3d.onFrame(frame, s, t)) {} else vr3dHand(frame, s); } /* un jeu peut gérer lui-même les manettes (ping-pong en vraie 3D) */
   if (g.padIn) gpApply(0, { lx: ctl.lx, ly: ctl.ly, a: ctl.A || ctl.rg, b: ctl.rt || ctl.B });
   else gpApply(0, { lx: ctl.lx, ly: ctl.ly, a: (ctl.rt && (g.input === 'stick' || g.input === 'button' || g.rawKeys)) || ctl.A, b: ctl.B || ctl.rg, x: ctl.X, y: ctl.lg });
   if (ctl.rx !== undefined) gpApply(1, { lx: ctl.rx, ly: ctl.ry });
@@ -312,7 +314,20 @@ function vrBladeTilt(seat) { const G = Object.values(VR.grab || {}).find((x) => 
 function vrSetRig(x, z, yaw = 0) { /* yaw : le joueur est aussi tourné (face au panier, etc.) */
   VR.rig = [x, z]; VR.rigYaw = yaw; try { if (VR.baseRef && VR.baseRef.getOffsetReferenceSpace && typeof XRRigidTransform !== 'undefined') { const c = Math.cos(-yaw), s = Math.sin(-yaw), px = -(c * x + s * z), pz = -(-s * x + c * z);
     VR.ref = VR.baseRef.getOffsetReferenceSpace(new XRRigidTransform({ x: px, y: 0, z: pz }, { x: 0, y: Math.sin(-yaw / 2), z: 0, w: Math.cos(-yaw / 2) })); } } catch (e) {} }
-function vrConsoleM() { const r = VR.rig || [0, 0]; return M4.mul(M4.mul(M4.tr(r[0], 0, r[1]), M4.ry(VR.rigYaw || 0)), M4.mul(M4.tr(-1.2, VR.fy + 1.08, -0.3), M4.ry(1.32))); } /* bien à gauche, loin de la zone de jeu (suit le joueur) */
+function vrConsoleM() { const r = VR.rig || [0, 0], C = VR.conLive || DB.vrCon || { x: -1.2, y: 1.08, z: -0.3, a: 1.32 }; return M4.mul(M4.mul(M4.tr(r[0], 0, r[1]), M4.ry(VR.rigYaw || 0)), M4.mul(M4.tr(C.x, VR.fy + C.y, C.z), M4.ry(C.a))); }
+/* le panneau (aide, pause, vue) se déplace : on l'attrape au grip (main dans le panneau), on le pose où on veut ; il se tourne vers toi et la place est retenue */
+function vrConDrag(frame, s) {
+  const G = vrConsoleM(), O = [G[12], G[13], G[14]], ax = [G[0], G[1], G[2]], ay = [G[4], G[5], G[6]], az = [G[8], G[9], G[10]]; VR.conHov = 0; let head = null; { const vp = frame.getViewerPose(VR.ref); const m = vp && (vp.transform ? vp.transform.matrix : vp.views && vp.views[0] && vp.views[0].transform.matrix); if (m) head = [m[12], m[13], m[14]]; }
+  VR.gPrev = VR.gPrev || {};
+  for (const src of s.inputSources) { const gp = src.gamepad, hand = src.handedness; if (!gp) continue; const sp = src.gripSpace || src.targetRaySpace, pose = sp && frame.getPose(sp, VR.ref); if (!pose) continue; const m = pose.transform.matrix, hp = [m[12], m[13], m[14]], g = !!(gp.buttons[1] && (gp.buttons[1].pressed || gp.buttons[1].value > 0.55));
+    const d = v3sub(hp, O), lx = v3dot(d, ax), ly = v3dot(d, ay), lz = v3dot(d, az), inside = Math.abs(lx) < 0.24 && ly > -0.22 && ly < 0.37 && Math.abs(lz) < 0.14;
+    if (inside) VR.conHov = 1;
+    if (!VR.conDrag && g && !VR.gPrev[hand] && inside) { VR.conDrag = { hand, off: v3sub(O, hp) }; try { gp.hapticActuators[0].pulse(0.5, 40); } catch (e) {} }
+    if (VR.conDrag && VR.conDrag.hand === hand) { if (g) { const p = v3add(hp, VR.conDrag.off, 1), r = VR.rig || [0, 0], ry = VR.rigYaw || 0, a = head ? Math.atan2(head[0] - p[0], head[2] - p[2]) : ry + 1.32, dx = p[0] - r[0], dz = p[2] - r[1], c = Math.cos(-ry), sn = Math.sin(-ry);
+        VR.conLive = { x: c * dx + sn * dz, y: p[1] - VR.fy, z: -sn * dx + c * dz, a: a - ry }; }
+      else { if (VR.conLive) { DB.vrCon = VR.conLive; try { saveDB(); } catch (e) {} } VR.conLive = null; VR.conDrag = null; try { gp.hapticActuators[0].pulse(0.3, 30); } catch (e) {} } }
+    VR.gPrev[hand] = g; }
+} /* bien à gauche, loin de la zone de jeu (suit le joueur) */
 function vrPausePos() { return M4.ap(vrConsoleM(), [VR.isAR || E.vrOver ? -0.09 : 0, -0.115, 0.02]); }
 function vrEyePos() { return M4.ap(vrConsoleM(), [0.09, -0.115, 0.02]); }
 function vrHelpLines() {
@@ -352,6 +367,7 @@ function vrConsoleDraw(lit, quad, gl) { /* plaque, carte et boutons, tous dans l
   if (!R.ct) { R.ct = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, R.ct); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); }
   if (VR.fr % 15 === 1 || !VR.ccv) { const cv = vrConsoleCanvas(); if (cv) { gl.bindTexture(gl.TEXTURE_2D, R.ct); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv); vrMip(gl); } }
   lit(R.M.box, M4.mul(G, M4.mul(M4.tr(0, 0.075, -0.012), M4.sc(0.4, 0.51, 0.014))), [0.07, 0.08, 0.16, 1]); /* plaque */
+  { const on = VR.conDrag || VR.conHov; lit(R.M.box, M4.mul(G, M4.mul(M4.tr(0, 0.345, -0.006), M4.sc(on ? 0.2 : 0.16, 0.022, 0.024))), on ? [0.3, 0.85, 1, 1] : [0.45, 0.48, 0.6, 1], 0, [0.8, 60]); for (const sx of [-1, 1]) lit(R.M.box, M4.mul(G, M4.mul(M4.tr(sx * 0.03, 0.345, 0.008), M4.sc(0.012, 0.006, 0.004))), [0.9, 0.92, 1, 1]); } /* poignée : serre le grip dans le panneau pour le déplacer */
   quad(R.ct, M4.mul(G, M4.mul(M4.tr(0, 0.13, -0.004), M4.sc(0.38, 0.38, 1))), 1);
   const btn = (lx, hv, col, icon, ic) => { const sc = hv ? 1.15 : 1, B = M4.mul(G, M4.mul(M4.tr(lx, -0.115, 0.02), M4.sc(sc, sc, sc)));
     lit(R.M.cyl, M4.mul(B, M4.mul(M4.rx(Math.PI / 2), M4.sc(0.05, 0.025, 0.05))), hv ? [1, 0.85, 0.3, 1] : col); if (ic) quad(vrIcon(gl, ic), M4.mul(B, M4.mul(M4.tr(0, 0, 0.0265), M4.sc(0.07, 0.07, 1))), 1); };
