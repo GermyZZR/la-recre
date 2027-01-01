@@ -50,9 +50,9 @@ function dtvFrame(frame, s, t) {
     if ((src.handedness || 'right') === 'left') L = o; else R = o; }
   V.L = L ? L.m : null; VR.hideRay = can ? 'right' : null;
   if (R) { if (R.B && !V.bPrev) { DB.dtAssist = (DB.dtAssist ?? 1) ? 0 : 1; try { saveDB(); } catch (e) {} fx('tick'); } V.bPrev = R.B;
-    if (Math.abs(R.ay || 0) > 0.6) { DB.dtA = clamp((DB.dtA ?? 0.2) - R.ay * 0.016, -0.8, 1.2); V.saveA = 1; } else if (V.saveA) { V.saveA = 0; saveDB(); } /* joystick haut/bas : incliner la fléchette dans la main */
-    const gY = [R.m[4], R.m[5], R.m[6]], gZ = [R.m[8], R.m[9], R.m[10]], aa = DB.dtA ?? 0.2, fw0 = v3add(v3k(gY, Math.sin(aa)), gZ, -Math.cos(aa)), fw = v3k(fw0, 1 / (v3len(fw0) || 1)); /* fléchette tenue entre les doigts : perpendiculaire au manche de la manette (axe du poing) */
-    const hp = [R.m[12], R.m[13], R.m[14]], tip = v3add(v3add(hp, fw, 0.1), gY, 0.03); V.hist.push({ t, p: tip }); while (V.hist.length > 12) V.hist.shift();
+    if (Math.abs(R.ay || 0) > 0.6) { DB.dtA2 = clamp((DB.dtA2 ?? 0.12) - R.ay * 0.016, -0.8, 1.2); V.saveA = 1; } else if (V.saveA) { V.saveA = 0; saveDB(); } /* joystick haut/bas : incliner la fléchette dans la main */
+    const gY = [R.m[4], R.m[5], R.m[6]], gZ = [R.m[8], R.m[9], R.m[10]], aa = DB.dtA2 ?? 0.12, fw0 = v3add(v3k(gY, -Math.cos(aa)), gZ, -Math.sin(aa)), fw = v3k(fw0, 1 / (v3len(fw0) || 1)); /* repère grip WebXR : -Y = droit devant (vers les jointures), -Z = vers le pouce : la fléchette pointe devant, pincée entre pouce et index */
+    const hp = [R.m[12], R.m[13], R.m[14]], pinch = v3add(v3add(hp, gZ, -0.045), gY, -0.035), tip = v3add(pinch, fw, 0.055); V.hist.push({ t, p: tip }); while (V.hist.length > 12) V.hist.shift();
     V.hand = { tip, fw }; const hold = R.trig || R.grip;
     if (can && hold) V.holding = true;
     else if (V.holding && !hold) { V.holding = false; /* lâcher : vitesse de la main sur les ~60 dernières ms */

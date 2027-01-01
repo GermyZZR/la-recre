@@ -98,7 +98,7 @@ defGame({
     st.order = plOrder(st); st.ti = 0; st.turn = st.order[0]; st.players.forEach((p) => (p.lvp = 0)); st.cam = 0; st.res = null; this.setup(st);
   },
   setup(st) {
-    const L = catLevel(st.lv), e = mtWorld(1); e.enableSleeping = true; st._w = e; st.n = 0; st.wt = 0; st.fb = null; st._bt = rnd(1.2, 2); st.fx = []; st.tp = 0; st.shooting = false; st.Q = L.Q.slice(); st.stars = L.S.map((s) => ({ x: s.x, y: s.y, got: 0 })); st.talk = null; st.parts = [];
+    const L = catLevel(st.lv), e = mtWorld(1); e.enableSleeping = true; e.positionIterations = 14; e.velocityIterations = 12; /* empilements plus stables, chocs plus nets */ st._w = e; st.n = 0; st.wt = 0; st.fb = null; st._bt = rnd(1.2, 2); st.fx = []; st.tp = 0; st.shooting = false; st.Q = L.Q.slice(); st.stars = L.S.map((s) => ({ x: s.x, y: s.y, got: 0 })); st.talk = null; st.parts = [];
     const ground = MT.Bodies.rectangle(800, CAT_GY + 50, 2800, 100, { isStatic: true, friction: 0.9 }), hill = MT.Bodies.rectangle(170, 760, 300, 140, { isStatic: true }), walls = [MT.Bodies.rectangle(1700, 400, 100, 1400, { isStatic: true })];
     st._bl = []; st._k = []; const statics = [ground, hill, ...walls];
     const MAT = { b: [0.0012, 60, 0.6], p: [0.0035, 150, 0.85], v: [0.0009, 24, 0.25], t: [0.001, 14, 0.6] };

@@ -27,9 +27,9 @@ function arvCone(gl) { if (ARV.cone) return ARV.cone; const a = [], n = 18; for 
   const nr = (p) => v3k([p[0], 0.55, p[2]], 1 / Math.hypot(p[0], 0.55, p[2])); a.push(...p0, ...nr(p0), ...p1, ...nr(p1), ...tp, ...nr([(p0[0] + p1[0]) / 2, 0, (p0[2] + p1[2]) / 2])); } return (ARV.cone = vrBuf(gl, a)); }
 
 /* ---------- arc, flèche ---------- */
-function arvBowPose(grip, head, aimDir) { /* branches le long de l'axe du poing, ventre de l'arc vers la cible */
-  const Yg = [grip[4], grip[5], grip[6]], O = [grip[12], grip[13], grip[14]];
-  let F = aimDir; if (!F) { const Zg = [-grip[8], -grip[9], -grip[10]], h = [Zg[0], Zg[1] * 0.5, Zg[2]], hl = v3len(h); F = hl > 0.3 ? v3k(h, 1 / hl) : (() => { const d = v3sub(O, head); return v3k([d[0], 0, d[2]], 1 / (Math.hypot(d[0], d[2]) || 1)); })(); } /* au repos, l'arc vise là où pointe la main qui le tient */
+function arvBowPose(grip, head, aimDir) { /* poignée de l'arc dans le poing : branches le long du manche de la manette (-Z du grip WebXR, vers le pouce = vers le haut) */
+  const Yg = [-grip[8], -grip[9], -grip[10]], O = [grip[12], grip[13], grip[14]];
+  let F = aimDir; if (!F) { const Zg = [-grip[4], -grip[5], -grip[6]], h = [Zg[0], Zg[1] * 0.5, Zg[2]], hl = v3len(h); /* au repos : l'arc vise où pointe le poing (-Y du grip) */ F = hl > 0.3 ? v3k(h, 1 / hl) : (() => { const d = v3sub(O, head); return v3k([d[0], 0, d[2]], 1 / (Math.hypot(d[0], d[2]) || 1)); })(); } /* au repos, l'arc vise là où pointe la main qui le tient */
   let Y = v3sub(Yg, v3k(F, v3dot(Yg, F))); if (v3len(Y) < 0.2) Y = v3sub([0, 1, 0], v3k(F, F[1])); const yl = v3len(Y) || 1; Y = v3k(Y, 1 / yl); if (Y[1] < 0) Y = v3k(Y, -1); const Xb = v3x(Y, F);
   return new Float32Array([Xb[0], Xb[1], Xb[2], 0, Y[0], Y[1], Y[2], 0, F[0], F[1], F[2], 0, O[0], O[1], O[2], 1]);
 }
@@ -38,26 +38,36 @@ function arvTension(V, strS, bowS, dt) { /* la tension se sent : vibration conti
   try { if (st > (V.dstep || 0)) { strS.src.gamepad.hapticActuators[0].pulse(0.55 + d * 0.4, 25); bowS.src.gamepad.hapticActuators[0].pulse(0.35 + d * 0.3, 25); V.buzz = 0; }
     else if (V.buzz > 0.045) { V.buzz = 0; const k = Math.pow(d, 1.5); strS.src.gamepad.hapticActuators[0].pulse(0.08 + 0.85 * k, 55); bowS.src.gamepad.hapticActuators[0].pulse(0.05 + 0.55 * k + (d > 0.97 ? 0.2 : 0), 55); } } catch (e) {}
   V.dstep = st; }
-function arvLimbMesh(q) { const R = VR.R; R.cache = R.cache || {}; const key = 'bowLimb' + q; if (R.cache[key]) return R.cache[key]; const draw = q / 20, v = [];
-  for (const s of [-1, 1]) { const pts = []; for (let i = 0; i <= 24; i++) { const u = i / 24, y = s * (0.24 + u * 0.46), z = -(0.012 + 0.1 * u * u + draw * 0.16 * u * u) + (u > 0.78 ? (u - 0.78) * (u - 0.78) * 7 : 0); pts.push([z, y]); }
-    vrTubeVerts(v, pts, false, (t) => 0.0075 - 0.003 * t, (t) => 0.02 - 0.011 * t, 10); }
+/* arc recurve olympique (68") : poignée alu de 64 cm avec fenêtre de visée, grip bois côté archer, branches lamellées qui reviennent vers l'archer puis se recourbent vers la cible, corde à 22 cm du grip */
+const ARB = { RY: 0.32, TY: 0.86, BR: 0.2 };
+function arvLimbZ(u, draw) { return -0.015 - (0.19 + draw * 0.17) * Math.pow(u, 1.55) + (u > 0.78 ? Math.pow((u - 0.78) / 0.22, 2) * 0.075 : 0); }
+function arvLimbMesh(q) { const R = VR.R; R.cache = R.cache || {}; const key = 'bowLimb2_' + q; if (R.cache[key]) return R.cache[key]; const draw = q / 20, v = [];
+  for (const s of [-1, 1]) { const pts = []; for (let i = 0; i <= 30; i++) { const u = i / 30; pts.push([arvLimbZ(u, draw), s * (ARB.RY - 0.02 + u * (ARB.TY - ARB.RY))]); }
+    vrTubeVerts(v, pts, false, (t) => 0.0062 - 0.0026 * t, (t) => 0.021 - 0.012 * t, 12); }
   return (R.cache[key] = vrBuf(VR.gl, v)); }
-function arvLimbTip(draw, s) { const u = 1, z = -(0.012 + 0.1 + draw * 0.16) + 0.22 * 0.22 * 7; return [0, s * 0.7, z]; }
-function arvDrawBow(X, M, draw, nock) { /* arc classique recurve : poignée sculptée, branches carbone effilées à pointes recourbées, corde avec tranche-fil, repose-flèche, viseur */
-  const { lit, mesh } = X, R0 = M4.mul(M, M4.ry(-Math.PI / 2)), riser = [0.12, 0.14, 0.2, 1], wood = [0.5, 0.3, 0.15, 1];
-  lit(arvLimbMesh(Math.round(clamp(draw, 0, 1) * 20)), R0, [0.08, 0.08, 0.09, 1], 0, [0.6, 70]); /* branches */
-  const ovl = (w, t, n = 20) => Array.from({ length: n }, (_, i) => { const a = (i / n) * TAU; return [Math.cos(a) * w / 2, Math.sin(a) * t / 2]; });
-  for (const s of [-1, 1]) { lit(X.M.box, M4.mul(M, M4.mul(M4.tr(0, s * 0.165, 0.004), M4.mul(M4.rx(s * 0.08), M4.sc(0.03, 0.17, 0.032)))), riser, 0, [0.9, 90]); /* corps de la poignée (alu anodisé) */
-    lit(X.M.box, M4.mul(M, M4.mul(M4.tr(0, s * 0.25, -0.004), M4.sc(0.036, 0.03, 0.03))), [0.7, 0.72, 0.76, 1], 0, [0.9, 100]); /* logements de branches */
-    const tp = arvLimbTip(draw, s); lit(X.M.sph, M4.mul(M, M4.mul(M4.tr(tp[0], tp[1], tp[2]), M4.sc(0.006, 0.006, 0.006))), [0.95, 0.95, 0.95, 1]); }
-  lit(mesh('bowGrip', ovl(0.036, 0.05), 0.11), M4.mul(M, M4.mul(M4.tr(0, -0.02, -0.012), M4.rx(-Math.PI / 2))), wood, 1); /* poignée en bois galbée */
-  lit(X.M.box, M4.mul(M, M4.mul(M4.tr(0, 0.055, 0.0), M4.sc(0.014, 0.05, 0.03))), riser, 0, [0.9, 90]); /* fenêtre d'arc */
-  lit(X.M.box, M4.mul(M, M4.mul(M4.tr(-0.011, 0.034, -0.006), M4.sc(0.012, 0.004, 0.016))), [0.75, 0.75, 0.78, 1], 0, [0.9, 90]); /* repose-flèche */
-  lit(X.M.cyl, M4.mul(M, M4.mul(M4.tr(-0.018, 0.09, 0.0), M4.mul(M4.rz(Math.PI / 2), M4.sc(0.003, 0.1, 0.003)))), [0.6, 0.6, 0.62, 1]); lit(X.M.sph, M4.mul(M, M4.mul(M4.tr(-0.12, 0.09, 0.0), M4.sc(0.006, 0.006, 0.006))), [0.2, 1, 0.3, 1], 0, [1, 4]); /* viseur, pointe verte */
-  lit(X.M.cyl, M4.mul(M, M4.mul(M4.tr(0, -0.06, 0.02), M4.mul(M4.rx(Math.PI / 2), M4.sc(0.004, 0.2, 0.004)))), [0.1, 0.1, 0.12, 1], 0, [0.8, 80]); lit(X.M.sph, M4.mul(M, M4.mul(M4.tr(0, -0.06, 0.22), M4.sc(0.01, 0.01, 0.01))), [0.1, 0.1, 0.12, 1]); /* stabilisateur */
+function arvLimbTip(draw, s) { return [0, s * ARB.TY, arvLimbZ(1, draw)]; }
+function arvDrawBow(X, M, draw, nock) {
+  const { lit, mesh } = X, R0 = M4.mul(M, M4.ry(-Math.PI / 2)), alu = [0.1, 0.12, 0.16, 1], wood = [0.45, 0.26, 0.12, 1], AL = [0.95, 110];
+  const P = (x, y, z) => ctvLocal(M, [x, y, z]), seg = (a, b, r, c, m) => { ctvSeg(X, P(...a), P(...b), r, c, 0); };
+  lit(arvLimbMesh(Math.round(clamp(draw, 0, 1) * 20)), R0, [0.12, 0.1, 0.08, 1], 0, [0.7, 80]); /* branches */
+  for (const s of [-1, 1]) { const t = arvLimbTip(draw, s); lit(X.M.sph, M4.mul(M, M4.mul(M4.tr(t[0], t[1], t[2]), M4.sc(0.007, 0.007, 0.007))), [0.92, 0.92, 0.9, 1]); /* pointes */
+    /* poignée alu : montants galbés jusqu'aux logements de branches */
+    seg([0.004, s * 0.085, -0.006], [0.0, s * 0.2, 0.012], 0.016, alu, AL); seg([0.0, s * 0.2, 0.012], [0.0, s * (ARB.RY - 0.01), -0.004], 0.0145, alu, AL);
+    lit(X.M.box, M4.mul(M, M4.mul(M4.tr(0, s * ARB.RY, -0.01), M4.sc(0.036, 0.04, 0.028))), [0.25, 0.27, 0.3, 1], 0, AL); /* logement de branche + vis */
+    lit(X.M.cyl, M4.mul(M, M4.mul(M4.tr(0, s * ARB.RY, -0.004), M4.mul(M4.rz(Math.PI / 2), M4.mul(M4.tr(0, -0.021, 0), M4.sc(0.007, 0.042, 0.007))))), [0.75, 0.76, 0.8, 1], 0, AL); }
+  /* fenêtre de visée : la poignée est décalée à droite au-dessus de l'étagère pour laisser passer la flèche */
+  lit(X.M.box, M4.mul(M, M4.mul(M4.tr(0.009, 0.045, -0.004), M4.sc(0.014, 0.08, 0.03))), alu, 0, AL);
+  lit(X.M.box, M4.mul(M, M4.mul(M4.tr(0.0, 0.004, -0.004), M4.sc(0.03, 0.012, 0.034))), alu, 0, AL); /* étagère */
+  lit(mesh('bowGrip2', Array.from({ length: 20 }, (_, i) => { const a = (i / 20) * TAU; return [Math.cos(a) * 0.016, Math.sin(a) * 0.022 - 0.01]; }), 0.13), M4.mul(M, M4.mul(M4.tr(0, -0.06, -0.012), M4.rx(-Math.PI / 2))), wood, 1); /* grip bois, renflé côté archer */
+  lit(X.M.box, M4.mul(M, M4.mul(M4.tr(-0.012, 0.012, -0.005), M4.sc(0.01, 0.003, 0.014))), [0.75, 0.75, 0.78, 1], 0, AL); /* repose-flèche */
+  /* viseur : barre latérale + œilleton vert ; stabilisateur long vers la cible avec contrepoids */
+  seg([-0.016, 0.11, 0.0], [-0.016, 0.11, 0.16], 0.004, [0.2, 0.2, 0.22, 1]); seg([-0.016, 0.11, 0.16], [-0.016, 0.06, 0.16], 0.004, [0.2, 0.2, 0.22, 1]); lit(X.M.sph, M4.mul(M, M4.mul(M4.tr(-0.016, 0.06, 0.16), M4.sc(0.006, 0.006, 0.006))), [0.2, 1, 0.3, 1], 0, [1, 4]);
+  seg([0, -0.11, 0.01], [0, -0.13, 0.7], 0.006, [0.08, 0.08, 0.1, 1]); lit(X.M.cyl, M4.mul(M, M4.mul(M4.tr(0, -0.13, 0.7), M4.mul(M4.rx(Math.PI / 2), M4.sc(0.014, 0.05, 0.014)))), [0.1, 0.1, 0.12, 1], 0, AL);
+  /* corde (Dacron) avec tranche-fil et point d'encoche */
   const top = arvLimbTip(draw, 1), bot = arvLimbTip(draw, -1), nl = nock || [0, 0, top[2]], W = (p) => ctvLocal(M, p);
-  for (const t of [top, bot]) ctvSeg(X, W(t), W(nl), 0.0016, [0.93, 0.9, 0.8, 1]);
-  ctvSeg(X, W(v3add(nl, v3sub(top, nl), 0.0)), W(v3add(nl, v3sub(top, nl), 0.08)), 0.0024, [0.15, 0.15, 0.18, 1]); lit(X.M.sph, M4.mul(M, M4.mul(M4.tr(nl[0], nl[1] + 0.004, nl[2]), M4.sc(0.004, 0.004, 0.004))), [0.9, 0.2, 0.2, 1]); /* tranche-fil, point d'encoche */
+  for (const t of [top, bot]) ctvSeg(X, W(t), W(nl), 0.0014, [0.95, 0.93, 0.85, 1]);
+  ctvSeg(X, W(v3add(nl, v3sub(top, nl), 0.0)), W(v3add(nl, v3sub(top, nl), 0.09)), 0.0021, [0.1, 0.1, 0.12, 1]); ctvSeg(X, W(nl), W(v3add(nl, v3sub(bot, nl), 0.06)), 0.0021, [0.1, 0.1, 0.12, 1]);
+  lit(X.M.sph, M4.mul(M, M4.mul(M4.tr(nl[0], nl[1] + 0.006, nl[2]), M4.sc(0.0035, 0.0035, 0.0035))), [0.95, 0.75, 0.1, 1]); /* point d'encoche */
 }
 function arvDrawArrow(X, p, dir, col) { /* fût, pointe, empennage */
   const { lit } = X, d = v3k(dir, 1 / (v3len(dir) || 1)), yaw = Math.atan2(d[0], d[2]), pitch = -Math.asin(clamp(d[1], -1, 1)), M = M4.mul(M4.mul(M4.tr(p[0], p[1], p[2]), M4.ry(yaw)), M4.rx(pitch + Math.PI / 2));
@@ -85,12 +95,12 @@ function arvFrame2(frame, s, t) {
     const gp = [bowS.m[12], bowS.m[13], bowS.m[14]];
     let drawing = false;
     if (strS && myTurn) { const sp = [strS.m[12], strS.m[13], strS.m[14]], d = v3len(v3sub(sp, gp));
-      if (strS.trig && (V.drawing || d < 0.4)) { drawing = true; V.drawing = 1; V.draw = clamp((d - 0.12) / ARV.DRAW, 0, 1); V.aim = v3k(v3sub(gp, sp), 1 / (d || 1)); V.nockW = sp; V.lastAim = V.aim; V.lastDraw = V.draw; }
+      if (strS.trig && (V.drawing || d < 0.4)) { drawing = true; V.drawing = 1; V.draw = clamp((d - 0.12) / ARV.DRAW, 0, 1); V.aim = v3k(v3sub(gp, sp), 1 / (d || 1)); V.nockW = sp; V.lastAim = V.aim; V.lastDraw = V.draw; { const A2 = st.A[st.turn], spd = V.draw * AR.VMAX, vx = -V.aim[2] * F.fw * spd, vy = -V.aim[1] * spd; if (A2) { A2.aim = Math.atan2(vy, vx); A2.pw = V.draw; A2.face = vx >= 0 ? 1 : -1; } } } /* la vignette 2D montre en direct la puissance et la direction, comme au doigt */
       else if (!strS.trig && V.drawing && (V.lastDraw || 0) > 0.12 && V.lastAim) { /* décocher */
         const spd = V.lastDraw * AR.VMAX, a2 = V.lastAim, vx = -a2[2] * F.fw * spd, vy = -a2[1] * spd, vl = a2[0] / ARV.K * ARV.K * spd, from = arvTo2D(F, gp);
         GMAP.archers.fire(st, vx, vy, vl, from); V.shotT = 0; V.draw = 0; V.drawing = 0; fx('twang');
         try { strS.src.gamepad.hapticActuators[0].pulse(1, 60); bowS.src.gamepad.hapticActuators[0].pulse(0.8, 90); } catch (e) {} }
-      else if (!strS.trig) { V.draw = 0; V.drawing = 0; } }
+      else if (!strS.trig) { V.draw = 0; V.drawing = 0; const A2 = st.A[st.turn]; if (A2 && A2.pw && !st.arrow) A2.pw = 0; } }
     else { V.draw = 0; V.drawing = 0; }
     V.bowM = arvBowPose(bowS.m, head ? [head[12], head[13], head[14]] : [0, 1.6, 0], drawing ? V.aim : null);
     if (drawing) arvTension(V, strS, bowS, dt); else V.dstep = 0;
@@ -155,9 +165,9 @@ function arvWorld(X) {
   }
   if (sim && VR.R && VR.R.t && V.head && (V.draw > 0 || st.arrow || (V.shotT ?? 9) < 2.5)) { /* vignette : la vue 2D du jeu (qui suit la flèche pendant le vol) */
     const hd = V.head, anchor = V.bowM ? [V.bowM[12], V.bowM[13], V.bowM[14]] : [hd[12], hd[13] - 0.2, hd[14] - 0.5], fwd = v3k([-hd[8], 0, -hd[10]], 1 / (Math.hypot(hd[8], hd[10]) || 1)), right = [-fwd[2], 0, fwd[0]];
-    const c = v3add(v3add(anchor, right, -0.32), [0, 0.12, 0], 1), yaw = Math.atan2(-fwd[0], -fwd[2]);
+    const c = v3add(v3add(anchor, right, -0.78), [0, -0.12, 0.0], 1), yaw = Math.atan2(-fwd[0], -fwd[2]) - 0.75; /* bien sur le côté, tournée vers toi : visible du coin de l'œil sans cacher la cible */
     lit(X.M.box, M4.mul(M4.mul(M4.tr(c[0], c[1], c[2]), M4.ry(yaw)), M4.mul(M4.tr(0, 0, -0.006), M4.sc(0.43, 0.25, 0.008))), [0.08, 0.09, 0.14, 1]);
-    quad(VR.R.t, M4.mul(M4.mul(M4.tr(c[0], c[1], c[2]), M4.ry(yaw)), M4.sc(0.4, 0.225, 1)), 1);
+    quad(VR.R.t, M4.mul(M4.mul(M4.tr(c[0], c[1], c[2]), M4.ry(yaw)), M4.sc(0.4, 0.225, 1)), 0.88);
   }
 }
 

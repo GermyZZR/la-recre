@@ -230,8 +230,8 @@ function ppvFrame(frame, s, t) {
     const o = { src, m: pose.transform.matrix, trig: bt(1) || bt(0), ay: gp.axes.length > 3 ? gp.axes[3] : gp.axes[1] || 0 };
     if (hand === V.hand) pad = o; else off = o; }
   VR.hideRay = V.hand; VR.noDot = 1;
-  if (pad && Math.abs(pad.ay) > 0.5) { DB.ppA = clamp((DB.ppA ?? 0.3) - pad.ay * dt * 0.9, -0.7, 1.3); V.saveA = 1; } else if (V.saveA) { V.saveA = 0; saveDB(); } /* joystick haut / bas : incliner la palette */
-  const Pn = pad ? ppvPadM(pad.m, DB.ppA ?? 0.3) : V.P || null, Pp = V.P || Pn; V.P = Pn;
+  if (pad && Math.abs(pad.ay) > 0.5) { DB.ppA2 = clamp((DB.ppA2 ?? -0.7) - pad.ay * dt * 0.9, -1.6, 0.8); V.saveA = 1; } else if (V.saveA) { V.saveA = 0; saveDB(); } /* joystick haut / bas : incliner la palette */
+  const Pn = pad ? ppvPadM(pad.m, DB.ppA2 ?? -0.7) : V.P || null, Pp = V.P || Pn; V.P = Pn;
   if (off) { const hp = v3add([off.m[12], off.m[13], off.m[14]], [off.m[4], off.m[5], off.m[6]], 0.035); V.hist.push([t, hp]); while (V.hist.length > 2 && t - V.hist[0][0] > 160) V.hist.shift(); V.hp = hp; V.trig = off.trig; }
   if (st.phase !== 'play') return true;
   if (V.state === 'dead') { V.dt -= dt; if (V.dt <= 0 && !st.over) ppvServe(st); }

@@ -146,8 +146,10 @@ function vrHolesTex() { return vrTexOnce('holes', 64, 64, (c, w, h) => { c.clear
 function vrRobotHand(X, m, side, pose, col) {
   const L = side === 'left' ? -1 : 1, lit = X.lit;
   const gX = [m[0], m[1], m[2]], gY = [m[4], m[5], m[6]], gZ = [m[8], m[9], m[10]], O = [m[12], m[13], m[14]];
-  const A = gY, B = [-gZ[0], -gZ[1], -gZ[2]], C = [gX[0] * L, gX[1] * L, gX[2] * L]; /* a : vers le pouce, b : vers le bout des doigts, c : dos de la main */
-  const W = (p) => [O[0] + A[0] * p[0] + B[0] * p[1] + C[0] * p[2], O[1] + A[1] * p[0] + B[1] * p[1] + C[1] * p[2], O[2] + A[2] * p[0] + B[2] * p[1] + C[2] * p[2]];
+  /* repère « grip » WebXR : origine au creux des doigts repliés, -Z le long du manche vers le pouce, +X dos de la main droite (-X main gauche), +Y vers le coude */
+  const A = [-gZ[0], -gZ[1], -gZ[2]], B = [-gY[0], -gY[1], -gY[2]], C = [gX[0] * L, gX[1] * L, gX[2] * L]; /* a : vers le pouce, b : du poignet vers les jointures, c : dos de la main */
+  const OB = -0.045, OC = 0.03; /* la paume est derrière le manche (côté dos) et un peu en arrière : les doigts s'enroulent autour de la manette */
+  const W = (p) => { const b = p[1] + OB, c = p[2] + OC; return [O[0] + A[0] * p[0] + B[0] * b + C[0] * c, O[1] + A[1] * p[0] + B[1] * b + C[1] * c, O[2] + A[2] * p[0] + B[2] * b + C[2] * c]; };
   const shell = [0.95, 0.96, 0.98, 1], dark = [0.16, 0.17, 0.2, 1], steel = [0.42, 0.45, 0.52, 1], glowC = [0.3, 0.8, 1, 1], band = col || (side === 'left' ? [0.25, 0.55, 1, 1] : [1, 0.33, 0.33, 1]);
   const GL = [0.95, 120], MT = [0.7, 70], GW = [1, 4];
   const ell = (p, s, c, mat, ax) => { const q = W(p), [u, v, w] = ax || [A, B, C]; lit(X.M.sph, new Float32Array([u[0] * s[0], u[1] * s[0], u[2] * s[0], 0, v[0] * s[1], v[1] * s[1], v[2] * s[1], 0, w[0] * s[2], w[1] * s[2], w[2] * s[2], 0, q[0], q[1], q[2], 1]), c, 0, mat); };

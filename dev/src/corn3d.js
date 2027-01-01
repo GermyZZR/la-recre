@@ -113,12 +113,13 @@ function cbvFrame(frame, s, t) {
   const V = (st.cbv = st.cbv || { hist: [] }), fy = VR.fy; VR.noDot = 1;
   const p = st.players[st.turn], mine = p && !p.bot, can = mine && st.phase === 'play' && !st.fly && !(st.wait > 0) && !st.sum && !cbMoving(st);
   let R = null; for (const src of s.inputSources) { if (!src.gamepad || (src.handedness || 'right') !== (DB.cbHand || 'right')) continue; const sp = src.gripSpace || src.targetRaySpace, pose = sp && frame.getPose(sp, VR.ref); if (!pose) continue; const gp = src.gamepad, bt = (i) => !!(gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > 0.5)); R = { src, m: pose.transform.matrix, grip: bt(1) || bt(0), B: bt(5) }; }
+  V.handM = R ? R.m : null;
   if (R && R.B && !V.bP) { DB.cbAssist = (DB.cbAssist ?? 1) ? 0 : 1; saveDB(); fx('tick'); } V.bP = R && R.B;
   VR.hideRay = can ? DB.cbHand || 'right' : null; V.hand = null;
   if (R) { const hp = [R.m[12], R.m[13] - fy, R.m[14]]; V.hist.push({ t, p: hp }); while (V.hist.length > 14) V.hist.shift(); V.hand = hp;
     if (can && R.grip) V.hold = true;
     else if (V.hold && !R.grip) { V.hold = false; const h = V.hist, a = h[h.length - 1]; let v = [0, 0, 0]; for (let i = h.length - 1; i >= 2; i--) { if (a.t - h[i].t > 140) break; const q0 = h[i - 2], q1 = h[i], w = v3k(v3sub(q1.p, q0.p), 1000 / Math.max(8, q1.t - q0.t)); if (v3len(w) > v3len(v)) v = w; }
-      v = v3k(v, 1.6); /* un sac de 450 g lancé avec une manette sans poids : on compense */
+      v = v3k(v, 1.22); /* un sac de 450 g lancé avec une manette sans poids : légère compensation */
       if ((DB.cbAssist ?? 1) && Math.hypot(v[0], v[2]) > 1) { const ang = clamp(Math.atan2(v[1], Math.hypot(v[0], v[2])), 0.3, 1.1), dir = Math.atan2(v[0], -v[2]), sp = v3len(v), tz = CB.HZ + 0.3, tx = Math.tan(dir) * (a.p[2] - tz), id = cbSolve(tx, cbSurf(tx, tz), tz, ang, a.p), r = sp / (v3len(id) || 1); if (r > 0.55 && r < 1.6) v = v3add(v, v3sub(v3k(id, clamp(r, 0.85, 1.15)), v), 0.55); } /* aide : rapproche la portée du bon dosage, garde ta direction */
       if (can && Math.hypot(v[0], v[2]) > 1) { cbThrow(st, v, a.p, rnd(-4, 4)); try { R.src.gamepad.hapticActuators[0].pulse(0.5, 40); } catch (e) {} } } }
   const r = G.count(st), me = st.players.find((q) => !q.bot);
@@ -130,9 +131,16 @@ function cbvBoardTex() { return vrTexOnce('cbvBoard', 256, 512, (c) => { const g
   for (let k = 0; k < 90; k++) { c.strokeStyle = `rgba(120,70,20,${0.05 + Math.random() * 0.08})`; c.lineWidth = 1 + Math.random() * 2; const x = Math.random() * 256; c.beginPath(); c.moveTo(x, 0); c.bezierCurveTo(x + 8, 170, x - 8, 340, x + 4, 512); c.stroke(); }
   c.fillStyle = '#1e3a8a'; c.fillRect(0, 300, 256, 70); c.fillStyle = '#f2f2f2'; c.fillRect(0, 326, 256, 18); c.fillStyle = '#c62828'; c.beginPath(); c.arc(128, 448, 26, 0, TAU); c.fill(); c.fillStyle = '#fff'; c.font = '900 30px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('★', 128, 450);
   const hy = (CB.HD / CB.BL) * 512, hr = (CB.HR / CB.BW) * 256; c.fillStyle = '#050505'; c.beginPath(); c.arc(128, hy, hr, 0, TAU); c.fill(); c.strokeStyle = '#6b4a20'; c.lineWidth = 4; c.stroke(); }); }
-function cbvBag(X, p, a, s, lv, k) { const { lit } = X, col = [...vrHex(SEATS[s].c), 1], M = M4.mul(M4.tr(p[0], p[1], p[2]), M4.mul(M4.ry(a), M4.sc(k || 1, k || 1, k || 1)));
-  lit(X.M.box, M4.mul(M, M4.sc(CB.BAG * 0.96, CB.BT * 0.7, CB.BAG * 0.96)), col, 0, [0.05, 6]); lit(X.M.sph, M4.mul(M, M4.sc(CB.BAG * 0.5, CB.BT * 0.62, CB.BAG * 0.5)), col, 0, [0.05, 6]); /* coussin rempli de grains */
-  for (const sx of [-1, 1]) lit(X.M.box, M4.mul(M, M4.mul(M4.tr(sx * CB.BAG * 0.47, 0, 0), M4.sc(0.006, CB.BT * 0.5, CB.BAG * 0.94))), [...vrHex(SEATS[s].d || SEATS[s].c), 1]); }
+function cbvBagTex(s) { return vrTexOnce('cbBag' + s, 256, 256, (c, w, h) => { const col = SEATS[s].c; c.fillStyle = col; c.fillRect(0, 0, w, h); /* toile de coton (duck cloth) : trame serrée, coutures piquées, écusson */
+  for (let y = 0; y < h; y += 3) { c.fillStyle = 'rgba(0,0,0,0.07)'; c.fillRect(0, y, w, 1); } for (let x = 0; x < w; x += 3) { c.fillStyle = 'rgba(255,255,255,0.05)'; c.fillRect(x, 0, 1, h); } vrNoise(c, w, h, 3000, '0,0,0', 0.03, 0.09, 1, 2, 5 + s);
+  c.strokeStyle = 'rgba(255,255,255,0.85)'; c.lineWidth = 3; c.setLineDash([9, 7]); c.strokeRect(14, 14, w - 28, h - 28); c.setLineDash([]); c.strokeStyle = 'rgba(0,0,0,0.35)'; c.lineWidth = 6; c.strokeRect(3, 3, w - 6, h - 6);
+  c.fillStyle = 'rgba(255,255,255,0.9)'; c.beginPath(); c.arc(w / 2, h / 2, 34, 0, TAU); c.fill(); c.fillStyle = col; c.font = '900 40px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('★', w / 2, h / 2 + 2); }); }
+function cbvBagM(X, M, s) { /* sac de 15 cm garni de grains : coussin bombé, bords cousus, toile texturée */
+  const { lit, quad } = X, col = [...vrHex(SEATS[s].c), 1], dk = [...vrHex(SEATS[s].c).map((v) => v * 0.6), 1];
+  lit(X.M.box, M4.mul(M, M4.sc(CB.BAG * 0.98, CB.BT * 0.55, CB.BAG * 0.98)), dk, 0, [0.05, 6]); /* ourlet */
+  lit(X.M.sph, M4.mul(M, M4.sc(CB.BAG * 0.52, CB.BT * 0.58, CB.BAG * 0.52)), col, 0, [0.05, 6]); /* garnissage bombé */
+  if (quad) for (const sy of [1, -1]) quad(cbvBagTex(s), M4.mul(M, M4.mul(M4.tr(0, sy * CB.BT * 0.3, 0), M4.mul(M4.rx(-sy * Math.PI / 2), M4.sc(CB.BAG * 0.9, CB.BAG * 0.9, 1)))), 1); }
+function cbvBag(X, p, a, s, lv, k) { cbvBagM(X, M4.mul(M4.tr(p[0], p[1], p[2]), M4.mul(M4.ry(a), M4.sc(k || 1, k || 1, k || 1))), s); }
 function cbvBoard(X, zf, xo, yaw) { const { lit, quad } = X, fy = VR.fy, th = CB.TH, wood = [0.55, 0.36, 0.18, 1], zc = zf - CB.BL / 2, yc = fy + (CB.HF + CB.HB) / 2, M = M4.mul(M4.tr(xo || 0, 0, 0), M4.ry(yaw || 0));
   const S = M4.mul(M, M4.mul(M4.tr(0, yc, zc), M4.rx(th))); /* plateau incliné */
   lit(X.M.box, M4.mul(S, M4.mul(M4.tr(0, -0.012, 0), M4.sc(CB.BW, 0.018, CB.BL))), wood, 1);
@@ -156,7 +164,8 @@ function cbvWorld(X) {
   /* les sacs */
   for (const b of st.cb) { if (b.m === 'in') { if (b.f < 1) cbvBag(X, [b.p[0], fy + b.p[1] - b.f * 0.2, b.p[2]], b.a, b.s, 0, 1 - b.f * 0.3); continue; } cbvBag(X, [b.p[0], fy + b.p[1], b.p[2]], b.a + (b.m === 'air' ? 0 : 0), b.s, b.lv); }
   const p = st.players[st.turn];
-  if (p && !p.bot && V.hand && G.vrSim(st) && !st.fly && !(st.wait > 0) && !st.sum) cbvBag(X, [V.hand[0], fy + V.hand[1] - 0.05, V.hand[2]], 0, p.seat, 0); /* le sac dans la main */
+  if (p && !p.bot && V.handM && G.vrSim(st) && !st.fly && !(st.wait > 0) && !st.sum) { const m = V.handM, L = (DB.cbHand || 'right') === 'left' ? -1 : 1, X0 = [m[0] * L, m[1] * L, m[2] * L], Y0 = [m[4], m[5], m[6]], Z0 = [m[8], m[9], m[10]], c = v3add(v3add([m[12], m[13], m[14]], X0, -0.04), Y0, -0.035);
+    cbvBagM(X, new Float32Array([Z0[0], Z0[1], Z0[2], 0, X0[0], X0[1], X0[2], 0, Y0[0], Y0[1], Y0[2], 0, c[0], c[1], c[2], 1]), p.seat); } /* le sac suit la main : à plat dans la paume, il tourne avec elle */
   /* sacs restants de chacun, posés sur notre planche */
   const n = st.order.length, K = st.k + (st.fly || st.wait > 0 ? 1 : 0); st.order.forEach((s2, i) => { const rk = (i - st.first + n) % n, thrown = Math.floor((K - rk + n - 1) / n), left = clamp(CH_BAGS - Math.max(0, thrown), 0, CH_BAGS); for (let j = 0; j < left; j++) cbvBag(X, [-1.0 - 0.2 + (i % 2) * 0.4, fy + 0.25 + j * 0.03, 0.5 + Math.floor(i / 2) * 0.3 + j * 0.01], j, s2, 0); });
   if (p && p.bot) vrOpponent(X, p.seat, 0.9, fy, 0.2, 0, { arms: 'forward' });

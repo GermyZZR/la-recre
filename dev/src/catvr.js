@@ -16,6 +16,7 @@ function ctvPreview(kind, x0, y0, vx, vy, vl, l0, fdt) { fdt = clamp(fdt || 1 / 
   const pts = []; const N = Math.ceil(2.7 / fdt), ev = Math.max(1, Math.round(0.05 / fdt)); for (let i = 0; i < N && b.position.y < CAT_GY + 40 && b.position.x < 1750; i++) { mtStep(e, fdt); /* même pas de temps que le jeu (le moteur dépend du pas) */ if (i % ev === ev - 1) pts.push([b.position.x, b.position.y, l0 + (vl / (vx || 1e-6)) * (b.position.x - x0)]); }
   ctvPreview.k = k; return (ctvPreview.pts = pts); }
 function ctvLocal(M, p) { return [M[0] * p[0] + M[4] * p[1] + M[8] * p[2] + M[12], M[1] * p[0] + M[5] * p[1] + M[9] * p[2] + M[13], M[2] * p[0] + M[6] * p[1] + M[10] * p[2] + M[14]]; }
+function ctvOld(m) { /* repère grip WebXR → repère du lance-pierre (y = vers le haut le long du manche = -Z grip, z = vers le joueur = +Y grip) */ return new Float32Array([m[0], m[1], m[2], 0, -m[8], -m[9], -m[10], 0, m[4], m[5], m[6], 0, m[12], m[13], m[14], 1]); }
 function ctvStandM() { const S = ctvSL(); return new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, S[0], S[1] - CTS.C[1], S[2] - CTS.C[2], 1]); }
 function ctvToGame(w) { return { x: CTV.PX - w[2] / CTV.K, y: CTV.PY - (w[1] - VR.fy) / CTV.K, l: w[0] / CTV.K }; }
 function ctvFrame(frame, s, t) {
@@ -26,7 +27,7 @@ function ctvFrame(frame, s, t) {
   for (const src of s.inputSources) { if (!src.gamepad || !(src.gripSpace || src.targetRaySpace)) continue; const pose = frame.getPose(src.gripSpace || src.targetRaySpace, VR.ref); if (!pose) continue;
     const gp = src.gamepad, bt = (i) => !!(gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > 0.5)), o = { src, m: pose.transform.matrix, trig: bt(0), grip: bt(1) };
     if ((src.handedness || 'right') === 'left') L = o; else R = o; }
-  V.M = L ? L.m : ctvStandM(); V.held = !!L; /* sans manette gauche : lance-pierre sur un piquet */
+  V.M = L ? ctvOld(L.m) : ctvStandM(); V.held = !!L; /* sans manette gauche : lance-pierre sur un piquet */
   const C = ctvLocal(V.M, CTS.C), tl = ctvLocal(V.M, [-CTS.TIP, CTS.C[1] + 0.02, CTS.C[2]]), tr = ctvLocal(V.M, [CTS.TIP, CTS.C[1] + 0.02, CTS.C[2]]); V.C = C; V.tips = [tl, tr];
   const rp = R ? [R.m[12], R.m[13], R.m[14]] : null, rt = R && (R.trig || R.grip);
   if (R && R.trig && !V.rtPrev && st.shooting && mine) GMAP.chamboule.power(st); /* gâchette en vol : pouvoir */
@@ -45,6 +46,16 @@ function ctvFrame(frame, s, t) {
   if (mine) st.vmsg += '  ·  🐑 ×' + left + '  ·  🐺 ×' + (st.kg ? st.kg.length : 0);
   return true;
 }
+const CTV_MATC = { b: [0.75, 0.52, 0.3, 1], p: [0.58, 0.6, 0.62, 1], v: [0.72, 0.9, 1, 0.55], t: [0.8, 0.12, 0.1, 1] };
+function ctvBreak(st, b, wolf) { const pl = b.plugin || {}, m = wolf ? 'w' : pl.m, c = wolf ? [0.45, 0.45, 0.5, 1] : CTV_MATC[m] || CTV_MATC.b, w = ctvW(b.position.x, b.position.y, (st.cl && st.cl.l) || 0), n = wolf ? 10 : m === 'v' ? 16 : 12, sz = wolf ? 0.09 : Math.min(0.28, ((pl.w || 40) + (pl.h || 40)) * CTV.K * 0.18);
+  const v0 = [0, -b.velocity.y * 60 * CTV.K, -b.velocity.x * 60 * CTV.K]; w[0] = 0;
+  for (let i = 0; i < n; i++) st._deb.push({ p: [rnd(-0.5, 0.5), w[1] + rnd(-0.2, 0.2), w[2] + rnd(-0.2, 0.2)], v: [rnd(-2.5, 2.5) + v0[0], rnd(1, 4.5) + v0[1] * 0.4, rnd(-2.5, 2.5) + v0[2] * 0.4], r: [rnd(0, 6), rnd(0, 6), rnd(0, 6)], w: [rnd(-9, 9), rnd(-9, 9), rnd(-9, 9)], s: [sz * rnd(0.5, 1.2), sz * rnd(0.25, 0.7), sz * rnd(0.5, 1.2)], c, t: 0, life: m === 'v' ? 1.6 : 3.2, glass: m === 'v' });
+  for (let i = 0; i < 6; i++) st._deb.push({ p: [rnd(-0.4, 0.4), w[1], w[2] + rnd(-0.3, 0.3)], v: [rnd(-0.6, 0.6), rnd(0.3, 1), rnd(-0.6, 0.6)], r: [0, 0, 0], w: [0, 0, 0], s: [0.3, 0.3, 0.3], c: m === 't' ? [1, 0.6, 0.2, 0.5] : [0.85, 0.8, 0.7, 0.35], t: 0, life: 0.9, dust: 1 });
+  if (st._deb.length > 260) st._deb.splice(0, st._deb.length - 260); }
+function ctvDebStep(st, dt) { const gY = ctvW(0, CAT_GY, 0)[1];
+  for (const d of st._deb) { d.t += dt; if (d.dust) { d.p = v3add(d.p, d.v, dt); d.s = d.s.map((x) => x + dt * 0.6); continue; } d.v[1] -= 9.81 * dt; d.p = v3add(d.p, d.v, dt); d.r = v3add(d.r, d.w, dt);
+    const hb = d.s[1] * 0.5; if (d.p[1] < gY + hb) { d.p[1] = gY + hb; if (d.v[1] < 0) { d.v[1] = -d.v[1] * 0.3; d.v[0] *= 0.7; d.v[2] *= 0.7; d.w = v3k(d.w, 0.6); } } }
+  st._deb = st._deb.filter((d) => d.t < d.life); }
 function ctvSeg(X, a, b, r, col, wood) { /* cylindre entre deux points */ const d = v3sub(b, a), L = v3len(d) || 1e-6, y = v3k(d, 1 / L), t = Math.abs(y[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
   let x = [y[1] * t[2] - y[2] * t[1], y[2] * t[0] - y[0] * t[2], y[0] * t[1] - y[1] * t[0]]; const xl = v3len(x); x = v3k(x, 1 / xl); const z = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]];
   X.lit(X.M.cyl, new Float32Array([x[0] * r, x[1] * r, x[2] * r, 0, d[0], d[1], d[2], 0, z[0] * r, z[1] * r, z[2] * r, 0, a[0], a[1], a[2], 1]), col, wood); }
@@ -86,6 +97,11 @@ function ctvWorld(X) {
     else if (m === 'v') { VR.noCast = 1; lit(X.M.box, M4.mul(M, sc), [0.7, 0.88, 0.98, 0.45], 0, [0.9, 90]); VR.noCast = 0; }
     else { lit(X.M.box, M4.mul(M, sc), [0.8, 0.12, 0.1, 1], 0, [0.4, 30]); lit(X.M.box, M4.mul(M, M4.mul(M4.tr(0, 0, 0), M4.sc(D * CTV.K * 1.01, bh * CTV.K * 0.3, bw * CTV.K * 1.01))), [1, 0.85, 0.2, 1]); } }
   for (const k of st.kg || []) ctvWolf(X, k[0], k[1], k[2], k[3], 27);
+  for (const d of st._deb || []) { const fade = d.dust ? 1 - d.t / d.life : Math.min(1, (d.life - d.t) * 2), c = [d.c[0], d.c[1], d.c[2], d.c[3] * fade]; if (d.dust || d.glass) VR.noCast = 1;
+    lit(d.dust ? X.M.sph : X.M.box, M4.mul(M4.tr(d.p[0], d.p[1], d.p[2]), M4.mul(M4.rx(d.r[0]), M4.mul(M4.ry(d.r[1]), M4.mul(M4.rz(d.r[2]), M4.sc(d.s[0], d.s[1], d.s[2]))))), c, !d.dust && !d.glass && d.c === CTV_MATC.b ? 1 : 0, d.glass ? [0.9, 90] : [0.1, 8]); VR.noCast = 0; }
+  /* ombres de contact : chaque pièce posée assombrit le sol sous elle (elle touche le sol, elle ne flotte pas) */
+  for (const b of st.bl) { if (b[1] + b[4] / 2 < CAT_GY - 6) continue; const w = ctvW(b[0], CAT_GY, 0); X.shadow(0, gY + 0.004, w[2], D * CTV.K * 0.55, b[3] * CTV.K * 0.62, 0.55); }
+  for (const k of st.kg || []) { if (k[1] + 27 < CAT_GY - 8) continue; const w = ctvW(k[0], CAT_GY, 0); X.shadow(0, gY + 0.004, w[2], 0.6, 0.6, 0.5); }
   const cl = st.cl ? st.cl.l : 0; for (const b of st.balls || []) { const R0 = b[3] === 'belier' ? 34 : 30, d = Math.hypot(b[0] - SL.x, b[1] - SL.y); ctvSheep(X, b[0], b[1], b[2], b[3], 1.6 + (R0 - 1.6) * clamp(d / 450, 0, 1), ctvW(b[0], b[1], cl)); } /* il grossit en s'éloignant : petit dans la main, taille réelle à l'impact */
   /* lance-pierre : fourche en bois, élastiques, poche (avec le mouton prêt) */
   const S = ctvSL(), wood = [0.5, 0.32, 0.16, 1], Mh = V.M || ctvStandM(), Lp = (q) => ctvLocal(Mh, q), armed = !st.shooting && st.n < st.Q.length;
@@ -109,7 +125,10 @@ function ctvWorld(X) {
   G.update = function (st, dt, pr, held, taps, sticks, flicks, touch, raw) { const vr = ctvSim(st); if (vr) raw = []; st._fdt = lerp(st._fdt || Math.min(dt, 1 / 30), Math.min(dt, 1 / 30), 0.1);
     if (vr && st.cl && st._balls && st._balls.length) { { const b0 = st._balls[0], c = st.cl; if (!c.hit && b0) { if (b0.velocity.x < c.vx0 * 0.5 || b0.position.x < c.x0 - 5) c.hit = 1; else c.l = c.l0 + (c.vl / (c.vx0 || 1e-6)) * (b0.position.x - c.x0); } } /* dérive latérale liée à l'avancée réelle : même trajectoire que les pointillés */ const off = Math.abs(st.cl.l) > CTV.DEPTH / 2 + 26; /* à côté de la construction : le mouton passe sans rien toucher */
       for (const b of st._balls) b.collisionFilter.mask = off ? 0 : 0xFFFFFFFF; if (off && st._balls.every((b) => Math.abs(st.cl.l) > 900)) for (const b of st._balls) MT.Body.setPosition(b, { x: b.position.x, y: 2000 }); }
-    const r = bu.call(this, st, dt, pr, held, taps, sticks, flicks, touch, raw); if (vr && !st.shooting && st.cl && !(st._balls || []).length) st.cl = null; return r; };
+    const before = vr && st._bl ? st._bl.slice() : null, kb = vr && st._k ? st._k.slice() : null;
+    const r = bu.call(this, st, dt, pr, held, taps, sticks, flicks, touch, raw);
+    if (before) { /* blocs détruits : ils éclatent en morceaux qui volent, rebondissent et roulent au sol */ st._deb = st._deb || []; for (const b of before) if (!st._bl.includes(b)) ctvBreak(st, b); for (const k of kb) if (!st._k.includes(k)) ctvBreak(st, k, 1); }
+    if (st._deb) ctvDebStep(st, dt); if (vr && !st.shooting && st.cl && !(st._balls || []).length) st.cl = null; return r; };
   G.vr3d = { outdoor: true, noGrass: true, noSurface: true, noCabinet: true, width: 1.2, top: 0, pieces: () => [], area: () => [0, 0, 1600, 900], onFrame: ctvFrame, world: ctvWorld,
     shadowBox: () => [0, VR.fy - 3, -18, 18], scoreM: () => M4.mul(M4.tr(0, VR.fy + 3.2, -8), M4.sc(3, 0.75, 1)),
     help: (st) => (st && ctvSim(st) ? ['🪵 Main gauche : tiens le lance-pierre au grip, tourne-le pour voir ton mouton', '🐑 Main droite : attrape l’élastique (gâchette ou grip) et tire vers toi', '🎯 Vise avec le lance-pierre (pointillés), lâche pour tirer', '⚡ Gâchette pendant le vol : pouvoir du mouton (trio, bélier, pétard, rebond)'] : null) };

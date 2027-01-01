@@ -255,8 +255,8 @@ function tnFrame(frame, s, t) {
   const spd = Math.hypot(V.mv[0], V.mv[1]); if (spd > 0.05) { const r = VR.rig || [0, 0]; vrSetRig(r[0] + V.mv[0] * dt, r[1] + V.mv[1] * dt); }
   VR.vig = clamp(spd / 4, 0, 0.85) * (DB.tnVig === 0 ? 0 : 1);
   if (head) { P.p = [head[12], G.y0, head[14]]; }
-  if (pad && Math.abs(pad.ay) > 0.6) { DB.tnA2 = clamp((DB.tnA2 ?? 0.95) - pad.ay * dt * 0.9, -0.4, 1.5); V.saveA = 1; } else if (V.saveA) { V.saveA = 0; saveDB(); }
-  const Pn = pad ? tnRacketM(pad.m, DB.tnA2 ?? 0.95) : V.P || null, Pp = V.P || Pn; V.P = Pn;
+  if (pad && Math.abs(pad.ay) > 0.6) { DB.tnA3 = clamp((DB.tnA3 ?? -0.45) - pad.ay * dt * 0.9, -1.5, 0.8); V.saveA = 1; } else if (V.saveA) { V.saveA = 0; saveDB(); }
+  const Pn = pad ? tnRacketM(pad.m, DB.tnA3 ?? -0.45) : V.P || null, Pp = V.P || Pn; V.P = Pn;
   if (off) { const hp = v3add([off.m[12], off.m[13], off.m[14]], [off.m[4], off.m[5], off.m[6]], 0.05); V.hist.push([t, hp]); while (V.hist.length > 2 && t - V.hist[0][0] > 160) V.hist.shift(); V.hp = hp; V.trig = off.trig; }
   st.vmsg = V.asMsg > 0 ? ((DB.tnAssist ?? 1) ? 'Aide à la frappe : oui' : 'Aide à la frappe : non') : V.autoMsg > 0 ? ((DB.tnAuto ?? 1) ? 'Placement automatique : oui' : 'Placement automatique : non') : st.vmsg && (st.vmsg.startsWith('Placement') || st.vmsg.startsWith('Aide')) ? '' : st.vmsg;
   if (st.phase !== 'play') return true;

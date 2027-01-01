@@ -22,23 +22,31 @@ function bvNewBall(st) { const V = st.bv, R = V.rack, money = V.ball === 4, k = 
   V.live = { p: pos, v: [0, 0, 0], w: [0, 0, 0], money, held: true, onRack: true, scored: false, life: 0, rot: M4.id() }; }
 
 /* ---------- physique ---------- */
+function bvPalm(m, side) { const L = side === 'left' ? -1 : 1, O = [m[12], m[13], m[14]], X = [m[0] * L, m[1] * L, m[2] * L], Y = [m[4], m[5], m[6]]; return v3add(v3add(O, X, -(BVR.R - 0.02)), Y, -0.02); } /* centre du ballon posé dans la paume (côté paume, un peu en avant) */
+function bvRotM(M, w, dt) { const a = v3len(w) * dt; if (a < 1e-6) return M; const k = v3k(w, 1 / v3len(w)), c = Math.cos(a), s = Math.sin(a), t = 1 - c, [x, y, z] = k;
+  const R = new Float32Array([t * x * x + c, t * x * y + s * z, t * x * z - s * y, 0, t * x * y - s * z, t * y * y + c, t * y * z + s * x, 0, t * x * z + s * y, t * y * z - s * x, t * z * z + c, 0, 0, 0, 0, 1]); return M4.mul(R, M); }
+function bvContact(b, n, mu, e) { /* choc avec frottement : l'effet (rotation) et la vitesse s'échangent au point de contact (ballon creux, I = 2/3 m R²) */
+  const R = BVR.R, vn = v3dot(b.v, n); if (vn >= 0) return false; const vt = v3sub(b.v, v3k(n, vn)), r = v3k(n, -R), slip = v3add(vt, v3x(b.w, r)), sl = v3len(slip);
+  b.v = v3add(vt, n, -vn * e); if (sl > 1e-4) { const jmax = mu * (1 + e) * Math.abs(vn), dvm = Math.min(jmax, sl * 0.4), dv = v3k(slip, -dvm / sl); b.v = v3add(b.v, dv, 1); b.w = v3add(b.w, v3k(v3x(r, dv), 1.5 / (R * R)), 1); } return true; }
 function bvPhys(b, h, ev) {
   const v = b.v, s = v3len(v), w = b.w, mg = v3x(w, v), H = bvHoop();
   v[0] += (-BVR.kd * s * v[0] + BVR.kM * mg[0]) * h; v[1] += (-BVR.g - BVR.kd * s * v[1] + BVR.kM * mg[1]) * h; v[2] += (-BVR.kd * s * v[2] + BVR.kM * mg[2]) * h;
   const p0 = b.p.slice(); b.p = v3add(b.p, v, h); const p = b.p, R = BVR.R;
   /* arceau : tore (cercle de 22,9 cm, tube de 1 cm) */
   { const dx = p[0] - H[0], dz = p[2] - H[2], dh = Math.hypot(dx, dz) || 1e-6, q = [H[0] + (dx / dh) * BVR.RR, H[1], H[2] + (dz / dh) * BVR.RR], d = v3sub(p, q), dl = v3len(d);
-    if (dl < R + BVR.TUBE) { const n = v3k(d, 1 / (dl || 1)), vn = v3dot(v, n); if (vn < 0) { const vt = v3sub(v, v3k(n, vn)); b.v = v3add(v3k(vt, 0.82), n, -vn * 0.55); ev && ev('rim', -vn); } b.p = v3add(q, n, R + BVR.TUBE + 0.001); } }
+    if (dl < R + BVR.TUBE) { const n = v3k(d, 1 / (dl || 1)), vn = v3dot(v, n); if (vn < 0) { bvContact(b, n, 0.5, 0.55); ev && ev('rim', -vn); } b.p = v3add(q, n, R + BVR.TUBE + 0.001); } }
   /* planche */
   { const zb = H[2] - BVR.RR - BVR.BB, x0 = -0.915, x1 = 0.915, y0 = H[1] - 0.15, y1 = H[1] + 0.92;
-    if (p0[2] - R >= zb - 0.03 && p[2] - R < zb && p[0] > x0 && p[0] < x1 && p[1] > y0 && p[1] < y1 && b.v[2] < 0) { b.p[2] = zb + R; b.v[2] = -b.v[2] * 0.62; b.v[0] *= 0.85; b.v[1] *= 0.85; ev && ev('board'); } }
+    if (p0[2] - R >= zb - 0.03 && p[2] - R < zb && p[0] > x0 && p[0] < x1 && p[1] > y0 && p[1] < y1 && b.v[2] < 0) { b.p[2] = zb + R; bvContact(b, [0, 0, 1], 0.45, 0.62); ev && ev('board'); } }
   /* filet : freine le ballon qui passe dedans */
   { const dx = p[0] - H[0], dz = p[2] - H[2], dh = Math.hypot(dx, dz); if (p[1] < H[1] && p[1] > H[1] - 0.42 && dh < BVR.RR) { const k = Math.exp(-5 * h); b.v[0] *= k; b.v[2] *= k; b.v[1] = b.v[1] * Math.exp(-1.2 * h); } }
   /* panier réussi : passe le plan de l'arceau vers le bas, bien à l'intérieur */
   if (!b.scored && p0[1] > H[1] && p[1] <= H[1] && Math.hypot(p[0] - H[0], p[2] - H[2]) < BVR.RR - R * 0.3) { b.scored = true; ev && ev('score'); }
   /* poteau */
   { const px = H[0], pz = H[2] - BVR.RR - BVR.BB - 0.9; if (Math.hypot(p[0] - px, p[2] - pz) < R + 0.08 && p[1] < H[1] + 0.5) { const n = v3k([p[0] - px, 0, p[2] - pz], 1 / (Math.hypot(p[0] - px, p[2] - pz) || 1)), vn = v3dot(b.v, n); if (vn < 0) b.v = v3add(b.v, n, -vn * 1.5); } }
-  if (p[1] < VR.fy + R) { p[1] = VR.fy + R; if (b.v[1] < 0) { b.v[1] = -b.v[1] * 0.74; if (b.v[1] < 0.3) b.v[1] = 0; b.v[0] *= 0.9; b.v[2] *= 0.9; ev && ev('floor'); } }
+  if (p[1] < VR.fy + R) { p[1] = VR.fy + R; if (b.v[1] < 0) { const hard = b.v[1] < -0.6; bvContact(b, [0, 1, 0], 0.6, 0.78); if (b.v[1] < 0.35) b.v[1] = 0; if (hard) ev && ev('floor'); } }
+  if (p[1] <= VR.fy + R + 0.002 && Math.abs(b.v[1]) < 0.01) { const f = Math.exp(-0.55 * h); b.v[0] *= f; b.v[2] *= f; b.w = [-b.v[2] / R * 0 + b.w[0] * 0.5 + (b.v[2] / R) * 0.5, b.w[1] * 0.98, b.w[2] * 0.5 - (b.v[0] / R) * 0.5]; } /* il roule en freinant */
+  { const H2 = bvHoop(), x0 = -7.2, x1 = 7.2, z0 = H2[2] - 1.6, z1 = H2[2] + 10; if (p[0] < x0 + R) { p[0] = x0 + R; bvContact(b, [1, 0, 0], 0.3, 0.5); } if (p[0] > x1 - R) { p[0] = x1 - R; bvContact(b, [-1, 0, 0], 0.3, 0.5); } if (p[2] < z0 + R) { p[2] = z0 + R; bvContact(b, [0, 0, 1], 0.3, 0.5); } if (p[2] > z1 - R) { p[2] = z1 - R; bvContact(b, [0, 0, -1], 0.3, 0.5); } } /* grillage autour du terrain */
   const f = Math.exp(-0.15 * h); b.w = v3k(b.w, f);
 }
 /* vitesse idéale pour rentrer le ballon (même angle de tir que le joueur), frein de l'air compensé */
@@ -58,21 +66,23 @@ function bvFrame(frame, s, t) {
   if (hands.right && hands.right.B && !V.btB) { DB.bvAssist = (DB.bvAssist ?? 1) ? 0 : 1; saveDB(); st.vmsg = 'Aide au tir : ' + (DB.bvAssist ? 'oui' : 'non'); } V.btB = hands.right && hands.right.B;
   if (st.phase !== 'play') return true;
   if (V.state === 'start') { V.wait -= dt; if (V.wait <= 0) { V.state = 'play'; bvNewBall(st); } return true; }
-  if (V.state === 'next') { V.wait -= dt; if (V.wait <= 0) { V.cur++; V.spot = 0; V.ball = 0; V.t = BVR.T; V.balls = []; if (V.cur >= V.order.length) return bvEnd(st), true; bvPlace(st); V.state = 'start'; V.wait = 1.2; } return true; }
+  if (V.state === 'next') { V.wait -= dt; if (V.wait <= 0) { V.cur++; V.spot = 0; V.ball = 0; V.t = BVR.T; if (V.cur >= V.order.length) return bvEnd(st), true; bvPlace(st); V.state = 'start'; V.wait = 1.2; } return true; }
   V.t -= dt; if (V.t <= 0) { V.state = 'next'; V.wait = 2; st.vmsg = '⏱️ Temps écoulé ! ' + pname(st, P.seat) + ' : ' + P.score + ' points'; return true; }
   const b = V.live;
   if (human && b) {
     /* attraper / tenir / lancer */
     const near = (h) => h && v3len(v3sub(h.p, b.p)) < 0.28;
-    if (!V.hold && (b.onRack || !b.thrown || b.life > 0.3)) { for (const hd of ['right', 'left']) if (hands[hd] && hands[hd].grip && !V['g' + hd] && (b.onRack || near(hands[hd]))) { V.hold = hd; b.onRack = false; b.held = true; V.fly = 0.12; try { hands[hd].src.gamepad.hapticActuators[0].pulse(0.35, 30); } catch (e) {} } } /* le ballon prêt vient dans la main dès qu'on serre le grip (comme sur Wii/Switch) */
-    if (V.hold) { const hs = ['left', 'right'].filter((hd) => hands[hd] && hands[hd].grip && (hd === V.hold || v3len(v3sub(hands[hd].p, b.p)) < 0.4)), ps = hs.map((hd) => hands[hd].p);
-      if (hs.length) { const c = ps.reduce((a, q) => v3add(a, q, 1 / ps.length), [0, 0, 0]), tgt = hs.length > 1 ? c : v3add(c, [0, -0.02, 0], 1); if (V.fly > 0) { V.fly -= dt; b.p = v3add(b.p, v3sub(tgt, b.p), Math.min(1, dt * 14)); } else b.p = tgt; b.v = [0, 0, 0]; }
+    if (!V.hold && (b.onRack || !b.thrown || b.life > 0.3)) { for (const hd of ['right', 'left']) if (hands[hd] && hands[hd].grip && !V['g' + hd] && (b.onRack || near(hands[hd]))) { V.hold = hd; b.onRack = false; b.held = true; V.fly = 0; try { hands[hd].src.gamepad.hapticActuators[0].pulse(0.35, 30); } catch (e) {} } } /* le ballon prêt vient dans la main dès qu'on serre le grip (comme sur Wii/Switch) */
+    if (V.hold) { const hs = ['left', 'right'].filter((hd) => hands[hd] && hands[hd].grip && (hd === V.hold || v3len(v3sub(hands[hd].p, b.p)) < 0.4)), ps = hs.map((hd) => bvPalm(hands[hd].m, hd));
+      if (hs.length) { const c = ps.reduce((a, q) => v3add(a, q, 1 / ps.length), [0, 0, 0]), tgt = c; b.p = tgt; b.v = [0, 0, 0]; if (V.hold && hands[V.hold]) { const m = hands[V.hold].m, pm = V.prevM; if (pm) { /* le ballon tourne avec la main */ const Rn = new Float32Array([m[0], m[1], m[2], 0, m[4], m[5], m[6], 0, m[8], m[9], m[10], 0, 0, 0, 0, 1]), Rp = new Float32Array([pm[0], pm[4], pm[8], 0, pm[1], pm[5], pm[9], 0, pm[2], pm[6], pm[10], 0, 0, 0, 0, 1]); b.rot = M4.mul(M4.mul(Rn, Rp), b.rot || M4.id()); } V.prevM = m.slice ? m.slice() : Array.from(m); } }
       else { /* lâcher : on lance avec la vitesse de la main (le geste le plus vif des 140 dernières ms) */
         const H = V.hist[V.hold]; let best = [0, 0, 0]; for (let i = 2; i < H.length; i++) { const [t0, p0] = H[i - 2], [t1, p1] = H[i], v = v3k(v3sub(p1, p0), 1000 / Math.max(1, t1 - t0)); if (v3len(v) > v3len(best)) best = v; }
+        V.prevM = null; if (v3len(best) < 1.6) { /* lâché sans lancer : il retourne sur le râtelier */ b.onRack = true; b.held = true; b.thrown = false; const R0 = V.rack; b.p = [R0.x, VR.fy + 0.95, R0.z]; b.v = [0, 0, 0]; V.hold = null; fx('tick'); }
+        else {
         let v = v3k(best, 1.45); /* bras « sans poids » en VR : on compense comme Wii Sports */ const ang = Math.atan2(v[1], Math.hypot(v[0], v[2]));
         if ((DB.bvAssist ?? 1) && v3len(v) > 2) { const id = bvIdeal(b.p, ang > 0.3 ? ang : 0.95); if (id) { const err = v3len(v3sub(v, id)) / v3len(id), k = err < 0.4 ? 0.8 : err < 0.7 ? 0.55 : 0.3; v = v3add(v, v3sub(id, v), k); } }
-        b.v = v; b.thrown = true; b.held = false; b.life = 0; const hz = v3k([v[0], 0, v[2]], 1 / (Math.hypot(v[0], v[2]) || 1)); b.w = v3k(v3x(hz, [0, 1, 0]), 18); /* effet rétro */
-        V.hold = null; fx('swish'); try { hands.right && hands.right.src.gamepad.hapticActuators[0].pulse(0.3, 25); } catch (e) {} } }
+        b.v = v; b.thrown = true; b.held = false; b.life = 0; const hz = v3k([v[0], 0, v[2]], 1 / (Math.hypot(v[0], v[2]) || 1)), lat = v3x([0, 1, 0], hz), side = v3dot(best, lat); b.w = v3add(v3k(v3x(hz, [0, 1, 0]), 12 + v3len(v) * 0.9), [0, 1, 0], clamp(side * 1.5, -8, 8)); /* effet rétro (coup de poignet) + un peu d'effet latéral selon le geste */
+        V.hold = null; fx('swish'); } try { hands.right && hands.right.src.gamepad.hapticActuators[0].pulse(0.3, 25); } catch (e) {} } }
     for (const hd of ['left', 'right']) V['g' + hd] = hands[hd] && hands[hd].grip && !V.hold ? V['g' + hd] : hands[hd] && hands[hd].grip;
   } else if (!human && b) { /* le robot tire */
     V.bt = (V.bt || 0) + dt; const S = V.botPos, hp = [S.x - Math.sin(S.a) * 0.3, VR.fy + 2.05, S.z - Math.cos(S.a) * 0.3];
@@ -80,8 +90,9 @@ function bvFrame(frame, s, t) {
   }
   /* vol du ballon */
   if (b && b.thrown && !b.held) { b.life += dt; const N = 8; for (let i = 0; i < N; i++) bvPhys(b, dt / N, (k, x) => { if (k === 'score') { const pts = b.money ? 2 : 1; P.score += pts; fx('goal'); st.vmsg = (b.money ? '💰 Ballon multicolore ! +2' : '🏀 Panier ! +1') + '  ·  ' + P.score + ' pts'; V.flash = 0.8; } if (k === 'rim') fx('bounce'); if (k === 'board') fx('thunk'); });
-    b.rot = M4.mul(M4.ry(b.w[1] * dt), M4.mul(M4.rx(b.w[0] * dt * 0.3), b.rot));
-    if (b.life > (b.scored ? 1.6 : 3.2) || (b.life > 1.2 && v3len(b.v) < 0.4)) { V.balls.push(b); if (V.balls.length > 8) V.balls.shift(); V.ball++; if (V.ball >= 5) { V.ball = 0; V.spot++; if (V.spot >= 5) { V.state = 'next'; V.wait = 2.2; st.vmsg = '🏁 ' + pname(st, P.seat) + ' : ' + P.score + ' points'; V.live = null; return true; } bvPlace(st); } bvNewBall(st); } }
+    b.rot = bvRotM(b.rot, b.w, dt);
+    if (b.life > (b.scored ? 1.6 : 3.2) || (b.life > 1.2 && v3len(b.v) < 0.4)) { V.balls.push(b); if (V.balls.length > 30) V.balls.shift(); V.ball++; if (V.ball >= 5) { V.ball = 0; V.spot++; if (V.spot >= 5) { V.state = 'next'; V.wait = 2.2; st.vmsg = '🏁 ' + pname(st, P.seat) + ' : ' + P.score + ' points'; V.live = null; return true; } bvPlace(st); } bvNewBall(st); } }
+  for (const o of V.balls) { if (v3len(o.v) < 0.01 && o.p[1] <= VR.fy + BVR.R + 0.003) continue; for (let i = 0; i < 4; i++) bvPhys(o, dt / 4, (k) => { if (k === 'rim') fx('bounce'); }); o.rot = bvRotM(o.rot || M4.id(), o.w, dt); } /* les ballons déjà tirés continuent : ils tombent, rebondissent, roulent, restent sur le terrain */
   V.flash = Math.max(0, (V.flash || 0) - dt);
   if (human && !st.vmsg.startsWith('🏀') && !st.vmsg.startsWith('💰') && !st.vmsg.startsWith('Aide')) st.vmsg = '⏱️ ' + Math.ceil(V.t) + ' s  ·  position ' + (V.spot + 1) + '/5  ·  ballon ' + (V.ball + 1) + '/5' + (V.ball === 4 ? ' (💰 ×2)' : '');
   return true;

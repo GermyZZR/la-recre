@@ -60,7 +60,12 @@ function stvFrame(frame, s, t) {
   V.empty = Math.max(0, (V.empty || 0) - dt);
   V.guns = [];
   if (V.w && R) { const W = STV_W.find((w) => w.id === V.w); VR.hideRay = V.w === 'duo' ? 'both' : 'right';
-    const mk = (h, side) => { let fw = h.fw; if (V.w === 'carabine' && L && L.grip) { const d = v3sub(L.p, R.p); if (v3len(d) > 0.15) fw = v3k(d, 1 / v3len(d)); } const M0 = stvGunM(h.m, fw), M = M4.mul(M0, V.w === 'carabine' ? M4.tr(0, 0.03, -0.03) : M4.tr(0, 0.032, 0)), muz = M4.ap(M, [0, V.w === 'carabine' ? 0.04 : 0.04, V.w === 'carabine' ? -0.71 : -0.17]); return { side, M, muz, fw }; }; /* la crosse / poignée dans la paume de la main robotique */
+    const mk = (h, side) => { /* l'arme est solidaire de la main : poignée dans le poing (axe du manche), canon vers l'avant (-Y du grip WebXR), elle suit toutes les rotations */
+      const m = h.m, X = [m[0], m[1], m[2]], Y = [m[4], m[5], m[6]], Z = [m[8], m[9], m[10]], ga = V.w === 'carabine' ? 0.25 : 0.3;
+      let zg = v3add(v3k(Y, Math.cos(ga)), Z, Math.sin(ga)), yg = v3add(v3k(Z, -Math.cos(ga)), Y, Math.sin(ga)); /* inclinaison de la poignée (≈ 17°) */
+      if (V.w === 'carabine' && L && L.grip) { const d = v3sub(L.p, R.p); if (v3len(d) > 0.15) { zg = v3k(d, -1 / v3len(d)); const up = v3sub(yg, v3k(zg, v3dot(yg, zg))); yg = v3k(up, 1 / (v3len(up) || 1)); } } /* carabine à deux mains : le canon passe par la main d'appui */
+      const xg = v3x(yg, zg), M0 = new Float32Array([xg[0], xg[1], xg[2], 0, yg[0], yg[1], yg[2], 0, zg[0], zg[1], zg[2], 0, m[12], m[13], m[14], 1]);
+      const M = M4.mul(M0, V.w === 'carabine' ? M4.tr(0, 0.03, -0.03) : M4.tr(0, 0.034, 0.005)), muz = M4.ap(M, [0, 0.04, V.w === 'carabine' ? -0.71 : -0.17]), fw = v3k(zg, -1); return { side, M, muz, fw }; }; /* la crosse / poignée dans la paume de la main robotique */
     V.guns.push(mk(R, 'right')); if (V.w === 'duo' && L && L.grip) { V.duoL = 1; V.guns.push(mk(L, 'left')); }
     for (const g of V.guns) { const h = H[g.side]; V.cd[g.side] = Math.max(0, (V.cd[g.side] || 0) - dt); V.kick[g.side] = Math.max(0, (V.kick[g.side] || 0) - dt * 6);
       g.aim = stvAim(st, g.muz, g.fw);
@@ -97,8 +102,8 @@ function stvWorld(X) {
   /* armes : sur le comptoir, ou en main */
   if (!V.w) for (const k of stvRack()) { const M = M4.mul(M4.tr(k.p[0], k.p[1], k.p[2]), M4.mul(M4.ry(0.3), M4.rz(Math.PI / 2))); if (k.w.id === 'carabine') stvDrawRifle(X, M4.mul(M4.tr(k.p[0], k.p[1], k.p[2] - 0.05), M4.mul(M4.ry(0.5), M4.rz(Math.PI / 2))), 0); else { stvDrawPistol(X, M, 0); if (k.w.id === 'duo') stvDrawPistol(X, M4.mul(M4.tr(0.08, 0, 0.06), M), 0); } }
   for (const g of V.guns || []) { (V.w === 'carabine' ? stvDrawRifle : stvDrawPistol)(X, g.M, (V.kick && V.kick[g.side]) || 0, V.ammo ? V.ammo[g.side] : undefined);
-    if (g.aim) { const P = v3add(g.aim.p, g.fw, -0.12), /* un peu en avant de ce qu'on vise : jamais caché par la cible */ c = V.w === 'carabine' ? [1, 0.2, 0.2, 1] : [0.2, 1, 0.4, 1], s = 0.05 + v3len(v3sub(P, g.muz)) * 0.004; /* croix de visée */
-      for (const [w, h] of [[s, 0.004], [0.004, s]]) lit(X.M.box, M4.mul(M4.tr(P[0], P[1], P[2] + 0.02), M4.sc(w, h, 0.002)), c); for (let k = 0; k < 12; k++) { const a = (k / 12) * TAU; lit(X.M.box, M4.mul(M4.tr(P[0] + Math.cos(a) * s * 0.42, P[1] + Math.sin(a) * s * 0.42, P[2] + 0.02), M4.mul(M4.rz(a), M4.sc(0.003, s * 0.22, 0.002))), c); } } }
+    if (g.aim) { VR.gl.disable(VR.gl.DEPTH_TEST); const P = v3add(g.aim.p, g.fw, -0.12), /* toujours visible : dessinée par-dessus tout */ c = V.w === 'carabine' ? [1, 0.2, 0.2, 1] : [0.2, 1, 0.4, 1], s = 0.05 + v3len(v3sub(P, g.muz)) * 0.004; /* croix de visée */
+      for (const [w, h] of [[s, 0.004], [0.004, s]]) lit(X.M.box, M4.mul(M4.tr(P[0], P[1], P[2] + 0.02), M4.sc(w, h, 0.002)), c); for (let k = 0; k < 12; k++) { const a = (k / 12) * TAU; lit(X.M.box, M4.mul(M4.tr(P[0] + Math.cos(a) * s * 0.42, P[1] + Math.sin(a) * s * 0.42, P[2] + 0.02), M4.mul(M4.rz(a), M4.sc(0.003, s * 0.22, 0.002))), c); } VR.gl.enable(VR.gl.DEPTH_TEST); } }
   for (const f of V.fl || []) lit(X.M.sph, M4.mul(M4.tr(f.p[0], f.p[1], f.p[2]), M4.sc(0.03, 0.03, 0.05)), [1, 0.85, 0.4, 1], 0, [1, 4]);
   for (const f of V.imp || []) lit(X.M.sph, M4.mul(M4.tr(f.p[0], f.p[1], f.p[2] + 0.01), M4.sc(0.015, 0.015, 0.004)), [0.05, 0.05, 0.05, Math.min(1, f.t * 3)]);
   /* robots : à côté, au comptoir */

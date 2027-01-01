@@ -113,7 +113,7 @@ function acvWorld(X) {
   /* le joueur : arc et flèche encochée ; le robot à côté */
   const p = st.players[st.turn];
   if (V.bowM && acvSim(st)) { const draw = V.draw || 0; arvDrawBow(X, V.bowM, draw, V.nock ? (() => { const M = V.bowM, d = v3sub(V.nock, [M[12], M[13], M[14]]); return [v3dot(d, [M[0], M[1], M[2]]), v3dot(d, [M[4], M[5], M[6]]), v3dot(d, [M[8], M[9], M[10]])]; })() : null);
-    if (p && !p.bot && !A.arrow && !A.res) { const M = V.bowM, nk = V.nock || v3add([M[12], M[13], M[14]], [M[8], M[9], M[10]], 0.05), dir = V.aim || [-M[8], -M[9], -M[10]]; arvDrawArrow(X, v3add(nk, dir, 0.72), dir, [...vrHex(SEATS[p.seat].c), 1]);
+    if (p && !p.bot && !A.arrow && !A.res) { const M = V.bowM, nk = V.nock || ctvLocal(M, [0, 0.012, arvLimbTip(0, 1)[2]]), dir = V.aim || [-M[8], -M[9], -M[10]]; arvDrawArrow(X, v3add(nk, dir, 0.72), dir, [...vrHex(SEATS[p.seat].c), 1]);
       if (V.draw > 0.1) { let q = v3add(nk, dir, 0.72), v = v3k(dir, ACV.V0 + ACV.VK * V.draw); for (let i = 0; i < 16; i++) { for (let k = 0; k < 3; k++) { v[1] -= ACV.G * 0.01; q = v3add(q, v, 0.01); } const rr = 0.012; lit(X.M.sph, M4.mul(M4.tr(q[0], q[1], q[2]), M4.sc(rr, rr, rr)), [1, 1, 1, 0.8]); } } } } /* début de trajectoire en pointillés */
   if (p && p.bot) { vrOpponent(X, p.seat, 1.2, fy, 0.1, 0, { arms: 'forward' }); }
 }
