@@ -45,7 +45,7 @@ function gpFrame() {
 
 /* ---------- VR (WebXR) ---------- */
 const VR = { ok: false, s: null };
-function vrCheck() { try { if (navigator.xr && navigator.xr.isSessionSupported) navigator.xr.isSessionSupported('immersive-vr').then((ok) => { VR.ok = !!ok; }).catch(() => {}); if (navigator.xr && navigator.xr.isSessionSupported) navigator.xr.isSessionSupported('immersive-ar').then((ok) => { VR.ar = !!ok; if (ok) VR.ok = true; }).catch(() => {}); } catch (e) {} }
+function vrCheck() { try { if (navigator.xr && navigator.xr.isSessionSupported) navigator.xr.isSessionSupported('immersive-vr').then((ok) => { VR.ok = !!ok; if (ok && DB.vrMode === undefined) { DB.vrMode = 1; try { saveDB(); if (!E.g && typeof renderHub === 'function') renderHub(); } catch (e) {} } }).catch(() => {}); if (navigator.xr && navigator.xr.isSessionSupported) navigator.xr.isSessionSupported('immersive-ar').then((ok) => { VR.ar = !!ok; if (ok) VR.ok = true; }).catch(() => {}); } catch (e) {} }
 function vrBtn() { const pb = pauseBtn(); return [pb[0] + 66, pb[1]]; }
 function vrDrawBtn(c) {
   if (!VR.ok || E.xr) return; const [x, y] = vrBtn();
