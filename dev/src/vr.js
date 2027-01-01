@@ -300,8 +300,10 @@ function vrBladeTilt(seat) { const G = Object.values(VR.grab || {}).find((x) => 
    carte d'aide du jeu (titre, consignes, message du moment) + bouton pause + bouton « vraie pièce ».
    Chaque jeu fournit ses consignes avec vr3d.help (tableau ou fonction de l'état), sinon des consignes génériques. */
 /* déplacement du joueur dans la scène (stick, placement auto, téléportation) : on décale l'origine de la pièce réelle */
-function vrSetRig(x, z) { VR.rig = [x, z]; try { if (VR.baseRef && VR.baseRef.getOffsetReferenceSpace && typeof XRRigidTransform !== 'undefined') VR.ref = VR.baseRef.getOffsetReferenceSpace(new XRRigidTransform({ x: -x, y: 0, z: -z })); } catch (e) {} }
-function vrConsoleM() { const r = VR.rig || [0, 0]; return M4.mul(M4.tr(-1.2 + r[0], VR.fy + 1.08, -0.3 + r[1]), M4.ry(1.32)); } /* bien à gauche, loin de la zone de jeu */
+function vrSetRig(x, z, yaw = 0) { /* yaw : le joueur est aussi tourné (face au panier, etc.) */
+  VR.rig = [x, z]; VR.rigYaw = yaw; try { if (VR.baseRef && VR.baseRef.getOffsetReferenceSpace && typeof XRRigidTransform !== 'undefined') { const c = Math.cos(-yaw), s = Math.sin(-yaw), px = -(c * x + s * z), pz = -(-s * x + c * z);
+    VR.ref = VR.baseRef.getOffsetReferenceSpace(new XRRigidTransform({ x: px, y: 0, z: pz }, { x: 0, y: Math.sin(-yaw / 2), z: 0, w: Math.cos(-yaw / 2) })); } } catch (e) {} }
+function vrConsoleM() { const r = VR.rig || [0, 0]; return M4.mul(M4.mul(M4.tr(r[0], 0, r[1]), M4.ry(VR.rigYaw || 0)), M4.mul(M4.tr(-1.2, VR.fy + 1.08, -0.3), M4.ry(1.32))); } /* bien à gauche, loin de la zone de jeu (suit le joueur) */
 function vrPausePos() { return M4.ap(vrConsoleM(), [VR.isAR || E.vrOver ? -0.09 : 0, -0.115, 0.02]); }
 function vrEyePos() { return M4.ap(vrConsoleM(), [0.09, -0.115, 0.02]); }
 function vrHelpLines() {
