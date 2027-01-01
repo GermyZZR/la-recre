@@ -267,7 +267,7 @@ function vrFrame(t, frame) {
     else { ctl.rt = b(0); ctl.rg = b(1); ctl.A = b(4); ctl.B = b(5); if (!ctl.lx && !ctl.ly && Math.hypot(ax[0], ax[1]) > 0.3 && E.mode === 'local' && KB.humans().length > 1) { ctl.rx = ax[0]; ctl.ry = ax[1]; } }
     const pose = src.targetRaySpace && frame.getPose(src.targetRaySpace, VR.ref); if (!pose) continue;
     const H = vrRayHit(pose, P); H.hand = hand; H.gp = gp; rays.push(H);
-    if (VR.mode === '3d' && g.vr3d) H.on = false; /* en 3D, la main joue : pas de doigt sur un écran */
+    if (VR.mode === '3d' && g.vr3d && !(g.vr3d.menu && g.vr3d.menu(E.st))) H.on = false; /* en 3D, la main joue : pas de doigt sur un écran (sauf menu du jeu affiché en panneau) */
     VR.hov = VR.hov || {}; VR.pz = VR.pz || {}; const hp = vrPauseHit(pose);
     if (hp) { hovN++; if (!VR.hov[hand]) { try { gp.hapticActuators && gp.hapticActuators[0] && gp.hapticActuators[0].pulse(0.4, 35); } catch (e) {} } VR.hov[hand] = 1; H.on = false; H.t = Math.min(H.t, 0.6);
       if (b(0) && !VR.pz[hand]) { try { gp.hapticActuators && gp.hapticActuators[0] && gp.hapticActuators[0].pulse(1, 80); } catch (e) {} if (E.vrOver) vrQuit(); else UI.pause(); } VR.pz[hand] = b(0); continue; }
@@ -488,6 +488,7 @@ function vrRender(frame, P, rays, t) {
       /* tableau des scores au fond (plus de vue 2D) */
       if (!R.sc) { R.sc = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, R.sc); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); }
       if (VR.fr % 10 === 1 || !VR.scOk) { const sc = vrScoreCanvas(); if (sc) { gl.bindTexture(gl.TEXTURE_2D, R.sc); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sc); VR.scOk = 1; } }
+      if (D.menu && D.menu(E.st)) { const PM = vrPanel(); draw(R.col, R.cube, M4.mul(PM.M, M4.mul(M4.tr(0, 0, -0.02), M4.sc(1.04, 1.06, 0.03))), 3, (pr) => gl.uniform4fv(pr.u.uC, [0.06, 0.06, 0.1, 1])); gl.depthMask(false); quad(R.t, PM.M, 1); gl.depthMask(true); } /* menu du jeu (choix du mode…) : panneau visé au rayon + gâchette */
       gl.depthMask(false); quad(R.sc, D.scoreM ? D.scoreM() : M4.mul(M4.tr(0, top + 1.5, m.zc - m.d / 2 - 0.6), M4.sc(0.8, 0.2, 1)), 1); /* au-dessus de la tête de l'adversaire */ gl.depthMask(true);
     } else {
       if (VR.mode === 'table') { draw(R.col, R.cube, M4.mul(vrPanel(-0.06).M, M4.mul(M4.tr(0, 0, -0.03), M4.sc(1.06, 1.06, 0.04))), 3, (pr) => gl.uniform4fv(pr.u.uC, [0.36, 0.24, 0.16, 1])); const PT = vrPanel(-0.06), c0 = M4.ap(PT.M, [0, -0.5, 0]); draw(R.col, R.cube, M4.mul(M4.tr(c0[0], (VR.fy + c0[1]) / 2, c0[2] + 0.05), M4.sc(0.08, c0[1] - VR.fy, 0.08)), 3, (pr) => gl.uniform4fv(pr.u.uC, [0.3, 0.2, 0.14, 1])); }
@@ -501,7 +502,7 @@ function vrRender(frame, P, rays, t) {
     const hA = 0; if (hA > 0) draw(R.tex, R.quad, HM, 5, (pr) => { gl.uniform1i(pr.u.uS, 0); gl.uniform1f(pr.u.uA, hA); }); /* l'aide s'efface après 20 s */
     vrConsoleDraw(lit, quad, gl); /* console VR : aide + pause + vraie pièce */
     /* rayons des manettes + curseur */
-    for (const H of rays) { if (VR.hideRay && VR.hideRay === H.hand) continue;
+    for (const H of rays) { if (VR.hideRay && (VR.hideRay === H.hand || VR.hideRay === 'both')) continue;
       const e = V3.add(H.o, H.d, H.t), col = H.on ? (H.down ? [1, 0.85, 0.3, 1] : [0.6, 0.9, 1, 0.9]) : [1, 1, 1, 0.35];
       gl.useProgram(R.col.p); gl.uniformMatrix4fv(R.col.u.uM, false, VPm); gl.uniform4fv(R.col.u.uC, col); gl.bindBuffer(gl.ARRAY_BUFFER, R.line); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([...H.o, ...e]), gl.DYNAMIC_DRAW); gl.enableVertexAttribArray(R.col.pos); gl.vertexAttribPointer(R.col.pos, 3, gl.FLOAT, false, 0, 0); gl.drawArrays(gl.LINES, 0, 2);
       if (H.on) draw(R.col, R.cube, M4.mul(M4.tr(e[0], e[1], e[2]), M4.sc(0.025, 0.025, 0.025)), 3, (pr) => gl.uniform4fv(pr.u.uC, col));

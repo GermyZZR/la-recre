@@ -32,6 +32,9 @@ background:linear-gradient(160deg,var(--a),var(--b));box-shadow:0 14px 28px -14p
 .card b{font-size:19px;font-weight:900;line-height:1.1;text-shadow:0 2px 6px #0003}
 .card small{font-size:12.5px;font-weight:700;opacity:.92;margin-top:3px}
 .card em{position:absolute;top:12px;right:12px;font-style:normal;font-size:11.5px;font-weight:800;background:#0003;padding:4px 8px;border-radius:20px}
+.card .vrb{position:absolute;bottom:10px;right:10px;font-style:normal;font-size:12px;font-weight:900;background:#000a;color:#7df9ff;padding:4px 9px;border-radius:20px;box-shadow:0 0 10px #4dd2ff88}
+.vrsec h2{background:linear-gradient(90deg,#4dd2ff,#b07bff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.card.vr{box-shadow:0 0 0 2px #4dd2ff88,0 8px 22px #0004}
 .card.soon{background:linear-gradient(160deg,#272c52,#1a1e3d);box-shadow:none;opacity:.7}
 .card.soon .ce{filter:grayscale(.6) opacity(.75)}
 .stars-strip{padding-top:4px}

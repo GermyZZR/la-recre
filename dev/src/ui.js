@@ -4,6 +4,7 @@ const STORE_KEY = 'larecre-v1';
 const AVATARS = ['🦊', '🐼', '🐯', '🐸', '🐵', '🦁', '🐨', '🐷', '🐙', '🦄', '🐲', '🐧', '🦖', '🐰', '🐻', '🐶', '🐱', '🦉', '👑', '🚀', '⚡', '🌈', '🍕', '🎸'];
 const BOT_NAMES = ['Robo', 'Bip', 'Zorg', 'Pixel'];
 const CATS = [
+  { id: 'vr3d', n: '3D VR · lancement direct dans le casque', e: '🥽', soon: [], vr: true },
   { id: 'baston', n: 'Baston', e: '🥋', soon: [] },
   { id: 'reflexes', n: 'Réflexes & rapidité', e: '⚡', soon: [] },
   { id: 'agilite', n: 'Agilité', e: '🎯', soon: [] },
@@ -171,8 +172,8 @@ function renderHub() {
   const soon = ([n, e]) => `<div class="card soon"><span class="ce">${e}</span><b>${n}</b><small>Bientôt</small><em>🔒</em></div>`;
   let rows = '';
   for (const cat of CATS) {
-    const gs = LINKS.filter((g) => g.cat === cat.id).concat(GAMES.filter((g) => g.cat === cat.id));
-    rows += `<section><h2>${cat.e} ${cat.n}</h2><div class="rowwrap"><button class="rarr l" aria-label="Défiler à gauche">‹</button><div class="row">${gs.map(card).join('')}${cat.soon.map(soon).join('')}</div><button class="rarr r" aria-label="Défiler à droite">›</button></div></section>`;
+    const gs = cat.vr ? GAMES.filter((g) => g.vr3d && !g.link) : LINKS.filter((g) => g.cat === cat.id).concat(GAMES.filter((g) => g.cat === cat.id)); /* section 3D VR : tous les jeux qui ont une vraie 3D, lancés direct en VR */
+    rows += `<section${cat.vr ? ' class="vrsec"' : ''}><h2>${cat.e} ${cat.n}</h2><div class="rowwrap"><button class="rarr l" aria-label="Défiler à gauche">‹</button><div class="row">${gs.map((g) => (cat.vr ? card(g).replace('<button class="card', '<button data-vr="1" class="card vr').replace('</em></button>', '</em><i class="vrb">🥽 VR</i></button>') : card(g))).join('')}${cat.soon.map(soon).join('')}</div><button class="rarr r" aria-label="Défiler à droite">›</button></div></section>`;
   }
   hub.innerHTML = `
     <header class="top">
@@ -203,7 +204,7 @@ function renderHub() {
       return;
     }
     if (g.link) { location.href = g.link; return; }
-    openGame(g.id);
+    openGame(g.id, { vr: !!b.dataset.vr });
   }));
   hub.querySelectorAll('.rowwrap').forEach((w) => { const r = w.querySelector('.row'); w.querySelector('.l').onclick = () => r.scrollBy({ left: -r.clientWidth * 0.8, behavior: 'smooth' }); w.querySelector('.r').onclick = () => r.scrollBy({ left: r.clientWidth * 0.8, behavior: 'smooth' }); });
   hub.querySelectorAll('[data-nb]').forEach((b) => (b.onclick = () => { DB.nb = +b.dataset.nb; saveDB(); playSfx('pop'); const y = window.scrollY; renderHub(); window.scrollTo(0, y); }));
@@ -309,8 +310,8 @@ function lineupBlock(root, min, max, onChange) {
 
 /* ---------- Fiche d'un jeu ---------- */
 function openGame(id, ...rest) { HUB_FOCUS = id; return openGame0(id, ...rest); }
-function openGame0(gid) {
-  const g = GMAP[gid];
+function openGame0(gid, opt) {
+  const g = GMAP[gid], vr = !!(opt && opt.vr);
   const w = sheet(`
     <div class="sh-head" style="--a:${g.grad[0]};--b:${g.grad[1]}"><span class="he">${g.icon}</span><div><h3>${g.name}</h3><p>${g.tag}</p></div><button class="x" data-close>✕</button></div>
     ${rulesHtml(g)}
@@ -318,7 +319,8 @@ function openGame0(gid) {
     ${g.onlineOnly ? `<p class="hint">👥 ${g.onlineOnly}</p>` : ''}
     <h4>Joueurs</h4><div id="lu"></div>
     <p class="need" id="need"></p>
-    <button class="go" id="go">Jouer !</button>`);
+    ${vr ? '<p class="hint">🥽 La partie démarre directement dans le casque (vraie 3D). Sans casque, elle se lance à l’écran.</p>' : ''}
+    <button class="go" id="go">${vr ? '🥽 Jouer en VR !' : 'Jouer !'}</button>`);
   const upd = (n) => {
     const ok = n >= 1;
     $('#go', w).disabled = !ok;
@@ -331,6 +333,7 @@ function openGame0(gid) {
     closeSheet();
     if (g.tilt && DB.tilt !== false) { const ok = await tiltStart(); if (!ok) tiltStop(); } else tiltStop();
     playLocal(gid, resolveLineup(DB.lineup.slice(0, g.max)));
+    if (vr && typeof vrStart === 'function' && navigator.xr) vrStart(); /* dans le même geste (clic) : le navigateur autorise l'ouverture du casque */
   };
 }
 
