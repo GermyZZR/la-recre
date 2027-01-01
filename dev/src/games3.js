@@ -136,7 +136,7 @@ defGame({
       const st = E.st; if (!st || !st.players) return; const m = vr3dMap();
       X.quad(vrHolesTex(), M4.mul(M4.tr(0, m.top + 0.0022, m.zc), M4.mul(M4.rx(-Math.PI / 2), M4.sc(m.w - 0.08, m.d - 0.1, 1))), 1, 0, [(m.w - 0.08) / 0.045, (m.d - 0.1) / 0.045]);
       if (!st.duo) return; const hum = st.players.find((p) => !p.bot); if (!hum) return;
-      for (const p of st.players) { if (p === hum || p.mx === undefined) continue; const w = vrS2W(m, ...vrB2S(p.mx, p.my)); vrOpponent(X, p.seat, clamp(w[0], -m.w / 2, m.w / 2), VR.fy, m.zc - m.d / 2 - 0.42, 0, { arms: 'forward', armL: 0.2, armR: -0.05 }); } },
+      /* pas de personnage en face : seul son maillet joue */ },
     help: ['✊ Grip : attraper ton maillet (posé contre ton but)', '↔️ Bouge la main : le maillet suit', '🫳 Lâche-le en mouvement : il glisse sur l’air'],
     rails: true, width: 1.2, frame: '#1a2f5c', rim: '#f4f8ff', led: '#4dd2ff', vrH: 1800, /* en VR : table de 1,2 × 2,2 m, comme une vraie */
     pieces(st) { const out = [];

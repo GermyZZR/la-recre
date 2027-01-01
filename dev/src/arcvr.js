@@ -76,7 +76,7 @@ function acvFrame(frame, s, t) {
       else if (!strS.trig) { V.draw = 0; V.drawing = 0; } }
     else { V.draw = 0; V.drawing = 0; }
     V.bowM = arvBowPose(bowS.m, head ? [head[12], head[13], head[14]] : [0, 1.6, 0], drawing ? V.aim : null);
-    if (drawing && V.draw > 0) { V.buzz = (V.buzz || 0) + dt; if (V.buzz > 0.06) { V.buzz = 0; try { strS.src.gamepad.hapticActuators[0].pulse(0.15 + V.draw * 0.6, 40); bowS.src.gamepad.hapticActuators[0].pulse(0.1 + V.draw * 0.4, 40); } catch (e) {} } } }
+    if (drawing) arvTension(V, strS, bowS, dt); else V.dstep = 0; }
   else { V.draw = 0; V.drawing = 0; }
   const S = acvStage(st), wv = st.wind || 0;
   st.vmsg = (mine ? S.n + ' · flèche ' + (st.n + 1) + '/3 · ' + (A.arrow ? '🏹 …' : bowS && bowS.grip ? (V.draw > 0 ? 'Puissance ' + Math.round(V.draw * 100) + ' % — relâche' : 'Gâchette près de la corde, tire vers toi') : 'Serre le grip pour prendre l’arc') : 'Au tour de ' + pname(st, p.seat) + ' · ' + S.n) + ' · Vent ' + (Math.abs(wv) < 0.05 ? 'nul' : (wv > 0 ? '→ ' : '← ') + Math.round(Math.abs(wv) * 10) + '/10');

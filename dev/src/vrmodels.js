@@ -66,21 +66,33 @@ function vrHuman(X, o) {
 }
 
 /* ---------- raquette de tennis réaliste : 68,5 cm, tamis 27 × 33 cm, cordage 16 × 19, gorge ouverte, grip octogonal guipé ---------- */
-function vrTennisRacket(X, M, col, accent) {
-  const { lit, mesh } = X, a0 = TN.BW, b0 = TN.BH, cy = TN.BL, n = 40, frameM = [0.55, 60], strg = [0.94, 0.93, 0.86, 1];
-  for (let i = 0; i < n; i++) { const t0 = (i / n) * TAU, t1 = ((i + 1) / n) * TAU, x0 = Math.cos(t0) * a0, y0 = Math.sin(t0) * b0 + cy, x1 = Math.cos(t1) * a0, y1 = Math.sin(t1) * b0 + cy, mx = (x0 + x1) / 2, my = (y0 + y1) / 2, L = Math.hypot(x1 - x0, y1 - y0), ang = Math.atan2(y1 - y0, x1 - x0);
-    lit(X.M.box, M4.mul(M, M4.mul(M4.tr(mx, my, 0), M4.mul(M4.rz(ang), M4.sc(L * 1.1, 0.013, 0.023)))), i % 10 < 3 ? accent || col : col, 0, frameM); }
-  for (let k = -7; k <= 8; k++) { const x = (k - 0.5) * a0 / 8.6, hh = b0 * Math.sqrt(Math.max(0, 1 - (x / a0) ** 2)) * 0.985; lit(X.M.box, M4.mul(M, M4.mul(M4.tr(x, cy, 0), M4.sc(0.0015, hh * 2, 0.0015))), strg); }
-  for (let k = -9; k <= 9; k++) { const y = k * b0 / 10.2, ww = a0 * Math.sqrt(Math.max(0, 1 - (y / b0) ** 2)) * 0.985; lit(X.M.box, M4.mul(M, M4.mul(M4.tr(0, cy + y, 0.0012), M4.sc(ww * 2, 0.0015, 0.0015))), strg); }
-  const hb = cy - b0; /* bas du tamis */
-  for (const sx of [-1, 1]) { const xa = sx * 0.011, ya = 0.125, xb = sx * a0 * 0.58, yb = hb + 0.022, L = Math.hypot(xb - xa, yb - ya); lit(X.M.box, M4.mul(M, M4.mul(M4.tr((xa + xb) / 2, (ya + yb) / 2, 0), M4.mul(M4.rz(Math.atan2(yb - ya, xb - xa)), M4.sc(L, 0.015, 0.021)))), col, 0, frameM); }
-  lit(X.M.box, M4.mul(M, M4.mul(M4.tr(0, hb + 0.004, 0), M4.sc(a0 * 1.05, 0.012, 0.02))), col, 0, frameM); /* pont de gorge */
-  const ov = (w, t) => Array.from({ length: 8 }, (_, i) => { const a = (i / 8) * TAU + Math.PI / 8; return [Math.cos(a) * w / 2, Math.sin(a) * t / 2]; });
+/* tube lisse (section elliptique) le long d'un chemin plan (x, y) : un seul maillage, normales continues */
+function vrTubeVerts(v, pts, closed, rw, rd, sides = 14) {
+  const n = pts.length, T = (i) => { const a = pts[closed ? (i - 1 + n) % n : Math.max(0, i - 1)], b = pts[closed ? (i + 1) % n : Math.min(n - 1, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1; return [dx / L, dy / L]; };
+  const RW = typeof rw === 'function' ? rw : () => rw, RD = typeof rd === 'function' ? rd : () => rd;
+  const ring = (i) => { const p = pts[i], t = T(i), nx = -t[1], ny = t[0], rw = RW(i / Math.max(1, n - 1)), rd = RD(i / Math.max(1, n - 1)); return Array.from({ length: sides }, (_, k) => { const th = (k / sides) * TAU, c = Math.cos(th), s = Math.sin(th), nn = [nx * c / rw, ny * c / rw, s / rd], L = Math.hypot(...nn); return [p[0] + nx * c * rw, p[1] + ny * c * rw, s * rd, nn[0] / L, nn[1] / L, nn[2] / L]; }); };
+  const R = pts.map((_, i) => ring(i)), m = closed ? n : n - 1;
+  for (let i = 0; i < m; i++) { const A = R[i], B = R[(i + 1) % n]; for (let k = 0; k < sides; k++) { const k2 = (k + 1) % sides; for (const q of [A[k], B[k], B[k2], A[k], B[k2], A[k2]]) v.push(...q); } }
+}
+function vrRacketMesh() { const R = VR.R; R.cache = R.cache || {}; if (R.cache.tnFrame) return R.cache.tnFrame;
+  const a0 = TN.BW, b0 = TN.BH, cy = TN.BL, hb = cy - b0, v = [], bez = (p0, p1, p2, n) => Array.from({ length: n + 1 }, (_, i) => { const t = i / n, u = 1 - t; return [u * u * p0[0] + 2 * u * t * p1[0] + t * t * p2[0], u * u * p0[1] + 2 * u * t * p1[1] + t * t * p2[1]]; });
+  vrTubeVerts(v, Array.from({ length: 96 }, (_, i) => { const t = (i / 96) * TAU; return [Math.cos(t) * a0, cy + Math.sin(t) * b0]; }), true, 0.0068, 0.0115); /* cadre du tamis */
+  for (const sx of [-1, 1]) vrTubeVerts(v, bez([sx * 0.006, 0.148], [sx * 0.012, 0.215], [sx * a0 * 0.66, hb + 0.028], 16), false, 0.0068, 0.0105); /* cœur (gorge ouverte) */
+  vrTubeVerts(v, bez([-a0 * 0.62, hb + 0.03], [0, hb - 0.004], [a0 * 0.62, hb + 0.03], 14), false, 0.005, 0.009); /* pont */
+  return (R.cache.tnFrame = vrBuf(VR.gl, v)); }
+function vrStringTex() { return vrTexOnce('tnStr', 512, 512, (c, w, h) => { c.clearRect(0, 0, w, h); c.save(); c.beginPath(); c.ellipse(w / 2, h / 2, w / 2 - 2, h / 2 - 2, 0, 0, TAU); c.clip();
+  c.fillStyle = 'rgba(255,255,255,0.04)'; c.fillRect(0, 0, w, h); c.strokeStyle = 'rgba(245,243,228,0.95)'; c.lineWidth = 3; for (let k = 0; k < 16; k++) { const x = ((k + 0.5) / 16) * w; c.beginPath(); c.moveTo(x, 0); c.lineTo(x, h); c.stroke(); } for (let k = 0; k < 19; k++) { const y = ((k + 0.5) / 19) * h; c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke(); }
+  c.fillStyle = 'rgba(200,30,40,.9)'; c.font = '900 170px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.globalAlpha = 0.55; c.fillText('R', w / 2, h / 2); c.restore(); }); }
+function vrTennisRacket(X, M, col, accent) { /* raquette de tennis : cadre tubulaire lisse, cœur ouvert, cordage, manche octogonal guipé, capuchon */
+  const { lit, mesh } = X, a0 = TN.BW, b0 = TN.BH, cy = TN.BL, frameM = [0.7, 70];
+  lit(vrRacketMesh(), M, col, 0, frameM);
+  if (X.quad) { VR.gl.depthMask(false); X.quad(vrStringTex(), M4.mul(M, M4.mul(M4.tr(0, cy, 0), M4.sc(a0 * 2 - 0.006, b0 * 2 - 0.006, 1))), 1); VR.gl.depthMask(true); }
+  const ov = (w, t) => Array.from({ length: 16 }, (_, i) => { const a = (i / 16) * TAU + Math.PI / 16, c = Math.cos(a), s = Math.sin(a), k = 1 / Math.max(Math.abs(c), Math.abs(s)) ** 0.18; return [c * k * w / 2, s * k * t / 2]; }); /* octogone aux arêtes adoucies */
   const seg = (key, w, t, y0, y1, c, m) => lit(mesh(key, ov(w, t), 1), M4.mul(M, M4.mul(M4.tr(0, (y0 + y1) / 2, 0), M4.mul(M4.rx(-Math.PI / 2), M4.sc(1, 1, y1 - y0)))), c, 0, m);
-  seg('tnG', 0.029, 0.026, -0.092, 0.105, [0.13, 0.13, 0.15, 1], [0.08, 8]); /* grip guipé */
-  for (let y = -0.08; y < 0.1; y += 0.024) seg('tnGw', 0.0296, 0.0266, y, y + 0.003, [0.32, 0.32, 0.36, 1], [0.05, 8]); /* spirales du guipage */
-  seg('tnS', 0.024, 0.02, 0.105, 0.13, col, frameM);
-  seg('tnB', 0.033, 0.03, -0.102, -0.09, accent || [0.85, 0.85, 0.88, 1], [0.5, 40]); /* capuchon */
+  seg('tnG2', 0.027, 0.0245, -0.045, 0.138, [0.93, 0.93, 0.9, 1], [0.08, 8]); /* surgrip blanc */
+  for (let y = -0.035; y < 0.13; y += 0.02) seg('tnGw2', 0.0276, 0.025, y, y + 0.0025, [0.78, 0.78, 0.76, 1], [0.05, 8]);
+  seg('tnS2', 0.022, 0.019, 0.138, 0.152, accent || col, frameM);
+  seg('tnB2', 0.031, 0.028, -0.055, -0.045, accent || [0.85, 0.85, 0.88, 1], [0.6, 50]); /* capuchon */
 }
 
 /* ---------- salle de jeux : bornes d'arcade détaillées, tapis, canapé, plantes, tableaux, enseigne lumineuse ---------- */

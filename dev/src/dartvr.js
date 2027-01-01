@@ -36,7 +36,7 @@ function dtvAxisM(p, d) { /* repère : Z = -d (la pointe en p, la fléchette par
   return new Float32Array([x[0], x[1], x[2], 0, y[0], y[1], y[2], 0, z[0], z[1], z[2], 0, p[0], p[1], p[2], 1]); }
 function dtvThrow(st, p0, v, fw) { /* vol balistique jusqu'au plan de la cible */
   const V = st.dv, T = (DTV.Z - p0[2]) / v[2]; let X = p0[0] + v[0] * T, Y = p0[1] + v[1] * T - 0.5 * DTV.G * T * T;
-  if (DB.dtAssist && fw && fw[2] < -0.3) { const k = (DTV.Z - p0[2]) / fw[2]; X = lerp(X, p0[0] + fw[0] * k, 0.4); Y = lerp(Y, p0[1] + fw[1] * k, 0.4); } /* aide : on tire un peu vers là où pointe la fléchette */
+  if ((DB.dtAssist ?? 1) && fw && fw[2] < -0.3) { const k = (DTV.Z - p0[2]) / fw[2]; X = lerp(X, p0[0] + fw[0] * k, 0.5); Y = lerp(Y, p0[1] + fw[1] * k, 0.5); } /* aide : on tire un peu vers là où pointe la fléchette */
   V.fly = { p0, v, t: 0, T, X, Y, s: st.players[st.turn].seat }; fx('swish'); }
 function dtvFrame(frame, s, t) {
   const st = E.st; if (!st || !dtvSim(st)) { if (typeof VR !== 'undefined') { VR.hideRay = null; VR.noDot = 0; } return false; }
@@ -46,21 +46,23 @@ function dtvFrame(frame, s, t) {
   const p = st.players[st.turn], mine = p && !p.bot, can = mine && st.phase === 'play' && !(st.pause > 0) && !V.fly && !st.fly && st.dart < 3;
   let R = null, L = null;
   for (const src of s.inputSources) { if (!src.gamepad) continue; const sp = src.gripSpace || src.targetRaySpace, pose = sp && frame.getPose(sp, VR.ref), rp = src.targetRaySpace && frame.getPose(src.targetRaySpace, VR.ref); if (!pose) continue;
-    const gp = src.gamepad, bt = (i) => !!(gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > 0.5)), o = { src, m: pose.transform.matrix, r: (rp || pose).transform.matrix, trig: bt(0), grip: bt(1), B: bt(5) };
+    const gp = src.gamepad, bt = (i) => !!(gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > 0.5)), o = { src, m: pose.transform.matrix, r: (rp || pose).transform.matrix, trig: bt(0), grip: bt(1), B: bt(5), ay: gp.axes ? gp.axes[3] || 0 : 0 };
     if ((src.handedness || 'right') === 'left') L = o; else R = o; }
   V.L = L ? L.m : null; VR.hideRay = can ? 'right' : null;
-  if (R) { if (R.B && !V.bPrev) { DB.dtAssist = DB.dtAssist ? 0 : 1; try { saveDB(); } catch (e) {} fx('tick'); } V.bPrev = R.B;
-    const hp = [R.m[12], R.m[13], R.m[14]], fw = [-R.r[8], -R.r[9], -R.r[10]], tip = v3add(hp, fw, 0.07); V.hist.push({ t, p: tip }); while (V.hist.length > 12) V.hist.shift();
+  if (R) { if (R.B && !V.bPrev) { DB.dtAssist = (DB.dtAssist ?? 1) ? 0 : 1; try { saveDB(); } catch (e) {} fx('tick'); } V.bPrev = R.B;
+    if (Math.abs(R.ay || 0) > 0.6) { DB.dtA = clamp((DB.dtA ?? 0.2) - R.ay * 0.016, -0.8, 1.2); V.saveA = 1; } else if (V.saveA) { V.saveA = 0; saveDB(); } /* joystick haut/bas : incliner la fléchette dans la main */
+    const gY = [R.m[4], R.m[5], R.m[6]], gZ = [R.m[8], R.m[9], R.m[10]], aa = DB.dtA ?? 0.2, fw0 = v3add(v3k(gY, Math.sin(aa)), gZ, -Math.cos(aa)), fw = v3k(fw0, 1 / (v3len(fw0) || 1)); /* fléchette tenue entre les doigts : perpendiculaire au manche de la manette (axe du poing) */
+    const hp = [R.m[12], R.m[13], R.m[14]], tip = v3add(v3add(hp, fw, 0.1), gY, 0.03); V.hist.push({ t, p: tip }); while (V.hist.length > 12) V.hist.shift();
     V.hand = { tip, fw }; const hold = R.trig || R.grip;
     if (can && hold) V.holding = true;
     else if (V.holding && !hold) { V.holding = false; /* lâcher : vitesse de la main sur les ~60 dernières ms */
-      const h = V.hist, a = h[h.length - 1]; let b = h[0]; for (let i = h.length - 1; i >= 0; i--) if (a.t - h[i].t >= 55) { b = h[i]; break; }
-      const dts = Math.max(0.011, (a.t - b.t) / 1000), v = v3k(v3sub(a.p, b.p), (1 / dts) * 1.12), sp = v3len(v);
-      if (can && sp > 1.3 && v[2] < -0.8) { dtvThrow(st, a.p, v, fw); try { R.src.gamepad.hapticActuators[0].pulse(0.4, 30); } catch (e) {} } } }
+      const h = V.hist, a = h[h.length - 1]; let v = [0, 0, 0]; for (let i = h.length - 1; i >= 2; i--) { if (a.t - h[i].t > 120) break; const q0 = h[i - 2], q1 = h[i], w = v3k(v3sub(q1.p, q0.p), 1000 / Math.max(8, q1.t - q0.t)); if (v3len(w) > v3len(v)) v = w; } /* geste le plus vif des 120 dernières ms */
+      v = v3k(v, 1.5); const sp = v3len(v); /* bras « sans poids » en VR : on compense */
+      if (can && sp > 1.5 && v[2] < -0.8) { dtvThrow(st, a.p, v, fw); try { R.src.gamepad.hapticActuators[0].pulse(0.4, 30); } catch (e) {} } } }
   if (V.fly) { const f = V.fly; f.t += dt; if (f.t >= f.T) { V.fly = null; const [gx, gy] = dtvG(f.X, f.Y); st.aim = [gx, gy]; const n0 = st.darts.length; G.land(st, p);
       const d = st.darts[st.darts.length - 1]; if (st.darts.length > n0 && d) d.vd = [f.v[0], f.v[1] - DTV.G * f.T, f.v[2]]; try { R.src.gamepad.hapticActuators[0].pulse(0.7, 40); } catch (e) {} } }
   const M = st.mode || 'score', tgt = M === 'clock' ? ' · vise le ' + (p.clk >= 21 ? 'centre' : p.clk) : M === 'x501' || M === 'x301' ? ' · reste ' + p.rem : '';
-  st.vmsg = !mine ? 'Au tour de ' + pname(st, p.seat) : (can ? (V.holding ? 'Arme… lance… et lâche !' : 'Pince la fléchette (gâchette), lance et lâche') : '') + ' · fléchette ' + Math.min(3, st.dart + 1) + '/3' + tgt + (DB.dtAssist ? ' · aide ON (B)' : ' · B : aide');
+  st.vmsg = !mine ? 'Au tour de ' + pname(st, p.seat) : (can ? (V.holding ? 'Arme… lance… et lâche !' : 'Pince la fléchette (gâchette), lance et lâche') : '') + ' · fléchette ' + Math.min(3, st.dart + 1) + '/3' + tgt + ((DB.dtAssist ?? 1) ? ' · aide ON (B)' : ' · B : aide');
   return true;
 }
 function dtvWorld(X) {

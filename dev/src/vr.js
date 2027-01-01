@@ -136,9 +136,9 @@ function vrWrapBg() { if (VR.wrapped) return; VR.wrapped = 1; for (const n of ['
 function vrMesh(gl) { /* maillages éclairés (position + normale) */
   const box = [], F = [[[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[-1, 0, 0], [0, 1, 0], [0, 0, -1]], [[0, 1, 0], [1, 0, 0], [0, 0, -1]], [[0, -1, 0], [1, 0, 0], [0, 0, 1]], [[0, 0, 1], [1, 0, 0], [0, 1, 0]], [[0, 0, -1], [-1, 0, 0], [0, 1, 0]]];
   for (const [n, u, v] of F) for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) box.push(...[0, 1, 2].map((i) => (n[i] + u[i] * a + v[i] * b) * 0.5), ...n);
-  const cyl = [], N = 28; for (let i = 0; i < N; i++) { const a0 = (i / N) * TAU, a1 = ((i + 1) / N) * TAU, c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+  const cyl = [], N = 48; for (let i = 0; i < N; i++) { const a0 = (i / N) * TAU, a1 = ((i + 1) / N) * TAU, c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
     cyl.push(c0, 0, s0, c0, 0, s0, c1, 0, s1, c1, 0, s1, c1, 1, s1, c1, 0, s1, c0, 0, s0, c0, 0, s0, c1, 1, s1, c1, 0, s1, c0, 1, s0, c0, 0, s0); cyl.push(0, 1, 0, 0, 1, 0, c1, 1, s1, 0, 1, 0, c0, 1, s0, 0, 1, 0); }
-  const sph = [], la = 18, lo = 30, P = (i, j) => { const t = (i / la) * Math.PI, f = (j / lo) * TAU; return [Math.sin(t) * Math.cos(f), Math.cos(t), Math.sin(t) * Math.sin(f)]; };
+  const sph = [], la = 24, lo = 40, P = (i, j) => { const t = (i / la) * Math.PI, f = (j / lo) * TAU; return [Math.sin(t) * Math.cos(f), Math.cos(t), Math.sin(t) * Math.sin(f)]; };
   for (let i = 0; i < la; i++) for (let j = 0; j < lo; j++) { const a = P(i, j), b = P(i + 1, j), c = P(i + 1, j + 1), d = P(i, j + 1); for (const q of [a, b, c, a, c, d]) sph.push(...q, ...q); }
   return { box: vrBuf(gl, box), cyl: vrBuf(gl, cyl), sph: vrBuf(gl, sph) };
 }
@@ -168,10 +168,18 @@ function woodColorCanvas(light, dark) {
 function vrPrism(gl, pts, th) { /* profil convexe (x, y) extrudé sur l'épaisseur th (axe z), avec normales */
   const v = [], n = pts.length, z0 = -th / 2, z1 = th / 2;
   for (let i = 1; i < n - 1; i++) { for (const [p, q] of [[pts[0], 0], [pts[i], 0], [pts[i + 1], 0]]) v.push(p[0], p[1], z1, 0, 0, 1); for (const p of [pts[0], pts[i + 1], pts[i]]) v.push(p[0], p[1], z0, 0, 0, -1); }
-  for (let i = 0; i < n; i++) { const a = pts[i], b = pts[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, nx = dy / L, ny = -dx / L;
-    for (const [p, z] of [[a, z0], [b, z0], [b, z1], [a, z0], [b, z1], [a, z1]]) v.push(p[0], p[1], z, nx, ny, 0); }
+  const en = pts.map((a, i) => { const b = pts[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1; return [dy / L, -dx / L]; }), smooth = n >= 16; /* contour rond : normales lissées (plus de facettes) */
+  const vn = en.map((e, i) => { const p = en[(i - 1 + n) % n], x = e[0] + p[0], y = e[1] + p[1], L = Math.hypot(x, y) || 1; return [x / L, y / L]; });
+  for (let i = 0; i < n; i++) { const a = pts[i], b = pts[(i + 1) % n], na = smooth ? vn[i] : en[i], nb = smooth ? vn[(i + 1) % n] : en[i];
+    for (const [p, z, q] of [[a, z0, na], [b, z0, nb], [b, z1, nb], [a, z0, na], [b, z1, nb], [a, z1, na]]) v.push(p[0], p[1], z, q[0], q[1], 0); }
   return vrBuf(gl, v);
 }
+/* textes nets dans le casque : copie dans une texture aux dimensions puissance de 2, mipmaps et filtrage anisotrope (plus de flou ni de scintillement de loin) */
+function vrAniso(gl) { if (VR.anisoX === undefined) VR.anisoX = gl.getExtension('EXT_texture_filter_anisotropic') || gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic') || null; if (VR.anisoX) gl.texParameterf(gl.TEXTURE_2D, VR.anisoX.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(VR.anisoX.MAX_TEXTURE_MAX_ANISOTROPY_EXT))); }
+function vrMip(gl) { gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); vrAniso(gl); }
+function vrUpSharp(gl, tex, src, key) { if (!src || !src.width) return; gl.bindTexture(gl.TEXTURE_2D, tex); if (perfMode && perfMode() === 'eco') { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); return; }
+  const H = src.height > 1100 ? 2048 : 1024, k = 'pot' + key, cv = VR[k] || (VR[k] = document.createElement('canvas')); if (cv.width !== 1024 || cv.height !== H) { cv.width = 1024; cv.height = H; } const c = cv.getContext('2d'); c.clearRect(0, 0, 1024, H); c.imageSmoothingQuality = 'high'; c.drawImage(src, 0, 0, 1024, H);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv); vrMip(gl); }
 function vrHex(h) { return [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255); }
 
 async function vrStart() {
@@ -183,7 +191,8 @@ async function vrStart() {
   VR.s = s;
   const cv = document.createElement('canvas'), gl = cv.getContext('webgl', { xrCompatible: true, antialias: true, alpha: true, stencil: true }); VR.gl = gl;
   try { if (gl.makeXRCompatible) await gl.makeXRCompatible(); } catch (e) {}
-  s.updateRenderState({ baseLayer: new XRWebGLLayer(s, gl, { stencil: true }) });
+  { const pm = typeof perfMode === 'function' ? perfMode() : 'auto', nat = (XRWebGLLayer.getNativeFramebufferScaleFactor && XRWebGLLayer.getNativeFramebufferScaleFactor(s)) || 1, sc = pm === 'eco' ? 1 : Math.min(nat, pm === 'high' ? 1.5 : 1.25); /* un peu de suréchantillonnage : contours et textes plus lisses */
+    s.updateRenderState({ baseLayer: new XRWebGLLayer(s, gl, { stencil: true, antialias: true, framebufferScaleFactor: sc }) }); }
   try { VR.ref = await s.requestReferenceSpace('local-floor'); VR.fy = 0; } catch (e) { VR.ref = await s.requestReferenceSpace('local'); VR.fy = -1.5; }
   VR.baseRef = VR.ref; VR.rig = [0, 0]; VR.vig = 0;
   vrInitGL(gl);
@@ -341,7 +350,7 @@ function vrIcon(gl, k) { /* pictogrammes dessinés (pas d'émoji : toujours lisi
 function vrConsoleDraw(lit, quad, gl) { /* plaque, carte et boutons, tous dans le repère de la console */
   const G = vrConsoleM(), R = VR.R;
   if (!R.ct) { R.ct = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, R.ct); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); }
-  if (VR.fr % 15 === 1 || !VR.ccv) { const cv = vrConsoleCanvas(); if (cv) { gl.bindTexture(gl.TEXTURE_2D, R.ct); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv); } }
+  if (VR.fr % 15 === 1 || !VR.ccv) { const cv = vrConsoleCanvas(); if (cv) { gl.bindTexture(gl.TEXTURE_2D, R.ct); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv); vrMip(gl); } }
   lit(R.M.box, M4.mul(G, M4.mul(M4.tr(0, 0.075, -0.012), M4.sc(0.4, 0.51, 0.014))), [0.07, 0.08, 0.16, 1]); /* plaque */
   quad(R.ct, M4.mul(G, M4.mul(M4.tr(0, 0.13, -0.004), M4.sc(0.38, 0.38, 1))), 1);
   const btn = (lx, hv, col, icon, ic) => { const sc = hv ? 1.15 : 1, B = M4.mul(G, M4.mul(M4.tr(lx, -0.115, 0.02), M4.sc(sc, sc, sc)));
@@ -385,7 +394,7 @@ function vrRender(frame, P, rays, t) {
   const gl = VR.gl, R = VR.R, s = VR.s, layer = s.renderState.baseLayer, pose = frame.getViewerPose(VR.ref); if (!pose) return;
   vrShadowPass(gl, R);
   gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer); gl.clearColor(0.04, 0.05, 0.12, VR.pt ? 0 : 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-  const X = XLc(); VR.fr = (VR.fr || 0) + 1; try { gl.bindTexture(gl.TEXTURE_2D, R.t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, X.mc); gl.bindTexture(gl.TEXTURE_2D, R.tf); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, E.cv); if (VR.fr % 3 === 1) { gl.bindTexture(gl.TEXTURE_2D, R.tb); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, X.bc); } } catch (e) {}
+  const X = XLc(); VR.fr = (VR.fr || 0) + 1; try { vrUpSharp(gl, R.t, X.mc, 't'); vrUpSharp(gl, R.tf, E.cv, 'f'); if (VR.fr % 3 === 1) vrUpSharp(gl, R.tb, X.bc, 'b'); } catch (e) {}
   const night = E.st && E.st.theme === 'nuit';
   if (!VR.smOn) for (const P of [R.lit, R.floor, R.tex, R.grass]) { gl.useProgram(P.p); gl.uniform1f(P.u.uSO, 0); }
   gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer);
@@ -487,7 +496,7 @@ function vrRender(frame, P, rays, t) {
         blade(-0.0035, 0.007, [0.85, 0.72, 0.5, 1]); blade(0.0035, 0.004, [0.85, 0.1, 0.12, 1]); blade(-0.0075, 0.004, [0.08, 0.08, 0.1, 1]); }
       /* tableau des scores au fond (plus de vue 2D) */
       if (!R.sc) { R.sc = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, R.sc); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); }
-      if (VR.fr % 10 === 1 || !VR.scOk) { const sc = vrScoreCanvas(); if (sc) { gl.bindTexture(gl.TEXTURE_2D, R.sc); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sc); VR.scOk = 1; } }
+      if (VR.fr % 10 === 1 || !VR.scOk) { const sc = vrScoreCanvas(); if (sc) { gl.bindTexture(gl.TEXTURE_2D, R.sc); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sc); vrMip(gl); VR.scOk = 1; } }
       if (D.menu && D.menu(E.st)) { const PM = vrPanel(); draw(R.col, R.cube, M4.mul(PM.M, M4.mul(M4.tr(0, 0, -0.02), M4.sc(1.04, 1.06, 0.03))), 3, (pr) => gl.uniform4fv(pr.u.uC, [0.06, 0.06, 0.1, 1])); gl.depthMask(false); quad(R.t, PM.M, 1); gl.depthMask(true); } /* menu du jeu (choix du mode…) : panneau visé au rayon + gâchette */
       gl.depthMask(false); quad(R.sc, D.scoreM ? D.scoreM() : M4.mul(M4.tr(0, top + 1.5, m.zc - m.d / 2 - 0.6), M4.sc(0.8, 0.2, 1)), 1); /* au-dessus de la tête de l'adversaire */ gl.depthMask(true);
     } else {

@@ -106,18 +106,20 @@ function cbTo2D(G, x, z) { const s = G.h / CB.BL, zf = G.y + G.h / 2; if (z <= C
   G.vrSim = (st) => !!(E.xr && typeof VR !== 'undefined' && VR.mode === '3d' && E.mode === 'local' && st && st.cb && st.players.some((p) => !p.bot));
   G.vr3d = { outdoor: true, noSurface: true, noCabinet: true, width: 1.2, top: 0, pieces: () => [], area: () => [0, 0, 1000, 1000], onFrame: cbvFrame, world: cbvWorld,
     shadowBox: () => [0, VR.fy, -5, 6], scoreM: () => M4.mul(M4.tr(2.2, VR.fy + 2.2, CB.ZC), M4.sc(1.6, 0.4, 1)),
-    help: (st) => (st && G.vrSim(st) ? ['🎒 Serre le grip : le sac est dans ta main', '🤾 Lancer par en dessous, lâche le grip : vitesse et direction de ta main = vol réel', '🕳️ Trou = 3 points · planche = 1 · le premier à 21'] : null) };
+    help: (st) => (st && G.vrSim(st) ? ['🎒 Serre le grip : le sac est dans ta main', '🤾 Lancer par en dessous, lâche le grip : vitesse et direction de ta main = vol réel', '🕳️ Trou = 3 points · planche = 1 · B : aide au dosage'] : null) };
 })();
 function cbvFrame(frame, s, t) {
   const st = E.st, G = GMAP.cornhole; if (!st || !G.vrSim(st)) { if (typeof VR !== 'undefined') { VR.hideRay = null; VR.noDot = 0; } return false; }
   const V = (st.cbv = st.cbv || { hist: [] }), fy = VR.fy; VR.noDot = 1;
   const p = st.players[st.turn], mine = p && !p.bot, can = mine && st.phase === 'play' && !st.fly && !(st.wait > 0) && !st.sum && !cbMoving(st);
-  let R = null; for (const src of s.inputSources) { if (!src.gamepad || (src.handedness || 'right') !== (DB.cbHand || 'right')) continue; const sp = src.gripSpace || src.targetRaySpace, pose = sp && frame.getPose(sp, VR.ref); if (!pose) continue; const gp = src.gamepad, bt = (i) => !!(gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > 0.5)); R = { src, m: pose.transform.matrix, grip: bt(1) || bt(0) }; }
+  let R = null; for (const src of s.inputSources) { if (!src.gamepad || (src.handedness || 'right') !== (DB.cbHand || 'right')) continue; const sp = src.gripSpace || src.targetRaySpace, pose = sp && frame.getPose(sp, VR.ref); if (!pose) continue; const gp = src.gamepad, bt = (i) => !!(gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > 0.5)); R = { src, m: pose.transform.matrix, grip: bt(1) || bt(0), B: bt(5) }; }
+  if (R && R.B && !V.bP) { DB.cbAssist = (DB.cbAssist ?? 1) ? 0 : 1; saveDB(); fx('tick'); } V.bP = R && R.B;
   VR.hideRay = can ? DB.cbHand || 'right' : null; V.hand = null;
   if (R) { const hp = [R.m[12], R.m[13] - fy, R.m[14]]; V.hist.push({ t, p: hp }); while (V.hist.length > 14) V.hist.shift(); V.hand = hp;
     if (can && R.grip) V.hold = true;
-    else if (V.hold && !R.grip) { V.hold = false; const h = V.hist, a = h[h.length - 1]; let b = h[0]; for (let i = h.length - 1; i >= 0; i--) if (a.t - h[i].t >= 60) { b = h[i]; break; }
-      const dts = Math.max(0.011, (a.t - b.t) / 1000), v = v3k(v3sub(a.p, b.p), (1 / dts) * 1.08);
+    else if (V.hold && !R.grip) { V.hold = false; const h = V.hist, a = h[h.length - 1]; let v = [0, 0, 0]; for (let i = h.length - 1; i >= 2; i--) { if (a.t - h[i].t > 140) break; const q0 = h[i - 2], q1 = h[i], w = v3k(v3sub(q1.p, q0.p), 1000 / Math.max(8, q1.t - q0.t)); if (v3len(w) > v3len(v)) v = w; }
+      v = v3k(v, 1.6); /* un sac de 450 g lancé avec une manette sans poids : on compense */
+      if ((DB.cbAssist ?? 1) && Math.hypot(v[0], v[2]) > 1) { const ang = clamp(Math.atan2(v[1], Math.hypot(v[0], v[2])), 0.3, 1.1), dir = Math.atan2(v[0], -v[2]), sp = v3len(v), tz = CB.HZ + 0.3, tx = Math.tan(dir) * (a.p[2] - tz), id = cbSolve(tx, cbSurf(tx, tz), tz, ang, a.p), r = sp / (v3len(id) || 1); if (r > 0.55 && r < 1.6) v = v3add(v, v3sub(v3k(id, clamp(r, 0.85, 1.15)), v), 0.55); } /* aide : rapproche la portée du bon dosage, garde ta direction */
       if (can && Math.hypot(v[0], v[2]) > 1) { cbThrow(st, v, a.p, rnd(-4, 4)); try { R.src.gamepad.hapticActuators[0].pulse(0.5, 40); } catch (e) {} } } }
   const r = G.count(st), me = st.players.find((q) => !q.bot);
   st.vmsg = st.sum ? 'Fin de manche : ' + st.sum.lines.map(([s2, v]) => pname(st, s2) + ' +' + v).join(' · ') : !mine ? 'Au tour de ' + pname(st, p.seat) : can ? (V.hold ? 'Balance le bras par en dessous… et lâche !' : 'Serre le grip pour prendre ton sac') : '🎒 …';

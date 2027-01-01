@@ -8,7 +8,7 @@
 const BVR = { R: 0.12, g: 9.81, kd: 0.0205, kM: 0.0004, RIM: 3.05, RR: 0.2286, TUBE: 0.01, HZ: -5.2, BB: 0.15, T: 60 };
 function bvSim(st) { return !!(E.xr && typeof VR !== 'undefined' && VR.mode === '3d' && E.mode === 'local' && st.players.filter((p) => !p.bot).length === 1); }
 function bvHoop() { return [0, VR.fy + BVR.RIM, BVR.HZ]; }
-function bvSpot(i, lvl) { const a = [-1.3, -0.65, 0, 0.65, 1.3][i % 5], r = [4.6, 5.4, 6.1][clamp(lvl || 0, 0, 2)], H = bvHoop(); return { x: H[0] + Math.sin(a) * r, z: H[2] + BVR.BB + 0.35 + Math.cos(a) * r, a }; }
+function bvSpot(i, lvl) { const a = [-1.3, -0.65, 0, 0.65, 1.3][i % 5], r = [3.6, 4.5, 5.6][clamp(lvl || 0, 0, 2)], H = bvHoop(); return { x: H[0] + Math.sin(a) * r, z: H[2] + BVR.BB + 0.35 + Math.cos(a) * r, a }; }
 
 function bvInit(st) {
   const order = st.players.map((p) => p.seat); st.players.forEach((p) => (p.score = 0));
@@ -16,7 +16,7 @@ function bvInit(st) {
   bvPlace(st);
 }
 function bvPlayer(st) { const V = st.bv; return st.players.find((p) => p.seat === V.order[V.cur]); }
-function bvPlace(st) { const V = st.bv, S = bvSpot(V.spot, V.lvl), p = bvPlayer(st); V.rack = { x: S.x + Math.cos(S.a) * 0.55, z: S.z - Math.sin(S.a) * 0.55, a: S.a };
+function bvPlace(st) { const V = st.bv, S = bvSpot(V.spot, V.lvl), p = bvPlayer(st); V.rack = { x: S.x + Math.cos(S.a) * 0.8 - Math.sin(S.a) * 0.15, z: S.z - Math.sin(S.a) * 0.8 - Math.cos(S.a) * 0.15, a: S.a }; /* râtelier un peu plus loin, à droite et devant */
   if (p && !p.bot) vrSetRig(S.x, S.z, S.a); V.botPos = S; st.vmsg = p ? (p.bot ? 'Au tour de ' + pname(st, p.seat) : 'À toi ! Attrape un ballon au grip et tire') : ''; }
 function bvNewBall(st) { const V = st.bv, R = V.rack, money = V.ball === 4, k = V.ball; const pos = [R.x + Math.cos(R.a) * (k - 2) * 0.0, VR.fy + 0.95, R.z];
   V.live = { p: pos, v: [0, 0, 0], w: [0, 0, 0], money, held: true, onRack: true, scored: false, life: 0, rot: M4.id() }; }
@@ -64,15 +64,15 @@ function bvFrame(frame, s, t) {
   if (human && b) {
     /* attraper / tenir / lancer */
     const near = (h) => h && v3len(v3sub(h.p, b.p)) < 0.28;
-    if (!V.hold && (b.onRack || !b.thrown || b.life > 0.3)) { for (const hd of ['right', 'left']) if (hands[hd] && hands[hd].grip && near(hands[hd]) && !V['g' + hd]) { V.hold = hd; b.onRack = false; b.held = true; } }
-    if (V.hold) { const hs = ['left', 'right'].filter((hd) => hands[hd] && hands[hd].grip && v3len(v3sub(hands[hd].p, b.p)) < 0.4), ps = hs.map((hd) => hands[hd].p);
-      if (hs.length) { const c = ps.reduce((a, q) => v3add(a, q, 1 / ps.length), [0, 0, 0]); b.p = hs.length > 1 ? c : v3add(c, [0, -0.02, 0], 1); b.v = [0, 0, 0]; }
+    if (!V.hold && (b.onRack || !b.thrown || b.life > 0.3)) { for (const hd of ['right', 'left']) if (hands[hd] && hands[hd].grip && !V['g' + hd] && (b.onRack || near(hands[hd]))) { V.hold = hd; b.onRack = false; b.held = true; V.fly = 0.12; try { hands[hd].src.gamepad.hapticActuators[0].pulse(0.35, 30); } catch (e) {} } } /* le ballon prêt vient dans la main dès qu'on serre le grip (comme sur Wii/Switch) */
+    if (V.hold) { const hs = ['left', 'right'].filter((hd) => hands[hd] && hands[hd].grip && (hd === V.hold || v3len(v3sub(hands[hd].p, b.p)) < 0.4)), ps = hs.map((hd) => hands[hd].p);
+      if (hs.length) { const c = ps.reduce((a, q) => v3add(a, q, 1 / ps.length), [0, 0, 0]), tgt = hs.length > 1 ? c : v3add(c, [0, -0.02, 0], 1); if (V.fly > 0) { V.fly -= dt; b.p = v3add(b.p, v3sub(tgt, b.p), Math.min(1, dt * 14)); } else b.p = tgt; b.v = [0, 0, 0]; }
       else { /* lâcher : on lance avec la vitesse de la main (le geste le plus vif des 140 dernières ms) */
         const H = V.hist[V.hold]; let best = [0, 0, 0]; for (let i = 2; i < H.length; i++) { const [t0, p0] = H[i - 2], [t1, p1] = H[i], v = v3k(v3sub(p1, p0), 1000 / Math.max(1, t1 - t0)); if (v3len(v) > v3len(best)) best = v; }
-        let v = v3k(best, 1.05); const ang = Math.atan2(v[1], Math.hypot(v[0], v[2]));
-        if ((DB.bvAssist ?? 1) && v3len(v) > 3) { const id = bvIdeal(b.p, ang > 0.3 ? ang : 0.95); if (id) { const err = v3len(v3sub(v, id)) / v3len(id), k = err < 0.35 ? 0.7 : err < 0.6 ? 0.35 : 0.1; v = v3add(v, v3sub(id, v), k); } }
+        let v = v3k(best, 1.45); /* bras « sans poids » en VR : on compense comme Wii Sports */ const ang = Math.atan2(v[1], Math.hypot(v[0], v[2]));
+        if ((DB.bvAssist ?? 1) && v3len(v) > 2) { const id = bvIdeal(b.p, ang > 0.3 ? ang : 0.95); if (id) { const err = v3len(v3sub(v, id)) / v3len(id), k = err < 0.4 ? 0.8 : err < 0.7 ? 0.55 : 0.3; v = v3add(v, v3sub(id, v), k); } }
         b.v = v; b.thrown = true; b.held = false; b.life = 0; const hz = v3k([v[0], 0, v[2]], 1 / (Math.hypot(v[0], v[2]) || 1)); b.w = v3k(v3x(hz, [0, 1, 0]), 18); /* effet rétro */
-        V.hold = null; fx('swish'); try { hands.right && hands.right.src.gamepad.hapticActuators[0].pulse(0.5, 30); } catch (e) {} } }
+        V.hold = null; fx('swish'); try { hands.right && hands.right.src.gamepad.hapticActuators[0].pulse(0.3, 25); } catch (e) {} } }
     for (const hd of ['left', 'right']) V['g' + hd] = hands[hd] && hands[hd].grip && !V.hold ? V['g' + hd] : hands[hd] && hands[hd].grip;
   } else if (!human && b) { /* le robot tire */
     V.bt = (V.bt || 0) + dt; const S = V.botPos, hp = [S.x - Math.sin(S.a) * 0.3, VR.fy + 2.05, S.z - Math.cos(S.a) * 0.3];

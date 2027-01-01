@@ -32,7 +32,7 @@ function gfvFrame(frame, s, t) {
   V.head = null; V.cool = Math.max(0, (V.cool || 0) - 1 / 72);
   if (R) { const hp = [R.m[12], R.m[13], R.m[14]];
     if (R.A && !V.aPrev) { /* A : ajuste la longueur du putter pour que la tête touche le sol */ const dy = R.dir[1] < -0.2 ? (hp[1] - fy - 0.015) / -R.dir[1] : GFV.SHAFT; V.L = clamp(dy, 0.5, 1.3); DB.gfShaft = V.L; try { saveDB(); R.src.gamepad.hapticActuators[0].pulse(0.5, 50); } catch (e) {} } V.aPrev = R.A;
-    let head = v3add(hp, R.dir, V.L); if (head[1] < fy + 0.012) head[1] = fy + 0.012; /* la tête glisse sur la moquette */
+    const head = v3add(hp, R.dir, V.L); /* club rigide : la tête est au bout de la tige */
     let face = [R.side[0], 0, R.side[2]]; const fl = Math.hypot(face[0], face[2]) || 1; face = [face[0] / fl, 0, face[2] / fl];
     V.head = head; V.face = face; V.gripP = hp; V.hist.push({ t, p: head }); while (V.hist.length > 10) V.hist.shift();
     if (can && V.cool <= 0) { const b = gfvW(p.bx, p.by), bc = [b[0], fy + 0.0214, b[2]], dx = bc[0] - head[0], dz = bc[2] - head[2], d = Math.hypot(dx, dz);
@@ -66,11 +66,11 @@ function gfvWorld(X) {
   const p = st.players[st.turn];
   if (V.head && V.gripP && gfvSim(st) && p && !p.bot) { const hd = V.head, f = V.face || [1, 0, 0], M = M4.mul(M4.tr(hd[0], hd[1] + 0.012, hd[2]), M4.ry(Math.atan2(f[0], f[2])));
     lit(X.M.box, M4.mul(M, M4.sc(0.025, 0.024, 0.105)), [0.75, 0.77, 0.8, 1], 0, [0.9, 90]); lit(X.M.box, M4.mul(M, M4.mul(M4.tr(0, 0.013, 0), M4.sc(0.004, 0.002, 0.03))), [1, 1, 1, 1]); /* tête (lame) et ligne de visée */
-    const up = v3sub(V.gripP, hd), ul = v3len(up) || 1; ctvSeg(X, v3add(hd, [0, 0.02, 0], 1), V.gripP, 0.0045, [0.7, 0.72, 0.76, 1]); ctvSeg(X, v3add(V.gripP, up, -0.26 / ul), v3add(V.gripP, up, 0.03 / ul), 0.012, [0.1, 0.1, 0.12, 1]); } /* tige et poignée */
+    const up = v3sub(V.gripP, hd), ul = v3len(up) || 1; ctvSeg(X, v3add(hd, [0, 0.012, 0], 1), V.gripP, 0.0045, [0.7, 0.72, 0.76, 1]); lit(X.M.sph, M4.mul(M4.tr(hd[0], hd[1] + 0.014, hd[2]), M4.sc(0.008, 0.008, 0.008)), [0.7, 0.72, 0.76, 1]); /* col de cygne */ ctvSeg(X, v3add(V.gripP, up, -0.26 / ul), v3add(V.gripP, up, 0.03 / ul), 0.012, [0.1, 0.1, 0.12, 1]); } /* tige et poignée */
   if (p && p.bot && p.bx !== undefined) { const w = gfvW(p.bx, p.by); vrOpponent(X, p.seat, w[0] - 0.5, fy, w[2], Math.PI / 2, { arms: 'forward' }); }
   /* mini-carte : le parcours vu de dessus (balles, trou, moulin, ta position), tenue à gauche comme une carte de score */
-  const tx = gfvMap(st); if (tx) { const rg = VR.rig || [0, 0], M = M4.mul(M4.mul(M4.tr(rg[0], 0, rg[1]), M4.ry(VR.rigYaw || 0)), M4.mul(M4.tr(-0.62, fy + 1.0, -0.32), M4.mul(M4.ry(0.75), M4.mul(M4.rx(-0.55), M4.sc(0.22, 0.33, 1)))));
-    lit(X.M.box, M4.mul(M, M4.mul(M4.tr(0, 0, -0.012), M4.sc(1.08, 1.06, 0.02))), [0.2, 0.14, 0.08, 1], 1); quad(tx, M, 1); }
+  const tx = gfvMap(st); if (tx) { const rg = VR.rig || [0, 0], M = M4.mul(M4.mul(M4.tr(rg[0], 0, rg[1]), M4.ry(VR.rigYaw || 0)), M4.mul(M4.tr(0.78, fy + 0.95, -0.2), M4.mul(M4.ry(-1.05), M4.mul(M4.rx(-0.35), M4.sc(0.2, 0.3, 1)))));
+    quad(tx, M, 0.72); } /* fixe, à droite (à l'opposé de la ligne de jeu), un peu transparente : visible du coin de l'œil */
 }
 function gfvMap(st) { const gl = VR.gl; if (!gl) return null; const V = st.gv || (st.gv = { hist: [], L: DB.gfShaft || GFV.SHAFT });
   if (!VR.gfMapT || VR.gfMapGl !== gl) { VR.gfMapT = gl.createTexture(); VR.gfMapGl = gl; gl.bindTexture(gl.TEXTURE_2D, VR.gfMapT); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); VR.gfMapC = document.createElement('canvas'); VR.gfMapC.width = 256; VR.gfMapC.height = 384; VR.gfMapN = 0; }
@@ -90,5 +90,5 @@ function gfvMap(st) { const gl = VR.gl; if (!gl) return null; const V = st.gv ||
   G.update = function (st, dt, pr, held, taps, sticks, flicks) { if (gfvSim(st)) flicks = []; return bu.call(this, st, dt, pr, held, taps, sticks, flicks); };
   G.vr3d = { outdoor: true, noSurface: true, noCabinet: true, width: 1.2, top: 0, pieces: () => [], area: () => [0, 0, 1000, 1000], onFrame: gfvFrame, world: gfvWorld,
     shadowBox: () => [0, VR.fy, 0, 5], scoreM: () => { const H = GF_HOLES[Math.min((E.st && E.st.hole) || 0, 2)], w = gfvW(H.h[0], H.h[1] - 140); return M4.mul(M4.tr(w[0], VR.fy + 1.6, w[2]), M4.sc(1.2, 0.3, 1)); },
-    help: (st) => (st && gfvSim(st) ? ['⛳ Le putter suit ta main forte : pointe la manette vers le sol', '🏌️ Balance doucement comme un pendule : la face du putter donne la direction', '🗺️ Mini-carte à gauche · A : régler la longueur du putter'] : null) };
+    help: (st) => (st && gfvSim(st) ? ['⛳ Le putter suit ta main forte : pointe la manette vers le sol', '🏌️ Balance doucement comme un pendule : la face du putter donne la direction', '🗺️ Mini-carte sur ta droite · A : régler la longueur du putter'] : null) };
 })();

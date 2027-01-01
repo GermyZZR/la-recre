@@ -364,9 +364,27 @@ defGame({
   tag: 'Défends ton côté',
   vr3d: { /* VR : raquettes et balle en volume */
     width: 1.25, frame: '#1b2350', rim: '#c8d0ff', led: '#ff4dd2',
-    pieces(st) { const H = st.H || 1000, out = [];
-      for (const p of st.players) { if (!p.alive) continue; const s = p.seat, h = s < 2; out.push({ t: 'box', u: h ? p.pos : s === 2 ? 45 : 955, v: h ? (s === 0 ? H - 45 : 45) : p.pos, w: h ? 190 : 26, d: h ? 26 : 190, r: 13, h: 0.045, c: SEATS[s].c }); }
-      if (st.bx !== undefined) out.push({ t: 'sph', u: st.bx, v: st.by, r: 16, c: '#e8f6ff' }); return out; },
+    pieces: () => [],
+    world(X) { /* arène néon : rails lumineux aux couleurs de chaque camp, vies en orbes, raquettes en gélules chromées, balle lumineuse avec traînée */
+      const st = E.st; if (!st || !st.players) return; const m = vr3dMap(), { lit } = X, H = st.H || 1000, T = m.top, W = (u, v) => vrS2W(m, ...vrB2S(u, v)), k = m.S * (E.L ? E.L.k : 1), now = performance.now() / 1000;
+      const glow = (c, a) => [...vrHex(c).map((x) => Math.min(1, x * 1.25)), a];
+      /* rails : chaque bord appartient à un joueur (couleur), gris s'il est éliminé ou absent */
+      const sides = [[0, [500, H], 1000, 0], [1, [500, 0], 1000, 0], [2, [0, H / 2], H, 1], [3, [1000, H / 2], H, 1]];
+      for (const [sd, c2, L, vert] of sides) { const p = st.players.find((q) => q.seat === sd), w = W(c2[0], c2[1]), on = p && p.alive, col = on ? glow(SEATS[sd].c, 1) : [0.25, 0.27, 0.33, 1], len = L * k;
+        lit(X.M.box, M4.mul(M4.tr(w[0], T + 0.012, w[2]), M4.sc(vert ? 0.02 : len + 0.02, 0.024, vert ? len + 0.02 : 0.02)), col, 0, [1, 6]);
+        lit(X.M.box, M4.mul(M4.tr(w[0], T + 0.03, w[2]), M4.sc(vert ? 0.006 : len, 0.006, vert ? len : 0.006)), [1, 1, 1, on ? 0.9 : 0.3], 0, [1, 4]);
+        if (p) for (let i = 0; i < 3; i++) { const o = (i - 1) * 0.07, q = vert ? [w[0] + (sd === 2 ? -0.06 : 0.06), T + 0.03, w[2] + o] : [w[0] + o, T + 0.03, w[2] + (sd === 0 ? 0.06 : -0.06)], alive = i < p.lives; lit(X.M.sph, M4.mul(M4.tr(...q), M4.sc(0.018, 0.018, 0.018)), alive ? glow(SEATS[sd].c, 1) : [0.15, 0.15, 0.18, 1], 0, [1, 60]); } }
+      /* grille lumineuse sur la surface */
+      for (let i = 1; i < 10; i++) { const a = W(i * 100, H / 2), b = W(500, (i * H) / 10); lit(X.M.box, M4.mul(M4.tr(a[0], T + 0.001, a[2]), M4.sc(0.002, 0.001, H * k)), [0.35, 0.45, 1, 0.35]); lit(X.M.box, M4.mul(M4.tr(b[0], T + 0.001, b[2]), M4.sc(1000 * k, 0.001, 0.002)), [0.35, 0.45, 1, 0.35]); }
+      /* raquettes : gélules chromées avec liseré de couleur */
+      for (const p of st.players) { if (!p.alive) continue; const s2 = p.seat, h = s2 < 2, u = h ? p.pos : s2 === 2 ? 45 : 955, v = h ? (s2 === 0 ? H - 45 : 45) : p.pos, w = W(u, v), L = 190 * k, r = 0.024, c = glow(SEATS[s2].c, 1);
+        const a = h ? [w[0] - L / 2, T + r, w[2]] : [w[0], T + r, w[2] - L / 2], b = h ? [w[0] + L / 2, T + r, w[2]] : [w[0], T + r, w[2] + L / 2];
+        ctvSeg(X, a, b, r, [0.82, 0.84, 0.9, 1]); for (const e of [a, b]) lit(X.M.sph, M4.mul(M4.tr(...e), M4.sc(r, r, r)), [0.82, 0.84, 0.9, 1], 0, [1, 90]);
+        ctvSeg(X, a, b, r * 1.08 * (0.9 + 0.1 * Math.sin(now * 6 + s2)), [c[0], c[1], c[2], 0.35]); X.shadow(w[0], T + 0.002, w[2], h ? L / 2 + 0.03 : 0.04, h ? 0.04 : L / 2 + 0.03, 0.3); }
+      /* balle lumineuse + traînée */
+      if (st.bx !== undefined) { const tr = (st._vtr = st._vtr || []); tr.push([st.bx, st.by]); while (tr.length > 14) tr.shift(); tr.forEach(([u, v], i) => { const w = W(u, v), rr = 0.02 * (i / tr.length); lit(X.M.sph, M4.mul(M4.tr(w[0], T + 0.022, w[2]), M4.sc(rr, rr, rr)), [0.6, 0.9, 1, 0.25 * (i / tr.length)]); });
+        const w = W(st.bx, st.by); lit(X.M.sph, M4.mul(M4.tr(w[0], T + 0.022, w[2]), M4.sc(0.02, 0.02, 0.02)), [1, 1, 1, 1], 0, [1, 90]); lit(X.M.sph, M4.mul(M4.tr(w[0], T + 0.022, w[2]), M4.sc(0.034, 0.034, 0.034)), [0.5, 0.85, 1, 0.3]); X.shadow(w[0], T + 0.002, w[2], 0.025, 0.025, 0.4); }
+    },
   },
   how: 'Pose le doigt de ton côté de l’écran : ta raquette suit ton doigt. Laisse passer 3 balles et tu es éliminé.',
   round(st) {

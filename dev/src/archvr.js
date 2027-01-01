@@ -29,21 +29,35 @@ function arvCone(gl) { if (ARV.cone) return ARV.cone; const a = [], n = 18; for 
 /* ---------- arc, flèche ---------- */
 function arvBowPose(grip, head, aimDir) { /* branches le long de l'axe du poing, ventre de l'arc vers la cible */
   const Yg = [grip[4], grip[5], grip[6]], O = [grip[12], grip[13], grip[14]];
-  let F = aimDir; if (!F) { const d = v3sub(O, head); F = v3k([d[0], 0, d[2]], 1 / (Math.hypot(d[0], d[2]) || 1)); }
+  let F = aimDir; if (!F) { const Zg = [-grip[8], -grip[9], -grip[10]], h = [Zg[0], Zg[1] * 0.5, Zg[2]], hl = v3len(h); F = hl > 0.3 ? v3k(h, 1 / hl) : (() => { const d = v3sub(O, head); return v3k([d[0], 0, d[2]], 1 / (Math.hypot(d[0], d[2]) || 1)); })(); } /* au repos, l'arc vise là où pointe la main qui le tient */
   let Y = v3sub(Yg, v3k(F, v3dot(Yg, F))); if (v3len(Y) < 0.2) Y = v3sub([0, 1, 0], v3k(F, F[1])); const yl = v3len(Y) || 1; Y = v3k(Y, 1 / yl); if (Y[1] < 0) Y = v3k(Y, -1); const Xb = v3x(Y, F);
   return new Float32Array([Xb[0], Xb[1], Xb[2], 0, Y[0], Y[1], Y[2], 0, F[0], F[1], F[2], 0, O[0], O[1], O[2], 1]);
 }
-function arvDrawBow(X, M, draw, nock) { /* arc classique recurve, corde qui suit la main */
-  const { lit } = X, wood = [0.45, 0.27, 0.13, 1], limb = [0.16, 0.13, 0.1, 1], n = 14, L = 0.66, pts = [];
-  for (const s of [-1, 1]) for (let i = 0; i <= n; i++) { const u = i / n, y = s * (0.1 + u * (L - 0.1)), z = -(0.05 + 0.11 * u * u + draw * 0.17 * u * u) + (u > 0.8 ? (u - 0.8) * (u - 0.8) * 9 : 0); /* branches galbées et pointes recourbées (recurve) */ pts.push([s, i, y, z]); }
-  for (const s of [-1, 1]) for (let i = 0; i < n; i++) { const a = pts.find((p) => p[0] === s && p[1] === i), b = pts.find((p) => p[0] === s && p[1] === i + 1), my = (a[2] + b[2]) / 2, mz = (a[3] + b[3]) / 2, Ls = Math.hypot(b[2] - a[2], b[3] - a[3]), ang = Math.atan2(b[3] - a[3], b[2] - a[2]), w = 0.042 - 0.024 * (i / n);
-    lit(X.M.box, M4.mul(M, M4.mul(M4.tr(0, my, mz), M4.mul(M4.rx(ang), M4.sc(w, Ls * 1.05, 0.012)))), limb, 0, [0.5, 40]); }
-  lit(X.M.box, M4.mul(M, M4.mul(M4.tr(0, 0, -0.03), M4.sc(0.032, 0.2, 0.045))), wood, 1); /* poignée en bois */
-  lit(X.M.box, M4.mul(M, M4.mul(M4.tr(0, 0.02, -0.055), M4.sc(0.01, 0.03, 0.02))), [0.6, 0.6, 0.62, 1], 0, [0.8, 80]); /* repose-flèche */
-  const top = pts.find((p) => p[0] === 1 && p[1] === n), bot = pts.find((p) => p[0] === -1 && p[1] === n), Mi = M4.inv ? null : null;
-  const nl = nock || [0, 0, top[3] + 0.0]; /* point d'encoche en coordonnées de l'arc */
-  for (const t of [top, bot]) { const a = [0, t[2], t[3]], b = nl, d = v3sub(b, a), Ls = v3len(d), mid = v3add(a, d, 0.5), pitch = Math.atan2(d[2], d[1]);
-    lit(X.M.box, M4.mul(M, M4.mul(M4.tr(mid[0], mid[1], mid[2]), M4.mul(M4.ry(Math.atan2(d[0], d[2]) * 0), M4.mul(M4.rx(pitch), M4.sc(0.0025, Ls, 0.0025))))), [0.92, 0.9, 0.82, 1]); }
+function arvTension(V, strS, bowS, dt) { /* la tension se sent : vibration continue qui monte avec l'allonge, petits crans (grincement) tous les 20 %, butée en pleine allonge */
+  const d = V.draw || 0, st = Math.floor(d * 5); V.buzz = (V.buzz || 0) + dt;
+  try { if (st > (V.dstep || 0)) { strS.src.gamepad.hapticActuators[0].pulse(0.55 + d * 0.4, 25); bowS.src.gamepad.hapticActuators[0].pulse(0.35 + d * 0.3, 25); V.buzz = 0; }
+    else if (V.buzz > 0.045) { V.buzz = 0; const k = Math.pow(d, 1.5); strS.src.gamepad.hapticActuators[0].pulse(0.08 + 0.85 * k, 55); bowS.src.gamepad.hapticActuators[0].pulse(0.05 + 0.55 * k + (d > 0.97 ? 0.2 : 0), 55); } } catch (e) {}
+  V.dstep = st; }
+function arvLimbMesh(q) { const R = VR.R; R.cache = R.cache || {}; const key = 'bowLimb' + q; if (R.cache[key]) return R.cache[key]; const draw = q / 20, v = [];
+  for (const s of [-1, 1]) { const pts = []; for (let i = 0; i <= 24; i++) { const u = i / 24, y = s * (0.24 + u * 0.46), z = -(0.012 + 0.1 * u * u + draw * 0.16 * u * u) + (u > 0.78 ? (u - 0.78) * (u - 0.78) * 7 : 0); pts.push([z, y]); }
+    vrTubeVerts(v, pts, false, (t) => 0.0075 - 0.003 * t, (t) => 0.02 - 0.011 * t, 10); }
+  return (R.cache[key] = vrBuf(VR.gl, v)); }
+function arvLimbTip(draw, s) { const u = 1, z = -(0.012 + 0.1 + draw * 0.16) + 0.22 * 0.22 * 7; return [0, s * 0.7, z]; }
+function arvDrawBow(X, M, draw, nock) { /* arc classique recurve : poignée sculptée, branches carbone effilées à pointes recourbées, corde avec tranche-fil, repose-flèche, viseur */
+  const { lit, mesh } = X, R0 = M4.mul(M, M4.ry(-Math.PI / 2)), riser = [0.12, 0.14, 0.2, 1], wood = [0.5, 0.3, 0.15, 1];
+  lit(arvLimbMesh(Math.round(clamp(draw, 0, 1) * 20)), R0, [0.08, 0.08, 0.09, 1], 0, [0.6, 70]); /* branches */
+  const ovl = (w, t, n = 20) => Array.from({ length: n }, (_, i) => { const a = (i / n) * TAU; return [Math.cos(a) * w / 2, Math.sin(a) * t / 2]; });
+  for (const s of [-1, 1]) { lit(X.M.box, M4.mul(M, M4.mul(M4.tr(0, s * 0.165, 0.004), M4.mul(M4.rx(s * 0.08), M4.sc(0.03, 0.17, 0.032)))), riser, 0, [0.9, 90]); /* corps de la poignée (alu anodisé) */
+    lit(X.M.box, M4.mul(M, M4.mul(M4.tr(0, s * 0.25, -0.004), M4.sc(0.036, 0.03, 0.03))), [0.7, 0.72, 0.76, 1], 0, [0.9, 100]); /* logements de branches */
+    const tp = arvLimbTip(draw, s); lit(X.M.sph, M4.mul(M, M4.mul(M4.tr(tp[0], tp[1], tp[2]), M4.sc(0.006, 0.006, 0.006))), [0.95, 0.95, 0.95, 1]); }
+  lit(mesh('bowGrip', ovl(0.036, 0.05), 0.11), M4.mul(M, M4.mul(M4.tr(0, -0.02, -0.012), M4.rx(-Math.PI / 2))), wood, 1); /* poignée en bois galbée */
+  lit(X.M.box, M4.mul(M, M4.mul(M4.tr(0, 0.055, 0.0), M4.sc(0.014, 0.05, 0.03))), riser, 0, [0.9, 90]); /* fenêtre d'arc */
+  lit(X.M.box, M4.mul(M, M4.mul(M4.tr(-0.011, 0.034, -0.006), M4.sc(0.012, 0.004, 0.016))), [0.75, 0.75, 0.78, 1], 0, [0.9, 90]); /* repose-flèche */
+  lit(X.M.cyl, M4.mul(M, M4.mul(M4.tr(-0.018, 0.09, 0.0), M4.mul(M4.rz(Math.PI / 2), M4.sc(0.003, 0.1, 0.003)))), [0.6, 0.6, 0.62, 1]); lit(X.M.sph, M4.mul(M, M4.mul(M4.tr(-0.12, 0.09, 0.0), M4.sc(0.006, 0.006, 0.006))), [0.2, 1, 0.3, 1], 0, [1, 4]); /* viseur, pointe verte */
+  lit(X.M.cyl, M4.mul(M, M4.mul(M4.tr(0, -0.06, 0.02), M4.mul(M4.rx(Math.PI / 2), M4.sc(0.004, 0.2, 0.004)))), [0.1, 0.1, 0.12, 1], 0, [0.8, 80]); lit(X.M.sph, M4.mul(M, M4.mul(M4.tr(0, -0.06, 0.22), M4.sc(0.01, 0.01, 0.01))), [0.1, 0.1, 0.12, 1]); /* stabilisateur */
+  const top = arvLimbTip(draw, 1), bot = arvLimbTip(draw, -1), nl = nock || [0, 0, top[2]], W = (p) => ctvLocal(M, p);
+  for (const t of [top, bot]) ctvSeg(X, W(t), W(nl), 0.0016, [0.93, 0.9, 0.8, 1]);
+  ctvSeg(X, W(v3add(nl, v3sub(top, nl), 0.0)), W(v3add(nl, v3sub(top, nl), 0.08)), 0.0024, [0.15, 0.15, 0.18, 1]); lit(X.M.sph, M4.mul(M, M4.mul(M4.tr(nl[0], nl[1] + 0.004, nl[2]), M4.sc(0.004, 0.004, 0.004))), [0.9, 0.2, 0.2, 1]); /* tranche-fil, point d'encoche */
 }
 function arvDrawArrow(X, p, dir, col) { /* fût, pointe, empennage */
   const { lit } = X, d = v3k(dir, 1 / (v3len(dir) || 1)), yaw = Math.atan2(d[0], d[2]), pitch = -Math.asin(clamp(d[1], -1, 1)), M = M4.mul(M4.mul(M4.tr(p[0], p[1], p[2]), M4.ry(yaw)), M4.rx(pitch + Math.PI / 2));
@@ -79,7 +93,7 @@ function arvFrame2(frame, s, t) {
       else if (!strS.trig) { V.draw = 0; V.drawing = 0; } }
     else { V.draw = 0; V.drawing = 0; }
     V.bowM = arvBowPose(bowS.m, head ? [head[12], head[13], head[14]] : [0, 1.6, 0], drawing ? V.aim : null);
-    if (drawing && V.draw > 0) { V.buzz = (V.buzz || 0) + dt; if (V.buzz > 0.06) { V.buzz = 0; try { strS.src.gamepad.hapticActuators[0].pulse(0.15 + V.draw * 0.6, 40); bowS.src.gamepad.hapticActuators[0].pulse(0.1 + V.draw * 0.4, 40); } catch (e) {} } }
+    if (drawing) arvTension(V, strS, bowS, dt); else V.dstep = 0;
   } else { V.draw = 0; V.drawing = 0; }
   V.shotT = (V.shotT ?? 9) + dt;
   /* message de la console */

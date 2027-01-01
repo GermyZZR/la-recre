@@ -247,12 +247,12 @@ function ppvFrame(frame, s, t) {
     ppvPhys(V.b, h, G, (ty, z) => ppvEvent(st, G, ty, z));
     if (Pn && !V.auto && V.state !== 'dead') { const P0 = ppvLerpM(Pp, Pn, (i - 1) / N), P1 = ppvLerpM(Pp, Pn, i / N), j = ppvPaddleHit(V.b, P0, P1, h); if (j > 0) { imp = Math.max(imp, j); ppvOnHit(st, G, V.me, j); } }
   }
-  if (imp && pad) { try { pad.src.gamepad.hapticActuators[0].pulse(clamp(0.25 + imp / 10, 0.25, 1), 28); } catch (e) {} }
+  if (imp && pad) { try { pad.src.gamepad.hapticActuators[0].pulse(clamp(0.06 + imp / 45, 0.06, 0.3), 16); /* petit « toc » sec, pas un bourdonnement */ } catch (e) {} }
   return true;
 }
 
 /* ---------- dessin en 3D (VR vraie 3D) ---------- */
-const PPV_ELL = (rx, ry, cy, n = 36) => Array.from({ length: n }, (_, i) => [Math.cos((i / n) * TAU) * rx, cy + Math.sin((i / n) * TAU) * ry]);
+const PPV_ELL = (rx, ry, cy, n = 96) => Array.from({ length: n }, (_, i) => [Math.cos((i / n) * TAU) * rx, cy + Math.sin((i / n) * TAU) * ry]);
 function ppvDrawPaddle(X, M, red) {
   const { lit, mesh } = X, L = (key, pts, th, z, col, wd) => lit(mesh(key, pts, th), M4.mul(M, M4.tr(0, 0, z)), col, wd);
   const wood = [0.86, 0.66, 0.42, 1], woodD = [0.55, 0.36, 0.2, 1];
@@ -260,14 +260,16 @@ function ppvDrawPaddle(X, M, red) {
   L('ppRub', PPV_ELL(PPV.BW - 0.0004, PPV.BH - 0.0004, PPV.BL), 0.0012, 0.0046, red ? [0.82, 0.08, 0.1, 1] : [0.1, 0.1, 0.12, 1]);
   L('ppRub', PPV_ELL(PPV.BW - 0.0004, PPV.BH - 0.0004, PPV.BL), 0.0012, -0.0046, red ? [0.1, 0.1, 0.12, 1] : [0.82, 0.08, 0.1, 1]);
   for (const z of [0.0058, -0.0058]) L('ppSh', [[-0.016, 0.034], [0.016, 0.034], [0.024, 0.06], [0.009, 0.078], [-0.009, 0.078], [-0.024, 0.06]], 0.0022, z, wood, 1); /* épaulements */
-  const ov = (w, t) => Array.from({ length: 14 }, (_, i) => { const a = (i / 14) * TAU, c = Math.cos(a), s = Math.sin(a); return [Math.sign(c) * Math.abs(c) ** 0.7 * w / 2, Math.sign(s) * Math.abs(s) ** 0.7 * t / 2]; });
+  const ov = (w, t) => Array.from({ length: 32 }, (_, i) => { const a = (i / 32) * TAU, c = Math.cos(a), s = Math.sin(a); return [Math.sign(c) * Math.abs(c) ** 0.7 * w / 2, Math.sign(s) * Math.abs(s) ** 0.7 * t / 2]; });
   const seg = (y0, y1, w, t, col) => lit(mesh('ppO' + w + '_' + t, ov(w, t), 1), M4.mul(M, M4.mul(M4.tr(0, (y0 + y1) / 2, 0), M4.mul(M4.rx(-Math.PI / 2), M4.sc(1, 1, y1 - y0)))), col, 1);
   seg(0.022, 0.05, 0.026, 0.0215, wood); seg(0.0, 0.022, 0.0255, 0.0215, wood); seg(-0.02, 0.0, 0.0258, 0.022, wood); seg(-0.035, -0.02, 0.027, 0.0228, wood); seg(-0.047, -0.035, 0.029, 0.0235, wood); seg(-0.056, -0.047, 0.0315, 0.024, wood); seg(-0.061, -0.056, 0.03, 0.0228, woodD); /* manche arrondi, évasé */
   lit(mesh('ppO0.0268_0.0225', ov(0.0268, 0.0225), 1), M4.mul(M, M4.mul(M4.tr(0, 0.03, 0), M4.mul(M4.rx(-Math.PI / 2), M4.sc(1, 1, 0.006)))), [0.85, 0.12, 0.14, 1]); /* bague */
 }
 function ppvPadMOf(V, G, seat, team) { /* raquette d'un robot : face au filet, légèrement fermée, qui « fouette » en frappant */
-  const P = V.pads[seat], sg = ppvSgn(V, team), a = -0.35 - P.sw * 0.9, yaw = sg > 0 ? Math.PI : 0;
-  return M4.mul(M4.mul(M4.tr(P.p[0], P.p[1], P.p[2]), M4.ry(yaw)), M4.mul(M4.rx(a), M4.tr(0, -PPV.BL, 0)));
+  const P = V.pads[seat], sg = ppvSgn(V, team), yaw = sg > 0 ? Math.PI : 0, b = V.b && V.b.p, dx = b ? (b[0] - P.p[0]) * -sg : 0;
+  /* coup droit / revers selon le côté de la balle : la raquette s'incline (manche vers le bas et vers l'extérieur), se ferme et fouette en frappant */
+  const side = clamp(dx * 6, -1, 1), roll = P.roll = lerp(P.roll || 0, side * 1.05, 0.2), a = -0.55 - P.sw * 1.1;
+  return M4.mul(M4.mul(M4.tr(P.p[0], P.p[1], P.p[2]), M4.ry(yaw)), M4.mul(M4.rz(roll), M4.mul(M4.rx(a), M4.tr(0, -PPV.BL, 0))));
 }
 function ppvTable(X, G) { /* vraie table ITTF : plateau 25 mm, ceinture métallique, deux moitiés aux pieds en H, roulettes */
   const { lit } = X, T = G.top, blue = [0.08, 0.2, 0.36, 1], steel = [0.16, 0.17, 0.2, 1], ch = [0.7, 0.72, 0.76, 1];
@@ -294,7 +296,7 @@ function ppvNet(X, G) { /* filet noir en maille : on voit la table à travers */
 function ppvWorld(X) {
   const st = E.st, V = st && st.v3; if (!V || !V.vr) return; const G = ppvGeo(), { lit, shadow } = X; ppvTable(X, G); ppvNet(X, G);
   if (V.P) { ppvDrawPaddle(X, V.P, true); const c = v3add(ppvCol(V.P, 3), ppvCol(V.P, 1), PPV.BL); if (Math.abs(c[0]) < G.w / 2 + 0.1 && c[2] > G.zF && c[2] < G.zN + 0.1 && c[1] > G.top) shadow(c[0], G.top + 0.003, c[2], 0.075, 0.075, 0.28 * Math.max(0.15, 1 - (c[1] - G.top) * 1.6)); }
-  for (const p of st.players) if (p.bot || V.auto) { const P = V.pads[p.seat]; if (P && P.p) { ppvDrawPaddle(X, ppvPadMOf(V, G, p.seat, TEAM(p.seat)), false); const sg = ppvSgn(V, TEAM(p.seat)); vrOpponent(X, p.seat, P.p[0] + 0.32 * sg, G.fy, P.p[2] + sg * 0.42, sg > 0 ? Math.PI : 0, { sw: P.sw }); } } /* le robot en personne */
+  for (const p of st.players) if (p.bot || V.auto) { const P = V.pads[p.seat]; if (P && P.p) { ppvDrawPaddle(X, ppvPadMOf(V, G, p.seat, TEAM(p.seat)), false); } } /* seule la raquette du robot (sans personnage) */
   const b = V.b.p, show = !(V.state === 'serve' && V.held && !V.hp);
   if (show) { lit(X.M.sph, M4.mul(M4.tr(b[0], b[1], b[2]), M4.sc(PPV.R, PPV.R, PPV.R)), [1, 0.62, 0.2, 1]);
     const onT = Math.abs(b[0]) < G.w / 2 && b[2] > G.zF && b[2] < G.zN && b[1] >= G.top, hy = onT ? G.top : G.fy, hh = b[1] - hy; if (hh >= 0 && hh < 2.5) shadow(b[0], hy + 0.002, b[2], PPV.R * 1.2, PPV.R * 1.2, 0.4 * Math.max(0.12, 1 - hh * 1.5)); }
