@@ -1,8 +1,8 @@
 import pathlib
 R = pathlib.Path(__file__).parent
 css = (R / 'src/style.css').read_text()
-qr = (R / 'src/qrcode.min.js').read_text() + '\n;\n' + (R / 'src/matter.min.js').read_text()  # moteur physique Matter.js (MIT)
-js = '\n'.join((R / f'src/{f}.js').read_text() for f in ['core', 'vr', 'vrmodels', 'games', 'games2', 'games3', 'games4', 'levels.gen', 'billes', 'sports', 'pingvr', 'tennis3d', 'beach', 'cards', 'mahjong', 'echecs', 'plateau', 'fete', 'adresse', 'physique', 'arcade', 'idees', 'nouveaux', 'nouveaux2', 'nouveaux3', 'nouveaux4', 'nouveaux5', 'nouveaux6', 'nouveaux7', 'nouveaux8', 'nouveaux9', 'audio', 'baston-moteur', 'baston-rendu', 'ninja', 'ninja-decor', 'sport-moteur', 'sports-baston', 'ninja-run', 'gribouille', 'archers', 'archvr', 'basvr', 'catvr', 'dartvr', 'arcvr', 'tirvr', 'corn3d', 'golfvr', 'vrhands', 'foot', 'babyfoot', 'rush-lv', 'rush', 'coloriage', 'net', 'ui'])
+qr = (R / 'src/qrcode.min.js').read_text() + '\n;\n' + (R / 'src/matter.min.js').read_text() + '\n;\n' + (R / 'src/cannon.min.js').read_text()  # moteurs physiques Matter.js (2D) et cannon-es (3D, VR), licences MIT
+js = '\n'.join((R / f'src/{f}.js').read_text() for f in ['core', 'vr', 'vrmodels', 'games', 'games2', 'games3', 'games4', 'levels.gen', 'billes', 'sports', 'pingvr', 'tennis3d', 'beach', 'cards', 'mahjong', 'echecs', 'plateau', 'fete', 'adresse', 'physique', 'arcade', 'idees', 'nouveaux', 'nouveaux2', 'nouveaux3', 'nouveaux4', 'nouveaux5', 'nouveaux6', 'nouveaux7', 'nouveaux8', 'nouveaux9', 'audio', 'baston-moteur', 'baston-rendu', 'ninja', 'ninja-decor', 'sport-moteur', 'sports-baston', 'ninja-run', 'gribouille', 'archers', 'archvr', 'basvr', 'catvr', 'cat3d', 'dartvr', 'arcvr', 'tirvr', 'corn3d', 'golfvr', 'vrhands', 'foot', 'babyfoot', 'rush-lv', 'rush', 'coloriage', 'net', 'ui'])
 import re
 VER = re.search(r"recre-(v\d+)", (R.parent / 'sw.js').read_text()).group(1)  # version affichée dans l'appli (celle du service worker)
 js = f"const APP_VER = '{VER}';\n" + js

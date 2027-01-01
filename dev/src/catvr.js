@@ -34,16 +34,16 @@ function ctvFrame(frame, s, t) {
   V.rtPrev = R && R.trig;
   if (armed && rp && rt && (V.pulling || (!V.rtHeld && v3len(v3sub(rp, C)) < CTS.GRAB))) V.pulling = true;
   if (V.pulling && armed && rp && rt) { let d = v3sub(rp, C); const Ln = v3len(d); if (Ln > CTS.PULL) d = v3k(d, CTS.PULL / Ln); V.pouch = v3add(C, d, 1); V.pw = Math.min(1, v3len(d) / CTS.PULL);
-    const dir = v3k(d, -1 / (v3len(d) || 1)), sp = V.pw * CTS.SPD; V.aim = { v: [-dir[2] * sp, -dir[1] * sp, dir[0] * sp], g: ctvToGame(C) };
+    const dir = v3k(d, -1 / (v3len(d) || 1)), sp = V.pw * CTS.SPD; V.aim = { v: [-dir[2] * sp, -dir[1] * sp, dir[0] * sp], g: ctvToGame(C), p0: C.slice(), v3: v3k(dir, V.pw * C3.SPD) };
     V.buzz = (V.buzz || 0) + dt; if (V.buzz > 0.06) { V.buzz = 0; try { R.src.gamepad.hapticActuators[0].pulse(0.08 + 0.55 * V.pw, 30); } catch (e) {} try { L.src.gamepad.hapticActuators[0].pulse(0.05 + 0.3 * V.pw, 30); } catch (e) {} } }
   else if (V.pulling) { /* on lâche l'élastique */
-    if (armed && V.aim && V.pw > 0.12) { const G = GMAP.chamboule, a = V.aim, gx = clamp(a.g.x, 150, 340), gy = clamp(a.g.y, 430, 685); G.launch(st, a.v[0], a.v[1]); const b = st._balls[0]; if (b) MT.Body.setPosition(b, { x: gx, y: gy }); st.cl = { l: a.g.l, l0: a.g.l, x0: gx, vx0: a.v[0], vl: a.v[2] };
+    if (armed && V.aim && V.pw > 0.12) { if (ctv3On(st)) ctv3Launch(st, V.aim.p0, V.aim.v3); else { const G = GMAP.chamboule, a = V.aim, gx = clamp(a.g.x, 150, 340), gy = clamp(a.g.y, 430, 685); G.launch(st, a.v[0], a.v[1]); const b = st._balls[0]; if (b) MT.Body.setPosition(b, { x: gx, y: gy }); st.cl = { l: a.g.l, l0: a.g.l, x0: gx, vx0: a.v[0], vl: a.v[2] }; }
       try { R.src.gamepad.hapticActuators[0].pulse(1, 50); L.src.gamepad.hapticActuators[0].pulse(0.8, 70); } catch (e) {} }
     V.pulling = false; V.pouch = null; V.aim = null; V.pw = 0; }
   V.rtHeld = !!rt; if (!V.pulling) { V.pouch = null; V.aim = null; }
   const left = st.Q.length - st.n;
   st.vmsg = !mine ? 'Au tour de ' + pname(st, p ? p.seat : 0) : st.shooting ? '🐑 En vol ! Gâchette : pouvoir' : armed ? (V.pulling ? 'Vise avec le lance-pierre… et lâche !' : V.held ? 'Main droite : attrape l’élastique (gâchette ou grip)' : 'Prends le lance-pierre dans la main gauche') : '';
-  if (mine) st.vmsg += '  ·  🐑 ×' + left + '  ·  🐺 ×' + (st.kg ? st.kg.length : 0);
+  if (mine) st.vmsg += '  ·  🐑 ×' + left + '  ·  🐺 ×' + (st._k ? st._k.length : 0);
   return true;
 }
 const CTV_MATC = { b: [0.75, 0.52, 0.3, 1], p: [0.58, 0.6, 0.62, 1], v: [0.72, 0.9, 1, 0.55], t: [0.8, 0.12, 0.1, 1] };
@@ -70,7 +70,7 @@ function ctvSheep(X, x, y, a, kind, r, at, Mo) { const { lit } = X, w = at || ct
   lit(X.M.sph, M4.mul(M, M4.mul(M4.tr(0, R * 0.15, R * 0.95), M4.sc(R * 0.22, R * 0.2, R * 0.2))), wool, 0, [0.05, 6]);
   if (kind === 'rebond') lit(X.M.cyl, M4.mul(M, M4.sc(R * 1.15, R * 0.08, R * 1.15)), [0.3, 0.6, 1, 1], 0, [0.6, 40]);
 }
-function ctvWolf(X, x, y, a, helm, r) { const { lit } = X, w = ctvW(x, y, 0), M = M4.mul(M4.tr(w[0], w[1], w[2]), M4.rx(-a)), R = r * CTV.K, fur = [0.45, 0.45, 0.5, 1];
+function ctvWolf(X, x, y, a, helm, r, Mo) { const { lit } = X, w = ctvW(x, y, 0), M = Mo || M4.mul(M4.tr(w[0], w[1], w[2]), M4.rx(-a)), R = r * CTV.K, fur = [0.45, 0.45, 0.5, 1];
   lit(X.M.sph, M4.mul(M, M4.sc(R, R * 0.95, R)), fur, 0, [0.1, 10]); lit(X.M.sph, M4.mul(M, M4.mul(M4.tr(0, -R * 0.3, R * 0.55), M4.sc(R * 0.55, R * 0.45, R * 0.5))), [0.85, 0.85, 0.88, 1]);
   lit(X.M.sph, M4.mul(M, M4.mul(M4.tr(0, -R * 0.15, R * 0.85), M4.sc(R * 0.32, R * 0.25, R * 0.38))), [0.55, 0.55, 0.6, 1]); lit(X.M.sph, M4.mul(M, M4.mul(M4.tr(0, -R * 0.05, R * 1.18), M4.sc(R * 0.1, R * 0.08, R * 0.08))), [0.05, 0.05, 0.05, 1]);
   for (const sx of [-1, 1]) { lit(X.M.sph, M4.mul(M, M4.mul(M4.tr(sx * R * 0.35, R * 0.25, R * 0.78), M4.sc(R * 0.16, R * 0.16, R * 0.08))), [1, 0.9, 0.3, 1], 0, [1, 50]); lit(X.M.sph, M4.mul(M, M4.mul(M4.tr(sx * R * 0.35, R * 0.25, R * 0.84), M4.sc(R * 0.07, R * 0.09, R * 0.04))), [0.05, 0.05, 0.05, 1]);
@@ -91,18 +91,19 @@ function ctvWorld(X) {
   /* rebords fixes du niveau */
   for (const l of L.L || []) { const w = ctvW(l.x, l.y, 0); lit(X.M.box, M4.mul(M4.tr(0, w[1], w[2]), M4.sc(D * 1.6 * CTV.K, l.h * CTV.K, l.w * CTV.K)), [0.5, 0.46, 0.4, 1], 0, [0.08, 8]); }
   /* blocs : bois veiné, pierre, verre, TNT */
-  for (const b of st.bl) { const [x, y, a, bw, bh, m, hp] = b, w = ctvW(x, y, 0), M = M4.mul(M4.tr(w[0], w[1], w[2]), M4.rx(-a)), sc = M4.sc(D * CTV.K, bh * CTV.K, bw * CTV.K);
+  const W3 = ctv3On(st); if (W3) ctv3Render(X);
+  if (!W3) for (const b of st.bl) { const [x, y, a, bw, bh, m, hp] = b, w = ctvW(x, y, 0), M = M4.mul(M4.tr(w[0], w[1], w[2]), M4.rx(-a)), sc = M4.sc(D * CTV.K, bh * CTV.K, bw * CTV.K);
     if (m === 'b') lit(X.M.box, M4.mul(M, sc), [0.82 * (0.7 + 0.3 * hp), 0.58 * (0.7 + 0.3 * hp), 0.34, 1], 1);
     else if (m === 'p') lit(X.M.box, M4.mul(M, sc), [0.6 * (0.75 + 0.25 * hp), 0.62 * (0.75 + 0.25 * hp), 0.64, 1], 0, [0.1, 8]);
     else if (m === 'v') { VR.noCast = 1; lit(X.M.box, M4.mul(M, sc), [0.7, 0.88, 0.98, 0.45], 0, [0.9, 90]); VR.noCast = 0; }
     else { lit(X.M.box, M4.mul(M, sc), [0.8, 0.12, 0.1, 1], 0, [0.4, 30]); lit(X.M.box, M4.mul(M, M4.mul(M4.tr(0, 0, 0), M4.sc(D * CTV.K * 1.01, bh * CTV.K * 0.3, bw * CTV.K * 1.01))), [1, 0.85, 0.2, 1]); } }
-  for (const k of st.kg || []) ctvWolf(X, k[0], k[1], k[2], k[3], 27);
+  if (!W3) for (const k of st.kg || []) ctvWolf(X, k[0], k[1], k[2], k[3], 27);
   for (const d of st._deb || []) { const fade = d.dust ? 1 - d.t / d.life : Math.min(1, (d.life - d.t) * 2), c = [d.c[0], d.c[1], d.c[2], d.c[3] * fade]; if (d.dust || d.glass) VR.noCast = 1;
     lit(d.dust ? X.M.sph : X.M.box, M4.mul(M4.tr(d.p[0], d.p[1], d.p[2]), M4.mul(M4.rx(d.r[0]), M4.mul(M4.ry(d.r[1]), M4.mul(M4.rz(d.r[2]), M4.sc(d.s[0], d.s[1], d.s[2]))))), c, !d.dust && !d.glass && d.c === CTV_MATC.b ? 1 : 0, d.glass ? [0.9, 90] : [0.1, 8]); VR.noCast = 0; }
   /* ombres de contact : chaque pièce posée assombrit le sol sous elle (elle touche le sol, elle ne flotte pas) */
-  for (const b of st.bl) { if (b[1] + b[4] / 2 < CAT_GY - 6) continue; const w = ctvW(b[0], CAT_GY, 0); X.shadow(0, gY + 0.004, w[2], D * CTV.K * 0.55, b[3] * CTV.K * 0.62, 0.55); }
-  for (const k of st.kg || []) { if (k[1] + 27 < CAT_GY - 8) continue; const w = ctvW(k[0], CAT_GY, 0); X.shadow(0, gY + 0.004, w[2], 0.6, 0.6, 0.5); }
-  const cl = st.cl ? st.cl.l : 0; for (const b of st.balls || []) { const R0 = b[3] === 'belier' ? 34 : 30, d = Math.hypot(b[0] - SL.x, b[1] - SL.y); ctvSheep(X, b[0], b[1], b[2], b[3], 1.6 + (R0 - 1.6) * clamp(d / 450, 0, 1), ctvW(b[0], b[1], cl)); } /* il grossit en s'éloignant : petit dans la main, taille réelle à l'impact */
+  if (!W3) for (const b of st.bl) { if (b[1] + b[4] / 2 < CAT_GY - 6) continue; const w = ctvW(b[0], CAT_GY, 0); X.shadow(0, gY + 0.004, w[2], D * CTV.K * 0.55, b[3] * CTV.K * 0.62, 0.55); }
+  if (!W3) for (const k of st.kg || []) { if (k[1] + 27 < CAT_GY - 8) continue; const w = ctvW(k[0], CAT_GY, 0); X.shadow(0, gY + 0.004, w[2], 0.6, 0.6, 0.5); }
+  const cl = st.cl ? st.cl.l : 0; if (!W3) for (const b of st.balls || []) { const R0 = b[3] === 'belier' ? 34 : 30, d = Math.hypot(b[0] - SL.x, b[1] - SL.y); ctvSheep(X, b[0], b[1], b[2], b[3], 1.6 + (R0 - 1.6) * clamp(d / 450, 0, 1), ctvW(b[0], b[1], cl)); } /* il grossit en s'éloignant : petit dans la main, taille réelle à l'impact */
   /* lance-pierre : fourche en bois, élastiques, poche (avec le mouton prêt) */
   const S = ctvSL(), wood = [0.5, 0.32, 0.16, 1], Mh = V.M || ctvStandM(), Lp = (q) => ctvLocal(Mh, q), armed = !st.shooting && st.n < st.Q.length;
   if (!V.held) ctvSeg(X, [S[0], gY, S[2] - CTS.C[2]], Lp([0, -0.07, 0]), 0.03, wood, 1); /* piquet quand personne ne le tient */
@@ -114,15 +115,16 @@ function ctvWorld(X) {
   ctvSeg(X, tips[0], pl, 0.0045, [0.7, 0.2, 0.15, 1]); ctvSeg(X, tips[1], pr, 0.0045, [0.7, 0.2, 0.15, 1]); ctvSeg(X, pl, pr, 0.008, [0.35, 0.22, 0.12, 1]);
   if (armed && st.Q[st.n]) ctvSheep(X, 0, 0, 0, st.Q[st.n], 1.6, v3add(pouch, v3sub(C, pouch), 0.01), Mh); /* notre mouton, en détail, posé dans la poche */
   /* pointillés de trajectoire en 3D (même pas de temps que le jeu 2D) */
-  if (V.aim && st.Q[st.n]) { const a = V.aim, gx = clamp(a.g.x, 150, 340), gy = clamp(a.g.y, 430, 685), P = ctvPreview(st.Q[st.n], gx, gy, a.v[0], a.v[1], a.v[2], a.g.l, st._fdt); P.forEach(([x, y, l], i) => { const q = ctvW(x, y, l), rr = Math.max(0.025, 0.06 - i * 0.0012); lit(X.M.sph, M4.mul(M4.tr(q[0], q[1], q[2]), M4.sc(rr, rr, rr)), [1, 1, 1, 0.95], 0, [1, 4]); }); }
+  if (V.aim && W3) ctv3Preview(V.aim.p0, V.aim.v3).forEach((q, i) => { const rr = Math.max(0.025, 0.06 - i * 0.0012); lit(X.M.sph, M4.mul(M4.tr(q[0], q[1], q[2]), M4.sc(rr, rr, rr)), [1, 1, 1, 0.95], 0, [1, 4]); });
+  else if (V.aim && st.Q[st.n]) { const a = V.aim, gx = clamp(a.g.x, 150, 340), gy = clamp(a.g.y, 430, 685), P = ctvPreview(st.Q[st.n], gx, gy, a.v[0], a.v[1], a.v[2], a.g.l, st._fdt); P.forEach(([x, y, l], i) => { const q = ctvW(x, y, l), rr = Math.max(0.025, 0.06 - i * 0.0012); lit(X.M.sph, M4.mul(M4.tr(q[0], q[1], q[2]), M4.sc(rr, rr, rr)), [1, 1, 1, 0.95], 0, [1, 4]); }); }
   /* moutons en attente, robot qui tire à son tour */
   for (let i = st.n + 1; i < st.Q.length; i++) { const j = i - st.n - 1; ctvSheep(X, 0, 0, 0, st.Q[i], 5, [S[0] - 0.35 - j * 0.24, fy + 0.02 + 0.1, S[2] + 0.35]); }
   const p = st.players[st.turn]; if (p && p.bot) vrOpponent(X, p.seat, 0.9, fy, 0.2, 0, { arms: 'forward' });
-  for (const f of st.fx || []) if (f.big) { const w = ctvW(f.x, f.y, 0), k = 1 - f.t / 0.6; lit(X.M.sph, M4.mul(M4.tr(w[0], w[1], w[2]), M4.sc(1.5 + k * 3, 1.5 + k * 3, 1.5 + k * 3)), [1, 0.7 - k * 0.4, 0.2, 0.6 * (1 - k)], 0, [1, 4]); }
+  if (!W3) for (const f of st.fx || []) if (f.big) { const w = ctvW(f.x, f.y, 0), k = 1 - f.t / 0.6; lit(X.M.sph, M4.mul(M4.tr(w[0], w[1], w[2]), M4.sc(1.5 + k * 3, 1.5 + k * 3, 1.5 + k * 3)), [1, 0.7 - k * 0.4, 0.2, 0.6 * (1 - k)], 0, [1, 4]); }
 }
 (function () {
   const G = GMAP.chamboule; if (!G) return; const bu = G.update;
-  G.update = function (st, dt, pr, held, taps, sticks, flicks, touch, raw) { const vr = ctvSim(st); if (vr) raw = []; st._fdt = lerp(st._fdt || Math.min(dt, 1 / 30), Math.min(dt, 1 / 30), 0.1);
+  G.update = function (st, dt, pr, held, taps, sticks, flicks, touch, raw) { if (st._w3 && ctvSim(st)) return bu.call(this, st, dt, pr, held, taps, sticks, flicks, touch, raw); const vr = ctvSim(st); if (vr) raw = []; st._fdt = lerp(st._fdt || Math.min(dt, 1 / 30), Math.min(dt, 1 / 30), 0.1);
     if (vr && st.cl && st._balls && st._balls.length) { { const b0 = st._balls[0], c = st.cl; if (!c.hit && b0) { if (b0.velocity.x < c.vx0 * 0.5 || b0.position.x < c.x0 - 5) c.hit = 1; else c.l = c.l0 + (c.vl / (c.vx0 || 1e-6)) * (b0.position.x - c.x0); } } /* dérive latérale liée à l'avancée réelle : même trajectoire que les pointillés */ const off = Math.abs(st.cl.l) > CTV.DEPTH / 2 + 26; /* à côté de la construction : le mouton passe sans rien toucher */
       for (const b of st._balls) b.collisionFilter.mask = off ? 0 : 0xFFFFFFFF; if (off && st._balls.every((b) => Math.abs(st.cl.l) > 900)) for (const b of st._balls) MT.Body.setPosition(b, { x: b.position.x, y: 2000 }); }
     const before = vr && st._bl ? st._bl.slice() : null, kb = vr && st._k ? st._k.slice() : null;
