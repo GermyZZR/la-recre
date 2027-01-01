@@ -160,7 +160,7 @@ let HUB_FOCUS = null; /* jeu à recentrer quand on revient au menu */
 function hubFocus() { const id = HUB_FOCUS; if (!id || E.running) return; const el = document.querySelector('#hub .card[data-g="' + id + '"]'); if (!el) return; HUB_FOCUS = null;
   const go = () => { try { el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }); } catch (e) { el.scrollIntoView(); } };
   go(); requestAnimationFrame(() => { go(); setTimeout(go, 120); }); }
-function vrMode() { return !!(DB.vrMode && navigator.xr); }
+function vrMode() { return !!(DB.vrMode && navigator.xr && VR.ok); }
 function vrCompat(g) { return !g.link && !(g.tilt && g.input !== 'stick'); } /* jouable dans le casque : tout jeu de l'appli (1 joueur + robots), sauf lien externe ou inclinaison obligatoire */
 function renderHub() {
   const hub = $('#hub'), SEA = seasonId() ? SEASONS[seasonId()] : null;
@@ -181,7 +181,7 @@ function renderHub() {
   hub.innerHTML = `
     <header class="top">
       <div class="logo"><span class="dots"><i></i><i></i><i></i><i></i></span><div><h1>La Récré${SEA ? ' <span class="sdeco">' + SEA.e + '</span>' : ''} <span class="ver">${typeof APP_VER !== 'undefined' ? APP_VER : ''}</span></h1><p>${GAMES.length} mini-jeux · seul ou jusqu’à 4</p></div></div>
-      <div class="tbtns">${navigator.xr ? '<button class="icon vrt' + (VRM ? ' on' : '') + '" id="vrm" aria-label="Mode VR">🥽</button>' : ''}<button class="icon" id="snd" aria-label="Son">${SOUND ? '🔊' : '🔇'}</button><button class="icon" id="cfg" aria-label="Paramètres">⚙️</button></div>
+      <div class="tbtns">${VR.ok ? '<button class="icon vrt' + (VRM ? ' on' : '') + '" id="vrm" aria-label="Mode VR">🥽</button>' : ''}<button class="icon" id="snd" aria-label="Son">${SOUND ? '🔊' : '🔇'}</button><button class="icon" id="cfg" aria-label="Paramètres">⚙️</button></div>
     </header>
     ${SEA && SEA.garland ? '<div class="garland">' + [...Array(24)].map((_, i) => '<i style="--d:' + (i % 4) * 0.35 + 's;--c:' + ['#ff4d5e', '#ffd84a', '#4dd2ff', '#7ed957'][i % 4] + '"></i>').join('') + '</div>' : ''}
     ${SEA ? '<div class="sban"><div>' + seasonBanner(seasonId()) + '</div><span>' + SEA.deco + '</span></div>' : ''}
