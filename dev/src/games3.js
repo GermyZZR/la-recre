@@ -132,6 +132,11 @@ defGame({
   touchSeat(st, x, y) { if (st.duo) { const s = y > (st.H || 1000) / 2 ? 0 : 1; return st.players[s] && !st.players[s].bot ? s : -1; } let best = -1, bd = 1e9; for (const p of st.players) { if (p.bot || !p.alive) continue; const d = dist(x, y, BC[p.seat][0], BC[p.seat][1]); if (d < bd) { bd = d; best = p.seat; } } return best; },
   grad: ['#7fd3ff', '#2a6fb8'],
   vr3d: { /* VR : vraie table, maillets et palet en volume, le maillet suit ta main */
+    world(X) { /* trous du coussin d'air sur la surface, adversaire au bout de la table qui suit son maillet */
+      const st = E.st; if (!st || !st.players) return; const m = vr3dMap();
+      X.quad(vrHolesTex(), M4.mul(M4.tr(0, m.top + 0.0022, m.zc), M4.mul(M4.rx(-Math.PI / 2), M4.sc(m.w - 0.08, m.d - 0.1, 1))), 1, 0, [(m.w - 0.08) / 0.045, (m.d - 0.1) / 0.045]);
+      if (!st.duo) return; const hum = st.players.find((p) => !p.bot); if (!hum) return;
+      for (const p of st.players) { if (p === hum || p.mx === undefined) continue; const w = vrS2W(m, ...vrB2S(p.mx, p.my)); vrOpponent(X, p.seat, clamp(w[0], -m.w / 2, m.w / 2), VR.fy, m.zc - m.d / 2 - 0.42, 0, { arms: 'forward', armL: 0.2, armR: -0.05 }); } },
     help: ['✊ Grip : attraper ton maillet (posé contre ton but)', '↔️ Bouge la main : le maillet suit', '🫳 Lâche-le en mouvement : il glisse sur l’air'],
     rails: true, width: 1.2, frame: '#1a2f5c', rim: '#f4f8ff', led: '#4dd2ff', vrH: 1800, /* en VR : table de 1,2 × 2,2 m, comme une vraie */
     pieces(st) { const out = [];

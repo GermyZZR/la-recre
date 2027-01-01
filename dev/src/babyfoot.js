@@ -38,6 +38,9 @@ defGame({
   tag: 'Le vrai baby-foot, à 1, 2 ou 4 (et en VR !)',
   how: 'Glisse le doigt vers le haut ou le bas pour faire coulisser tes barres, tape pour frapper (un glissé rapide vers le but adverse = tir puissant). À 2 dans une équipe : l’un tient la défense, l’autre l’attaque (moitié haute ou basse de ton côté). Appui long : ton joueur bascule en arrière et coince la balle sous son talon (la « pince »), relâche pour tirer. Manette : stick pour glisser, A pour frapper, B maintenu pour bloquer la balle (relâche = tir). En VR : serre le bouton latéral près d’une poignée pour attraper la barre, bouge le bras pour la faire coulisser et tourne le poignet pour frapper ; incline le joueur en arrière pour bloquer la balle sous le talon (pince) ou en avant pour la bloquer sous la pointe (marteau). Seul : chaque victoire débloque un adversaire plus fort.',
   vr3d: {
+    world(X) { /* adversaire(s) debout de l'autre côté, mains sur les poignées */
+      const st = E.st; if (!st || !st.players) return; const hum = st.players.find((p) => !p.bot); if (!hum) return; const m = vr3dMap(), opp = st.players.filter((p) => TEAM(p.seat) !== TEAM(hum.seat));
+      opp.forEach((p, i) => vrOpponent(X, p.seat, opp.length > 1 ? (i ? 0.42 : -0.42) : 0, VR.fy, m.zc - m.d / 2 - 0.55, 0, { arms: 'forward', armL: Math.sin(E.st.t || 0) * 0.05 })); },
     help: ['✊ Grip sur une poignée : prendre la barre', '💪 Bras : faire glisser · poignet : tourner', '🦶 Pied incliné sur la balle : pince ou marteau'],
     width: 1.2, top: 0.86, rails: false, noCabinet: true, castShadows: true, /* meuble « bistrot » en hêtre massif, fourni par bfPieces */
     area() { return [BF.X0, BF.Y0, BF.X1, BF.Y1]; },

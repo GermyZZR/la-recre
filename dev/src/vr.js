@@ -486,7 +486,7 @@ function vrRender(frame, P, rays, t) {
       /* tableau des scores au fond (plus de vue 2D) */
       if (!R.sc) { R.sc = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, R.sc); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); }
       if (VR.fr % 10 === 1 || !VR.scOk) { const sc = vrScoreCanvas(); if (sc) { gl.bindTexture(gl.TEXTURE_2D, R.sc); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sc); VR.scOk = 1; } }
-      gl.depthMask(false); quad(R.sc, D.scoreM ? D.scoreM() : M4.mul(M4.tr(0, top + 0.5, m.zc - m.d / 2 - 0.25), M4.sc(0.8, 0.2, 1)), 1); gl.depthMask(true);
+      gl.depthMask(false); quad(R.sc, D.scoreM ? D.scoreM() : M4.mul(M4.tr(0, top + 1.5, m.zc - m.d / 2 - 0.6), M4.sc(0.8, 0.2, 1)), 1); /* au-dessus de la tête de l'adversaire */ gl.depthMask(true);
     } else {
       if (VR.mode === 'table') { draw(R.col, R.cube, M4.mul(vrPanel(-0.06).M, M4.mul(M4.tr(0, 0, -0.03), M4.sc(1.06, 1.06, 0.04))), 3, (pr) => gl.uniform4fv(pr.u.uC, [0.36, 0.24, 0.16, 1])); const PT = vrPanel(-0.06), c0 = M4.ap(PT.M, [0, -0.5, 0]); draw(R.col, R.cube, M4.mul(M4.tr(c0[0], (VR.fy + c0[1]) / 2, c0[2] + 0.05), M4.sc(0.08, c0[1] - VR.fy, 0.08)), 3, (pr) => gl.uniform4fv(pr.u.uC, [0.3, 0.2, 0.14, 1])); }
       else draw(R.col, R.cube, M4.mul(vrPanel(-0.5).M, M4.mul(M4.tr(0, 0, -0.02), M4.sc(1.04, 1.06, 0.03))), 3, (pr) => gl.uniform4fv(pr.u.uC, [0.06, 0.06, 0.1, 1]));

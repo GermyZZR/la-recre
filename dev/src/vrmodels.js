@@ -50,7 +50,8 @@ function vrHuman(X, o) {
   for (const sd of [-1, 1]) {
     const racket = sd === rs, sw = o.sw || 0, sh = M4.mul(T, M4.tr(sd * 0.21, 0.44, 0));
     let yaw, pitch, el;
-    if (racket) { const k = o.bh ? -1 : 1, prog = sw > 0 ? 1 - sw : 0; yaw = rs * k * (-1.3 + prog * 2.3) * (sw > 0 ? 1 : 0.35) + (sw > 0 ? 0 : -rs * 0.35); pitch = -0.55 - (sw > 0 ? 0.25 : 0); el = 0.5; }
+    if (o.arms === 'forward') { yaw = -sd * 0.18; pitch = -1.25 + (o.armL && sd < 0 ? o.armL : 0) + (o.armR && sd > 0 ? o.armR : 0); el = 0.35; }
+    else if (racket) { const k = o.bh ? -1 : 1, prog = sw > 0 ? 1 - sw : 0; yaw = rs * k * (-1.3 + prog * 2.3) * (sw > 0 ? 1 : 0.35) + (sw > 0 ? 0 : -rs * 0.35); pitch = -0.55 - (sw > 0 ? 0.25 : 0); el = 0.5; }
     else { yaw = -sd * 0.25 + Math.sin(ph) * 0.4 * amp; pitch = -0.2 - Math.sin(ph + Math.PI) * 0.5 * amp; el = 0.6; }
     const U = M4.mul(sh, M4.mul(M4.ry(yaw), M4.mul(M4.rx(pitch), M4.rz(sd * 0.12))));
     lit(X.M.sph, M4.mul(U, M4.sc(0.062, 0.062, 0.062)), shirt, 0, mat);
@@ -122,3 +123,8 @@ function vrRoomProps(lit, quad, t, night, fy) {
     lit(X.M.box, M4.mul(B, M4.sc(0.82, 1.02, 0.04)), [0.75, 0.6, 0.3, 1], 0, [0.6, 60]); quad(vrArtTex(k), M4.mul(B, M4.mul(M4.tr(0, 0, 0.022), M4.sc(0.7, 0.9, 1))), 1); });
   quad(vrSignTex(), M4.mul(M4.tr(0, fy + 2.55, -RD / 2 + 0.08), M4.sc(2.4, 0.6, 1)), night ? 1 : 0.9);
 }
+
+/* adversaire debout au bout d'une table (ping-pong, air hockey, baby-foot) : couleur du joueur, bras vers la table */
+function vrOpponent(X, seat, x, y, z, yaw, o) { const c = vrHex(SEATS[seat].c), sk = [[0.93, 0.76, 0.62, 1], [0.78, 0.57, 0.42, 1], [0.55, 0.38, 0.26, 1], [0.98, 0.84, 0.72, 1]][seat % 4], hr = [[0.2, 0.13, 0.08, 1], [0.08, 0.06, 0.05, 1], [0.6, 0.45, 0.2, 1], [0.35, 0.2, 0.1, 1]][seat % 4];
+  return vrHuman(X, Object.assign({ x, y, z, yaw, shirt: [...c, 1], shorts: [0.18, 0.2, 0.28, 1], skin: sk, hair: hr, shoe: [0.92, 0.92, 0.94, 1], run: 0 }, o || {})); }
+function vrHolesTex() { return vrTexOnce('holes', 64, 64, (c, w, h) => { c.clearRect(0, 0, w, h); c.fillStyle = 'rgba(40,60,90,.55)'; c.beginPath(); c.arc(32, 32, 5, 0, TAU); c.fill(); c.fillStyle = 'rgba(255,255,255,.35)'; c.beginPath(); c.arc(30, 30, 2, 0, TAU); c.fill(); }, true); }

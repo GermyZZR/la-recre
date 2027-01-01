@@ -294,7 +294,7 @@ function ppvNet(X, G) { /* filet noir en maille : on voit la table à travers */
 function ppvWorld(X) {
   const st = E.st, V = st && st.v3; if (!V || !V.vr) return; const G = ppvGeo(), { lit, shadow } = X; ppvTable(X, G); ppvNet(X, G);
   if (V.P) { ppvDrawPaddle(X, V.P, true); const c = v3add(ppvCol(V.P, 3), ppvCol(V.P, 1), PPV.BL); if (Math.abs(c[0]) < G.w / 2 + 0.1 && c[2] > G.zF && c[2] < G.zN + 0.1 && c[1] > G.top) shadow(c[0], G.top + 0.003, c[2], 0.075, 0.075, 0.28 * Math.max(0.15, 1 - (c[1] - G.top) * 1.6)); }
-  for (const p of st.players) if (p.bot || V.auto) { const P = V.pads[p.seat]; if (P && P.p) ppvDrawPaddle(X, ppvPadMOf(V, G, p.seat, TEAM(p.seat)), false); }
+  for (const p of st.players) if (p.bot || V.auto) { const P = V.pads[p.seat]; if (P && P.p) { ppvDrawPaddle(X, ppvPadMOf(V, G, p.seat, TEAM(p.seat)), false); const sg = ppvSgn(V, TEAM(p.seat)); vrOpponent(X, p.seat, P.p[0] + 0.32 * sg, G.fy, P.p[2] + sg * 0.42, sg > 0 ? Math.PI : 0, { sw: P.sw }); } } /* le robot en personne */
   const b = V.b.p, show = !(V.state === 'serve' && V.held && !V.hp);
   if (show) { lit(X.M.sph, M4.mul(M4.tr(b[0], b[1], b[2]), M4.sc(PPV.R, PPV.R, PPV.R)), [1, 0.62, 0.2, 1]);
     const onT = Math.abs(b[0]) < G.w / 2 && b[2] > G.zF && b[2] < G.zN && b[1] >= G.top, hy = onT ? G.top : G.fy, hh = b[1] - hy; if (hh >= 0 && hh < 2.5) shadow(b[0], hy + 0.002, b[2], PPV.R * 1.2, PPV.R * 1.2, 0.4 * Math.max(0.12, 1 - hh * 1.5)); }
