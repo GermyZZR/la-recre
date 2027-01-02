@@ -266,8 +266,27 @@ function vrRayHit(pose, P) {
   const on = Math.abs(u) <= 1 && Math.abs(v) <= 1;
   return { o, d, t: on ? t : Math.min(t, 3), on, x: (u + 1) / 2 * E.xr.w, y: (1 - v) / 2 * E.xr.h, p };
 }
+/* stabilisation des manettes (filtre « One Euro ») : au repos, les micro-tremblements du suivi sont gommés (objets tenus, visée) ;
+   dès que la main bouge vite, le filtre s'ouvre et ne retarde rien (coups de raquette, lancers). Toute l'appli lit les poses filtrées : mains et objets restent solidaires. */
+function vrOneEuro(prev, x, dt, fc0, beta) { const dx = prev.dx = lerp(prev.dx || 0, (x - prev.x) / dt, 1 / (1 + 1 / (TAU * 1.0 * dt))), fc = fc0 + beta * Math.abs(dx), a = 1 / (1 + 1 / (TAU * fc * dt)); prev.x = prev.x + a * (x - prev.x); return prev.x; }
+function vrMatQ(m) { const tr = m[0] + m[5] + m[10]; let x, y, z, w; if (tr > 0) { const S = Math.sqrt(tr + 1) * 2; w = 0.25 * S; x = (m[6] - m[9]) / S; y = (m[8] - m[2]) / S; z = (m[1] - m[4]) / S; }
+  else if (m[0] > m[5] && m[0] > m[10]) { const S = Math.sqrt(1 + m[0] - m[5] - m[10]) * 2; w = (m[6] - m[9]) / S; x = 0.25 * S; y = (m[4] + m[1]) / S; z = (m[8] + m[2]) / S; }
+  else if (m[5] > m[10]) { const S = Math.sqrt(1 + m[5] - m[0] - m[10]) * 2; w = (m[8] - m[2]) / S; x = (m[4] + m[1]) / S; y = 0.25 * S; z = (m[9] + m[6]) / S; }
+  else { const S = Math.sqrt(1 + m[10] - m[0] - m[5]) * 2; w = (m[1] - m[4]) / S; x = (m[8] + m[2]) / S; y = (m[9] + m[6]) / S; z = 0.25 * S; } return { x, y, z, w }; }
+function vrSmoothPose(space, pose, t) {
+  if (!pose || !pose.transform || (E.g && E.g.vr3d && E.g.vr3d.noSmooth)) return pose; const m = pose.transform.matrix, F = (VR.flt = VR.flt || new WeakMap()); let f = F.get(space);
+  const P = [m[12], m[13], m[14]], o = pose.transform.orientation || vrMatQ(m), q = [o.x, o.y, o.z, o.w];
+  if (!f || t - f.t > 200 || Math.hypot(P[0] - f.p[0].x, P[1] - f.p[1].x, P[2] - f.p[2].x) > 0.5) { /* premier passage, reprise, ou téléportation du joueur : pas de lissage */ f = { t, p: P.map((x) => ({ x })), q: q.slice(), w: 0, M: m }; F.set(space, f); return pose; }
+  if (f.t === t) return f.pose || pose; const dt = Math.max(0.004, (t - f.t) / 1000); f.t = t;
+  const sp = [0, 1, 2].map((i) => vrOneEuro(f.p[i], P[i], dt, 1.6, 4.0)); /* position : coupure 1,6 Hz au repos, s'ouvre avec la vitesse (m/s) */
+  let d = q[0] * f.q[0] + q[1] * f.q[1] + q[2] * f.q[2] + q[3] * f.q[3]; if (d < 0) { q[0] = -q[0]; q[1] = -q[1]; q[2] = -q[2]; q[3] = -q[3]; d = -d; }
+  const ang = 2 * Math.acos(Math.min(1, d)) / dt; f.w = lerp(f.w, ang, 1 / (1 + 1 / (TAU * 1.0 * dt))); const fc = 1.2 + 0.5 * f.w, a = 1 / (1 + 1 / (TAU * fc * dt)); /* orientation : idem, selon la vitesse de rotation (rad/s) */
+  let sq = f.q.map((v, i) => v + (q[i] - v) * a); const L = Math.hypot(...sq) || 1; sq = sq.map((v) => v / L); f.q = sq;
+  const [x, y, z, w] = sq, M = new Float32Array([1 - 2 * (y * y + z * z), 2 * (x * y + z * w), 2 * (x * z - y * w), 0, 2 * (x * y - z * w), 1 - 2 * (x * x + z * z), 2 * (y * z + x * w), 0, 2 * (x * z + y * w), 2 * (y * z - x * w), 1 - 2 * (x * x + y * y), 0, sp[0], sp[1], sp[2], 1]);
+  f.pose = { transform: { matrix: M, position: { x: sp[0], y: sp[1], z: sp[2], w: 1 }, orientation: { x, y, z, w } }, emulatedPosition: pose.emulatedPosition }; return f.pose; }
 function vrFrame(t, frame) {
   const s = VR.s; if (!s) return; s.requestAnimationFrame(vrFrame);
+  VR.curT = t; if (!frame.__sm) { const og = frame.getPose.bind(frame); try { frame.getPose = (space, ref) => vrSmoothPose(space, og(space, ref), VR.curT); frame.__sm = 1; } catch (e) {} }
   if (!E.running || E.paused) { s.end().catch(() => {}); return; } /* pause ou fin de partie : retour à l'écran normal */
   try { loop(t); } catch (e) {}
   const g = E.g, P = vrPanel(), rays = [];
