@@ -70,26 +70,42 @@ function ctvSheep(X, x, y, a, kind, r, at, Mo) { const { lit } = X, w = at || ct
   lit(X.M.sph, M4.mul(M, M4.mul(M4.tr(0, R * 0.15, R * 0.95), M4.sc(R * 0.22, R * 0.2, R * 0.2))), wool, 0, [0.05, 6]);
   if (kind === 'rebond') lit(X.M.cyl, M4.mul(M, M4.sc(R * 1.15, R * 0.08, R * 1.15)), [0.3, 0.6, 1, 1], 0, [0.6, 40]);
 }
-function ctvWolf(X, x, y, a, helm, r, Mo) { const { lit } = X, w = ctvW(x, y, 0), M = Mo || M4.mul(M4.tr(w[0], w[1], w[2]), M4.rx(-a)), R = r * CTV.K, fur = [0.45, 0.45, 0.5, 1];
-  lit(X.M.sph, M4.mul(M, M4.sc(R, R * 0.95, R)), fur, 0, [0.1, 10]); lit(X.M.sph, M4.mul(M, M4.mul(M4.tr(0, -R * 0.3, R * 0.55), M4.sc(R * 0.55, R * 0.45, R * 0.5))), [0.85, 0.85, 0.88, 1]);
-  lit(X.M.sph, M4.mul(M, M4.mul(M4.tr(0, -R * 0.15, R * 0.85), M4.sc(R * 0.32, R * 0.25, R * 0.38))), [0.55, 0.55, 0.6, 1]); lit(X.M.sph, M4.mul(M, M4.mul(M4.tr(0, -R * 0.05, R * 1.18), M4.sc(R * 0.1, R * 0.08, R * 0.08))), [0.05, 0.05, 0.05, 1]);
-  for (const sx of [-1, 1]) { lit(X.M.sph, M4.mul(M, M4.mul(M4.tr(sx * R * 0.35, R * 0.25, R * 0.78), M4.sc(R * 0.16, R * 0.16, R * 0.08))), [1, 0.9, 0.3, 1], 0, [1, 50]); lit(X.M.sph, M4.mul(M, M4.mul(M4.tr(sx * R * 0.35, R * 0.25, R * 0.84), M4.sc(R * 0.07, R * 0.09, R * 0.04))), [0.05, 0.05, 0.05, 1]);
-    lit(X.M.sph, M4.mul(M, M4.mul(M4.tr(sx * R * 0.55, R * 0.85, 0), M4.mul(M4.rz(sx * 0.3), M4.sc(R * 0.2, R * 0.35, R * 0.12)))), fur); }
-  if (helm) lit(X.M.sph, M4.mul(M, M4.mul(M4.tr(0, R * 0.55, 0), M4.sc(R * 1.05, R * 0.6, R * 1.05))), [0.6, 0.62, 0.66, 1], 0, [0.9, 80]);
+function ctvWolf(X, x, y, a, helm, r, Mo) { /* loup boule (façon cochon d'Angry Birds) : fourrure bicolore, museau, crocs, sourcils froncés, oreilles, pattes, queue */
+  const { lit } = X, w = ctvW(x, y, 0), M = Mo || M4.mul(M4.tr(w[0], w[1], w[2]), M4.rx(-a)), R = r * CTV.K, fur = [0.42, 0.43, 0.5, 1], dk = [0.3, 0.31, 0.37, 1], lt = [0.88, 0.88, 0.9, 1], S = (p, s, c, mat, rot) => lit(X.M.sph, M4.mul(M, M4.mul(M4.tr(p[0] * R, p[1] * R, p[2] * R), M4.mul(rot || M4.id(), M4.sc(s[0] * R, s[1] * R, s[2] * R)))), c, 0, mat || [0.12, 10]);
+  S([0, 0, 0], [1, 0.95, 1], fur); S([0, 0.12, -0.12], [0.92, 0.82, 0.88], dk); S([0, -0.32, 0.45], [0.62, 0.5, 0.55], lt); /* corps, dos plus sombre, ventre clair */
+  for (let k = 0; k < 7; k++) { const an = (k / 7) * Math.PI - Math.PI / 2; S([Math.sin(an) * 0.18, 0.93, Math.cos(an) * 0.1 - 0.05], [0.16, 0.2, 0.16], dk); } /* touffe sur la tête */
+  S([0, -0.12, 0.86], [0.38, 0.28, 0.36], [0.6, 0.6, 0.66, 1]); S([0, -0.04, 1.16], [0.13, 0.1, 0.1], [0.05, 0.05, 0.06, 1], [0.9, 80]); /* museau, truffe brillante */
+  S([0, -0.28, 0.95], [0.26, 0.06, 0.12], [0.35, 0.08, 0.1, 1]); for (const sx of [-1, 1]) lit(X.M.box, M4.mul(M, M4.mul(M4.tr(sx * 0.1 * R, -0.33 * R, 1.02 * R), M4.mul(M4.rz(sx * 0.2), M4.sc(0.05 * R, 0.12 * R, 0.04 * R)))), [1, 1, 0.96, 1], 0, [0.6, 40]); /* gueule, crocs */
+  for (const sx of [-1, 1]) {
+    S([sx * 0.34, 0.24, 0.8], [0.19, 0.19, 0.1], [1, 0.92, 0.35, 1], [1, 60]); S([sx * 0.34, 0.24, 0.87], [0.08, 0.11, 0.05], [0.04, 0.04, 0.04, 1], [1, 80]); S([sx * 0.31, 0.29, 0.9], [0.03, 0.03, 0.02], [1, 1, 1, 1], [1, 4]); /* yeux jaunes, pupilles, reflet */
+    lit(X.M.box, M4.mul(M, M4.mul(M4.tr(sx * 0.33 * R, 0.47 * R, 0.82 * R), M4.mul(M4.rz(sx * -0.45), M4.sc(0.32 * R, 0.07 * R, 0.08 * R)))), [0.15, 0.15, 0.18, 1]); /* sourcils froncés */
+    S([sx * 0.55, 0.82, 0.05], [0.2, 0.36, 0.11], dk, 0, M4.rz(sx * 0.32)); S([sx * 0.54, 0.8, 0.1], [0.11, 0.24, 0.05], [0.9, 0.55, 0.6, 1], 0, M4.rz(sx * 0.32)); /* oreilles, intérieur rose */
+    S([sx * 0.62, -0.05, 0.6], [0.2, 0.16, 0.14], lt); /* joues duveteuses */
+    S([sx * 0.42, -0.9, 0.35], [0.2, 0.12, 0.26], dk); S([sx * 0.42, -0.9, -0.3], [0.18, 0.11, 0.22], dk); } /* pattes */
+  S([0, 0.1, -1.0], [0.18, 0.18, 0.42], dk, 0, M4.rx(-0.6)); S([0, 0.38, -1.25], [0.13, 0.13, 0.16], lt); /* queue, bout clair */
+  if (helm) { lit(X.M.sph, M4.mul(M, M4.mul(M4.tr(0, R * 0.55, 0), M4.sc(R * 1.06, R * 0.62, R * 1.06))), [0.62, 0.64, 0.68, 1], 0, [0.95, 110]); lit(X.M.cyl, M4.mul(M, M4.mul(M4.tr(0, R * 0.36, 0), M4.sc(R * 1.1, R * 0.08, R * 1.1))), [0.45, 0.46, 0.5, 1], 0, [0.9, 90]);
+    for (let k = 0; k < 8; k++) { const an = (k / 8) * TAU; S([Math.sin(an) * 1.07, 0.42, Math.cos(an) * 1.07], [0.06, 0.06, 0.06], [0.8, 0.8, 0.84, 1], [1, 90]); } lit(arvCone(VR.gl), M4.mul(M, M4.mul(M4.tr(0, R * 1.1, 0), M4.sc(R * 0.14, R * 0.35, R * 0.14))), [0.7, 0.72, 0.76, 1], 0, [1, 100]); } /* casque à rivets et pointe */
 }
 function ctvWorld(X) {
   const st = E.st; if (!st || !st.bl) return; const V = st.cv || {}, { lit, quad, shadow } = X, fy = VR.fy, gl = VR.gl, L = catLevel(st.lv || 1), gY = ctvW(0, CAT_GY, 0)[1], D = CTV.DEPTH;
   /* prairie, colline du lance-pierre, plateforme du joueur, décor de ferme */
-  lit(X.M.box, M4.mul(M4.tr(0, gY - 0.5, -14), M4.sc(90, 1, 90)), [0.36, 0.6, 0.26, 1], 0, [0.04, 4]);
-  { const w = ctvW(170, 760, 0); lit(X.M.box, M4.mul(M4.tr(0, w[1], w[2]), M4.sc(4, 140 * CTV.K, 300 * CTV.K)), [0.42, 0.62, 0.3, 1], 0, [0.04, 4]); }
+  if (ctv3On(st)) { X.quad(c3GrassTex(), M4.mul(M4.tr(0, gY + 0.001, -14), M4.mul(M4.rx(-Math.PI / 2), M4.sc(120, 120, 1))), 1, 1, [40, 40]); lit(X.M.box, M4.mul(M4.tr(0, gY - 0.51, -14), M4.sc(120, 1, 120)), [0.3, 0.5, 0.22, 1]); } /* prairie texturée qui reçoit les ombres */
+  else lit(X.M.box, M4.mul(M4.tr(0, gY - 0.5, -14), M4.sc(90, 1, 90)), [0.36, 0.6, 0.26, 1], 0, [0.04, 4]);
+  { const w = ctvW(170, 760, 0); lit(X.M.box, M4.mul(M4.tr(0, w[1], w[2]), M4.sc(4, 140 * CTV.K, 300 * CTV.K)), ctv3On(st) ? [1, 1, 1, 1] : [0.42, 0.62, 0.3, 1], ctv3On(st) ? { tex: c3GrassTex(), ts: [4 / 1.5, 2.8 / 1.5, 6 / 1.5] } : 0, [0.04, 4]); } /* colline en herbe */
   lit(X.M.box, M4.mul(M4.tr(0, fy - 0.08, 0.3), M4.sc(1.6, 0.16, 1.6)), [0.55, 0.38, 0.2, 1], 1); lit(X.M.box, M4.mul(M4.tr(0, (fy - 0.16 + ctvW(0, 690, 0)[1]) / 2, 0.3), M4.sc(0.2, fy - 0.16 - ctvW(0, 690, 0)[1], 0.2)), [0.45, 0.3, 0.16, 1], 1);
   const cone = arvCone(gl); let sd = 41; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
   for (let i = 0; i < 14; i++) { const ang = (i / 14) * TAU, d = 55 + r() * 25; lit(cone, M4.mul(M4.tr(Math.cos(ang) * d, gY - 1, -14 + Math.sin(ang) * d), M4.sc(14 + r() * 10, 10 + r() * 14, 14 + r() * 10)), [0.5, 0.62, 0.75, 1], 0, [0.04, 4]); }
   for (let i = 0; i < 20; i++) { const x = (r() < 0.5 ? -1 : 1) * (5 + r() * 14), z = 2 - r() * 34; lit(X.M.cyl, M4.mul(M4.tr(x, gY, z), M4.sc(0.2, 2.2, 0.2)), [0.4, 0.26, 0.14, 1]); for (let k = 0; k < 4; k++) lit(X.M.sph, M4.mul(M4.tr(x + (r() - 0.5), gY + 2.3 + r() * 0.8, z + (r() - 0.5)), M4.sc(1.1, 0.95, 1.1)), [0.22, 0.5 + r() * 0.12, 0.2, 1], 0, [0.05, 6]); }
   { const mx = -9, mz = -26; lit(X.M.cyl, M4.mul(M4.tr(mx, gY, mz), M4.sc(1.6, 7, 1.6)), [0.95, 0.9, 0.8, 1]); lit(cone, M4.mul(M4.tr(mx, gY + 7, mz), M4.sc(2, 1.8, 2)), [0.7, 0.25, 0.18, 1]); const ang = (performance.now() / 1000) * 0.8;
     for (let k = 0; k < 4; k++) lit(X.M.box, M4.mul(M4.tr(mx, gY + 6.2, mz + 1.7), M4.mul(M4.rz(ang + (k * Math.PI) / 2), M4.mul(M4.tr(0, 2.2, 0), M4.sc(0.6, 4.4, 0.08)))), [0.85, 0.8, 0.7, 1]); } /* moulin */
+  if (ctv3On(st)) { /* ferme : clôtures en bois, grange rouge, bottes de foin, tonneaux */
+    const fw = [0.55, 0.38, 0.2, 1]; for (const sx of [-1, 1]) { for (let z = -6; z > -34; z -= 2.2) lit(X.M.box, M4.mul(M4.tr(sx * 7, gY + 0.55, z), M4.sc(0.14, 1.1, 0.14)), fw, 1); for (const hy of [0.45, 0.9]) lit(X.M.box, M4.mul(M4.tr(sx * 7, gY + hy, -20), M4.sc(0.06, 0.12, 28)), fw, 1); }
+    { const bx = -14, bz = -34, red = [0.68, 0.16, 0.13, 1]; lit(X.M.box, M4.mul(M4.tr(bx, gY + 2.5, bz), M4.sc(8, 5, 6)), red, 0, [0.1, 8]); for (const sz of [-1, 1]) lit(X.M.box, M4.mul(M4.tr(bx, gY + 6.1, bz + sz * 1.6), M4.mul(M4.rx(sz * 0.62), M4.sc(8.4, 0.2, 3.9))), [0.35, 0.18, 0.12, 1]);
+      lit(X.M.box, M4.mul(M4.tr(bx, gY + 1.6, bz + 3.02), M4.sc(2.6, 3.2, 0.06)), [0.95, 0.95, 0.9, 1]); for (const d of [1, -1]) lit(X.M.box, M4.mul(M4.tr(bx, gY + 1.6, bz + 3.05), M4.mul(M4.rz(d * 0.9), M4.sc(0.14, 3.9, 0.04))), [0.95, 0.95, 0.9, 1]); lit(X.M.box, M4.mul(M4.tr(bx, gY + 1.6, bz + 3.04), M4.sc(2.4, 3.0, 0.05)), red); }
+    for (const [hx, hz, ry] of [[5, -9, 0.3], [5.6, -10.4, -0.2], [-5, -27, 0.5], [9, -24, 0.1]]) { lit(X.M.cyl, M4.mul(M4.tr(hx, gY + 0.6, hz), M4.mul(M4.ry(ry), M4.mul(M4.rz(Math.PI / 2), M4.mul(M4.tr(0, -0.7, 0), M4.sc(0.6, 1.4, 0.6))))), [0.86, 0.72, 0.36, 1], 0, [0.05, 4]); for (const o of [-0.35, 0.35]) lit(X.M.cyl, M4.mul(M4.tr(hx, gY + 0.6, hz), M4.mul(M4.ry(ry), M4.mul(M4.rz(Math.PI / 2), M4.mul(M4.tr(0, o - 0.02, 0), M4.sc(0.61, 0.04, 0.61))))), [0.6, 0.45, 0.2, 1]); }
+    for (const [tx, tz] of [[-5.5, -11], [-6, -12.2]]) { lit(X.M.cyl, M4.mul(M4.tr(tx, gY, tz), M4.sc(0.4, 1.0, 0.4)), [0.5, 0.32, 0.16, 1], 1); for (const y of [0.15, 0.85]) lit(X.M.cyl, M4.mul(M4.tr(tx, gY + y, tz), M4.sc(0.42, 0.05, 0.42)), [0.3, 0.3, 0.32, 1], 0, [0.8, 60]); } }
   /* rebords fixes du niveau */
-  for (const l of L.L || []) { const w = ctvW(l.x, l.y, 0); lit(X.M.box, M4.mul(M4.tr(0, w[1], w[2]), M4.sc(D * 1.6 * CTV.K, l.h * CTV.K, l.w * CTV.K)), [0.5, 0.46, 0.4, 1], 0, [0.08, 8]); }
+  for (const l of L.L || []) { const w = ctvW(l.x, l.y, 0), W3 = ctv3On(st); lit(X.M.box, M4.mul(M4.tr(0, w[1], w[2]), M4.sc(D * 1.6 * CTV.K, l.h * CTV.K, l.w * CTV.K)), W3 ? [0.85, 0.85, 0.85, 1] : [0.5, 0.46, 0.4, 1], W3 ? { tex: c3Tex('p'), ts: [D * 1.6 * CTV.K / 0.7, l.h * CTV.K / 0.7, l.w * CTV.K / 0.7] } : 0, [0.08, 8]); } /* rebords en pierre taillée */
   /* blocs : bois veiné, pierre, verre, TNT */
   const W3 = ctv3On(st); if (W3) ctv3Render(X);
   if (!W3) for (const b of st.bl) { const [x, y, a, bw, bh, m, hp] = b, w = ctvW(x, y, 0), M = M4.mul(M4.tr(w[0], w[1], w[2]), M4.rx(-a)), sc = M4.sc(D * CTV.K, bh * CTV.K, bw * CTV.K);

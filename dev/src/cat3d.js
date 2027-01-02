@@ -82,13 +82,28 @@ function ctv3Update(st, dt) {
   }
 }
 function ctv3Preview(p0, v) { const pts = [], gY = ctvW(0, CAT_GY, 0)[1]; for (let i = 1; i < 60; i++) { const t = i * 0.05, q = [p0[0] + v[0] * t, p0[1] + v[1] * t - 0.5 * C3.G * t * t, p0[2] + v[2] * t]; if (q[1] < gY) break; pts.push(q); } return pts; }
+/* ---------- textures (toile, grain, pierre…) collées aux blocs : elles suivent leurs mouvements ---------- */
+function c3Tex(m) { const K = { b: 'c3wood', p: 'c3stone', v: 'c3glass', t: 'c3tnt' }[m]; return vrTexOnce(K, 256, 256, (c, w, h) => {
+  let sd = 7; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  if (m === 'b') { c.fillStyle = '#c08a4e'; c.fillRect(0, 0, w, h); for (let i = 0; i < 90; i++) { const y = r() * h, a = 0.05 + r() * 0.12; c.strokeStyle = r() < 0.5 ? `rgba(90,50,20,${a})` : `rgba(240,200,140,${a})`; c.lineWidth = 1 + r() * 2.5; c.beginPath(); c.moveTo(0, y); for (let x = 0; x <= w; x += 16) c.lineTo(x, y + Math.sin(x * 0.03 + i) * 3 + (r() - 0.5) * 1.5); c.stroke(); }
+    for (let k = 0; k < 2; k++) { const x = 40 + r() * 170, y = 40 + r() * 170; for (let j = 6; j > 0; j--) { c.strokeStyle = `rgba(80,45,18,${0.12 + j * 0.03})`; c.lineWidth = 1.5; c.beginPath(); c.ellipse(x, y, j * 3.4, j * 1.6, 0, 0, TAU); c.stroke(); } }
+    c.strokeStyle = 'rgba(70,38,14,0.75)'; c.lineWidth = 9; c.strokeRect(4, 4, w - 8, h - 8); c.strokeStyle = 'rgba(255,220,170,0.35)'; c.lineWidth = 2; c.strokeRect(11, 11, w - 22, h - 22);
+    for (const [x, y] of [[20, 20], [w - 20, 20], [20, h - 20], [w - 20, h - 20]]) { c.fillStyle = '#5b5b60'; c.beginPath(); c.arc(x, y, 5, 0, TAU); c.fill(); c.fillStyle = 'rgba(255,255,255,.5)'; c.beginPath(); c.arc(x - 1.5, y - 1.5, 1.8, 0, TAU); c.fill(); } }
+  else if (m === 'p') { c.fillStyle = '#7d8086'; c.fillRect(0, 0, w, h); const rows = 4, bh = h / rows; for (let i = 0; i < rows; i++) { const off = i % 2 ? 0 : -w / 4; for (let x = off; x < w; x += w / 2) { const v = 105 + r() * 40; c.fillStyle = `rgb(${v},${v + 3},${v + 8})`; c.fillRect(x + 3, i * bh + 3, w / 2 - 6, bh - 6); c.fillStyle = 'rgba(255,255,255,0.12)'; c.fillRect(x + 3, i * bh + 3, w / 2 - 6, 3); c.fillStyle = 'rgba(0,0,0,0.18)'; c.fillRect(x + 3, i * bh + bh - 6, w / 2 - 6, 3); } }
+    vrNoise(c, w, h, 5000, '0,0,0', 0.04, 0.14, 1, 3, 11); vrNoise(c, w, h, 2000, '255,255,255', 0.03, 0.1, 1, 2, 12); }
+  else if (m === 'v') { const g = c.createLinearGradient(0, 0, w, h); g.addColorStop(0, '#d8f4ff'); g.addColorStop(1, '#9fd6f0'); c.fillStyle = g; c.fillRect(0, 0, w, h); c.strokeStyle = 'rgba(255,255,255,0.8)'; for (const [x, lw] of [[60, 14], [95, 5], [170, 9]]) { c.lineWidth = lw; c.beginPath(); c.moveTo(x, 0); c.lineTo(x - 90, h); c.stroke(); }
+    c.strokeStyle = 'rgba(240,252,255,0.95)'; c.lineWidth = 10; c.strokeRect(5, 5, w - 10, h - 10); }
+  else { c.fillStyle = '#c81e1e'; c.fillRect(0, 0, w, h); vrNoise(c, w, h, 2500, '0,0,0', 0.03, 0.08, 1, 3, 5); c.strokeStyle = '#6b3c17'; c.lineWidth = 22; c.strokeRect(11, 11, w - 22, h - 22); c.beginPath(); c.moveTo(22, 22); c.lineTo(w - 22, h - 22); c.stroke();
+    c.fillStyle = '#111'; c.fillRect(22, h / 2 - 34, w - 44, 68); c.fillStyle = '#ffd23f'; c.font = '900 58px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('TNT', w / 2, h / 2 + 3); }
+}, m === 'p'); }
+function c3GrassTex() { return vrTexOnce('c3grass', 256, 256, (c, w, h) => { c.fillStyle = '#5c9c3e'; c.fillRect(0, 0, w, h); vrNoise(c, w, h, 6000, '30,70,20', 0.08, 0.25, 1, 4, 21); vrNoise(c, w, h, 3500, '170,220,110', 0.06, 0.2, 1, 3, 22);
+  let sd = 9; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647); for (let i = 0; i < 900; i++) { const x = r() * w, y = r() * h; c.strokeStyle = `rgba(${r() < 0.5 ? '40,90,25' : '150,205,90'},0.5)`; c.lineWidth = 1; c.beginPath(); c.moveTo(x, y); c.lineTo(x + (r() - 0.5) * 3, y - 3 - r() * 5); c.stroke(); } }, true); }
 function ctv3Render(X) { /* rendu des corps 3D : position et rotation exactes du moteur */
   const st = E.st, { lit } = X;
   for (const b of st._bl) { const pl = b.plugin, hp = pl.hp / pl.hp0, M = c3Mat(b.quaternion, b.position, [pl.he[0] * 2, pl.he[1] * 2, pl.he[2] * 2]), m = pl.m;
-    if (m === 'b') lit(X.M.box, M, [0.82 * (0.7 + 0.3 * hp), 0.58 * (0.7 + 0.3 * hp), 0.34, 1], 1);
-    else if (m === 'p') lit(X.M.box, M, [0.6 * (0.75 + 0.25 * hp), 0.62 * (0.75 + 0.25 * hp), 0.64, 1], 0, [0.1, 8]);
-    else if (m === 'v') { VR.noCast = 1; lit(X.M.box, M, [0.7, 0.88, 0.98, 0.45 + 0.1 * (1 - hp)], 0, [0.9, 90]); VR.noCast = 0; }
-    else { lit(X.M.box, M, [0.8, 0.12, 0.1, 1], 0, [0.4, 30]); lit(X.M.box, c3Mat(b.quaternion, b.position, [pl.he[0] * 2.02, pl.he[1] * 0.6, pl.he[2] * 2.02]), [1, 0.85, 0.2, 1]); }
+    const dk = 0.72 + 0.28 * hp, T = { tex: c3Tex(m), ts: m === 'p' ? [pl.he[0] * 2 / 0.7, pl.he[1] * 2 / 0.7, pl.he[2] * 2 / 0.7] : [1, 1, 1] }; /* bois : une planche par face ; pierre : moellons répétés */
+    if (m === 'v') { VR.noCast = 1; lit(X.M.box, M, [1, 1, 1, 0.5 + 0.15 * (1 - hp)], T, [1, 110]); VR.noCast = 0; }
+    else lit(X.M.box, M, [dk, dk, dk, 1], T, m === 'p' ? [0.15, 10] : m === 't' ? [0.3, 30] : [0.25, 20]);
     if (hp < 0.6 && m !== 'v') lit(X.M.box, c3Mat(b.quaternion, b.position, [pl.he[0] * 2.01, pl.he[1] * 1.6 * (1 - hp), 0.015]), [0.1, 0.07, 0.05, 1]); } /* fissure quand il est abîmé */
   for (const k of st._k) ctvWolf(X, 0, 0, 0, k.plugin.helm, 27, c3Mat(k.quaternion, k.position));
   for (const b of st._balls) { const d = v3len(v3sub(c3V(b), b.plugin.p0 || c3V(b))), R0 = b.plugin.kind === 'belier' ? 34 : b.plugin.kind === 'mouton' ? 24 : 30; ctvSheep(X, 0, 0, 0, b.plugin.kind, 1.6 + (R0 - 1.6) * clamp(d / 9, 0, 1), c3V(b), c3Mat(b.quaternion, b.position)); }
